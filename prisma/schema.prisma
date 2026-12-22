@@ -293,7 +293,7 @@ model central_account {
   owner_user_uid String?
   owner_user     organization_user? @relation("CentralAccountOwner", fields: [owner_user_uid], references: [uid], onDelete: SetNull)
 
-  name                 String
+  name                 String?
   status               Status             @default(ACTIVE)
   created_by           Int?
   created_by_user_type CreatedByUserType?

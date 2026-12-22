@@ -5,6 +5,7 @@ import {
   IsNotEmpty,
   IsOptional,
   IsString,
+  Matches,
   MaxLength,
   MinLength,
 } from "class-validator";
@@ -17,14 +18,82 @@ const optionalTrimmedString = ({ value }: { value: unknown }) => {
   return trimmed === "" ? undefined : trimmed;
 };
 
-export class SubmitClinicOnboardingDto {
-  @ApiProperty({ example: "Wellness Group", maxLength: 120 })
+export class CheckOnboardingOwnerQueryDto {
+  @ApiProperty({ example: "owner@example.com", maxLength: 254 })
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === "string" ? value.trim().toLowerCase() : value,
+  )
+  @IsEmail()
+  @MaxLength(254)
+  email!: string;
+
+  @ApiProperty({ example: "+1 (555) 010-0200", maxLength: 40 })
   @Transform(trimString)
   @IsString()
   @IsNotEmpty()
-  @MaxLength(120)
-  centralAccountName!: string;
+  @MaxLength(40)
+  phone!: string;
+}
 
+export class CheckOnboardingOwnerResponseDto {
+  @ApiProperty({ example: false })
+  exists!: boolean;
+}
+
+export class SendOnboardingOtpDto {
+  @ApiProperty({ example: "owner@example.com", maxLength: 254 })
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === "string" ? value.trim().toLowerCase() : value,
+  )
+  @IsEmail()
+  @MaxLength(254)
+  email!: string;
+
+  @ApiProperty({ example: "+1 (555) 010-0200", maxLength: 40 })
+  @Transform(trimString)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(40)
+  phone!: string;
+}
+
+export class VerifyOnboardingOtpDto extends SendOnboardingOtpDto {
+  @ApiProperty({ example: "123456", minLength: 6, maxLength: 6 })
+  @Transform(trimString)
+  @IsString()
+  @Matches(/^\d{6}$/)
+  emailOtp!: string;
+
+  @ApiProperty({ example: "654321", minLength: 6, maxLength: 6 })
+  @Transform(trimString)
+  @IsString()
+  @Matches(/^\d{6}$/)
+  phoneOtp!: string;
+}
+
+export class SendOnboardingOtpResponseDto {
+  @ApiProperty({ example: true })
+  emailSent!: boolean;
+
+  @ApiProperty({ example: true })
+  phoneSent!: boolean;
+
+  @ApiProperty({ example: 300 })
+  expiresInSeconds!: number;
+}
+
+export class VerifyOnboardingOtpResponseDto {
+  @ApiProperty({ example: true })
+  emailVerified!: boolean;
+
+  @ApiProperty({ example: true })
+  phoneVerified!: boolean;
+
+  @ApiProperty({ example: "random-verification-token" })
+  verificationToken!: string;
+}
+
+export class SubmitClinicOnboardingDto {
   @ApiProperty({ example: "Wellness Texas", maxLength: 120 })
   @Transform(trimString)
   @IsString()
@@ -54,12 +123,19 @@ export class SubmitClinicOnboardingDto {
   @MaxLength(254)
   ownerEmail!: string;
 
-  @ApiPropertyOptional({ example: "+1 (555) 010-0200", maxLength: 40 })
-  @Transform(optionalTrimmedString)
-  @IsOptional()
+  @ApiProperty({ example: "+1 (555) 010-0200", maxLength: 40 })
+  @Transform(trimString)
   @IsString()
+  @IsNotEmpty()
   @MaxLength(40)
-  ownerPhone?: string;
+  ownerPhone!: string;
+
+  @ApiProperty({ writeOnly: true, maxLength: 128 })
+  @Transform(trimString)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(128)
+  verificationToken!: string;
 
   @ApiProperty({ minLength: 12, maxLength: 72, writeOnly: true })
   @IsString()

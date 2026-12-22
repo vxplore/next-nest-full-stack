@@ -2,39 +2,201 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
+  Logger,
   NotFoundException,
+  ServiceUnavailableException,
 } from "@nestjs/common";
+import { randomBytes, randomInt } from "crypto";
 import bcrypt from "bcryptjs";
 import { PrismaService } from "../../prisma/prisma.service";
 import { createUid, withUidRetry } from "../../../common/uid";
 import { apiSuccess } from "../../../common/helper/api-response";
-import { SubmitClinicOnboardingDto } from "./dto/req/onboarding.dto";
+import {
+  SubmitClinicOnboardingDto,
+  VerifyOnboardingOtpDto,
+} from "./dto/req/onboarding.dto";
+
+const OTP_TTL_MS = 5 * 60 * 1000;
+
+type PendingOnboardingOtp = {
+  emailOtp: string;
+  phoneOtp: string;
+  expiresAt: number;
+};
+
+type VerifiedOnboardingOtp = {
+  email: string;
+  phone: string;
+  expiresAt: number;
+};
 
 @Injectable()
 export class OnboardingService {
+  private readonly logger = new Logger(OnboardingService.name);
+  private readonly pendingOtps = new Map<string, PendingOnboardingOtp>();
+  private readonly verifiedOtpTokens = new Map<string, VerifiedOnboardingOtp>();
+
   constructor(private readonly prisma: PrismaService) {}
+
+  private otpKey(email: string, phone: string): string {
+    return `${email.trim().toLowerCase()}\u0000${phone.trim()}`;
+  }
+
+  private removeExpiredOtpRecords(now = Date.now()): void {
+    for (const [key, record] of this.pendingOtps) {
+      if (record.expiresAt <= now) this.pendingOtps.delete(key);
+    }
+    for (const [token, record] of this.verifiedOtpTokens) {
+      if (record.expiresAt <= now) this.verifiedOtpTokens.delete(token);
+    }
+  }
+
+  async sendOnboardingOtps(email: string, phone: string) {
+    const normalizedEmail = email.trim().toLowerCase();
+    const normalizedPhone = phone.trim();
+
+    if (await this.checkOwnerExists(normalizedEmail, normalizedPhone)) {
+      throw new ConflictException(
+        "This email or mobile number is already registered with an organization or center.",
+      );
+    }
+    if (process.env.NODE_ENV === "production") {
+      throw new ServiceUnavailableException(
+        "Onboarding OTP delivery is not configured.",
+      );
+    }
+
+    this.removeExpiredOtpRecords();
+    const emailOtp = randomInt(100000, 1000000).toString();
+    const phoneOtp = randomInt(100000, 1000000).toString();
+    this.pendingOtps.set(this.otpKey(normalizedEmail, normalizedPhone), {
+      emailOtp,
+      phoneOtp,
+      expiresAt: Date.now() + OTP_TTL_MS,
+    });
+
+    this.logger.log(
+      `Development onboarding OTPs: email=${emailOtp}, phone=${phoneOtp}`,
+    );
+
+    return {
+      emailSent: true,
+      phoneSent: true,
+      expiresInSeconds: OTP_TTL_MS / 1000,
+    };
+  }
+
+  async verifyOnboardingOtps(dto: VerifyOnboardingOtpDto) {
+    const email = dto.email.trim().toLowerCase();
+    const phone = dto.phone.trim();
+    const key = this.otpKey(email, phone);
+    const pending = this.pendingOtps.get(key);
+
+    if (!pending || pending.expiresAt <= Date.now()) {
+      this.pendingOtps.delete(key);
+      throw new BadRequestException("Onboarding OTPs are invalid or expired.");
+    }
+    if (
+      pending.emailOtp !== dto.emailOtp ||
+      pending.phoneOtp !== dto.phoneOtp
+    ) {
+      throw new BadRequestException("Onboarding OTPs are invalid or expired.");
+    }
+
+    this.pendingOtps.delete(key);
+    const verificationToken = randomBytes(32).toString("hex");
+    this.verifiedOtpTokens.set(verificationToken, {
+      email,
+      phone,
+      expiresAt: Date.now() + OTP_TTL_MS,
+    });
+
+    return {
+      emailVerified: true,
+      phoneVerified: true,
+      verificationToken,
+    };
+  }
+
+  private assertVerificationToken(dto: SubmitClinicOnboardingDto): void {
+    this.removeExpiredOtpRecords();
+    const verification = this.verifiedOtpTokens.get(dto.verificationToken);
+    if (
+      !verification ||
+      verification.email !== dto.ownerEmail.trim().toLowerCase() ||
+      verification.phone !== dto.ownerPhone.trim()
+    ) {
+      throw new BadRequestException(
+        "Verify the owner email and phone before submitting onboarding.",
+      );
+    }
+  }
+
+  async checkOwnerExists(email: string, phone: string): Promise<boolean> {
+    const normalizedEmail = email.trim().toLowerCase();
+    const normalizedPhone = phone.trim();
+
+    const [owner, center, application] = await Promise.all([
+      this.prisma.organization_user.findFirst({
+        where: { email: normalizedEmail },
+        select: { id: true },
+      }),
+      this.prisma.center.findFirst({
+        where: {
+          OR: [{ email: normalizedEmail }, { phone: normalizedPhone }],
+        },
+        select: { id: true },
+      }),
+      this.prisma.onboarding_application.findFirst({
+        where: {
+          status: {
+            in: [
+              "SUBMITTED",
+              "APPROVED",
+              "INVITED",
+              "PROVISIONING",
+              "COMPLETED",
+            ],
+          },
+          OR: [
+            { owner_email: normalizedEmail },
+            { owner_phone: normalizedPhone },
+          ],
+        },
+        select: { id: true },
+      }),
+    ]);
+
+    return Boolean(owner || center || application);
+  }
 
   async submitOnboardingApplication(dto: SubmitClinicOnboardingDto) {
     if (Buffer.byteLength(dto.password, "utf8") > 72) {
       throw new BadRequestException("Password must be at most 72 UTF-8 bytes");
     }
 
-    const passwordHash = await bcrypt.hash(dto.password, 12);
     const email = dto.ownerEmail.trim().toLowerCase();
+    const phone = dto.ownerPhone.trim();
+    this.assertVerificationToken(dto);
+    if (await this.checkOwnerExists(email, phone)) {
+      throw new ConflictException(
+        "This email or mobile number is already registered with an organization or center.",
+      );
+    }
 
-    return withUidRetry(() =>
+    const passwordHash = await bcrypt.hash(dto.password, 12);
+    const result = await withUidRetry(() =>
       this.prisma.$transaction(async (transaction) => {
         const application = await transaction.onboarding_application.create({
           data: {
             uid: createUid(),
             initiated_by_type: "CUSTOMER",
             initiated_by_customer_contact: email,
-            central_account_name: dto.centralAccountName.trim(),
             organization_name: dto.organizationName.trim(),
             initial_center_name: dto.initialCenterName.trim(),
             owner_name: dto.ownerName.trim(),
             owner_email: email,
-            owner_phone: dto.ownerPhone?.trim() || null,
+            owner_phone: phone,
             status: "SUBMITTED",
             created_by_user_type: "SYSTEM",
           },
@@ -44,7 +206,6 @@ export class OnboardingService {
         const centralAccount = await transaction.central_account.create({
           data: {
             uid: createUid(),
-            name: dto.centralAccountName.trim(),
             status: "PENDING",
             created_by_user_type: "SYSTEM",
           },
@@ -168,6 +329,8 @@ export class OnboardingService {
         );
       }),
     );
+    this.verifiedOtpTokens.delete(dto.verificationToken);
+    return result;
   }
 
   async approveOnboarding(centralAccountUid: string, adminUid: string) {

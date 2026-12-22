@@ -1,21 +1,30 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import {
+  useState,
+  useRef,
+  type FormEvent,
+  type ClipboardEvent,
+  type KeyboardEvent,
+} from "react";
 import Link from "next/link";
 import BrandLogo from "../../../../components/brand-logo";
-import { submitClinicOnboarding } from "../../../../lib/api/clinic/onboarding";
+import {
+  sendClinicOnboardingOtps,
+  submitClinicOnboarding,
+  verifyClinicOnboardingOtps,
+} from "../../../../lib/api/clinic/onboarding";
 import { portalTheme } from "../../../../styles/portal-theme";
 
 type OnboardingDetails = {
-  centralAccountName: string;
+  ownerName: string;
+  ownerEmail: string;
+  ownerPhone: string;
   organizationName: string;
   initialCenterName: string;
   initialCenterAddress: string;
   initialCenterPhone: string;
   initialCenterTimezone: string;
-  ownerName: string;
-  ownerEmail: string;
-  ownerPhone: string;
   password: string;
 };
 
@@ -28,82 +37,218 @@ type SubmittedApplication = {
   ownerUserUid: string;
 };
 
+const OTP_LENGTH = 6;
+
 const steps = [
-  { title: "Clinic details", description: "Account, organization, and center" },
-  { title: "Owner account", description: "Primary contact and sign-in" },
+  { title: "Owner contact", description: "Name, email, and mobile number" },
+  { title: "Verify OTP", description: "6-digit email and mobile codes" },
+  {
+    title: "Clinic details",
+    description: "Organization, center, and password",
+  },
   { title: "Review", description: "Confirm before submitting" },
 ];
 
 const initialDetails: OnboardingDetails = {
-  centralAccountName: "",
+  ownerName: "",
+  ownerEmail: "",
+  ownerPhone: "",
   organizationName: "",
   initialCenterName: "",
   initialCenterAddress: "",
   initialCenterPhone: "",
   initialCenterTimezone: "Asia/Kolkata",
-  ownerName: "",
-  ownerEmail: "",
-  ownerPhone: "",
   password: "",
 };
+
+const emptyOtp = () => Array<string>(OTP_LENGTH).fill("");
 
 export default function OnboardingForm() {
   const [details, setDetails] = useState<OnboardingDetails>(initialDetails);
   const [step, setStep] = useState(0);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [application, setApplication] = useState<SubmittedApplication | null>(
     null,
   );
 
+  // OTP state
+  const [emailOtp, setEmailOtp] = useState<string[]>(emptyOtp);
+  const [phoneOtp, setPhoneOtp] = useState<string[]>(emptyOtp);
+  const [emailVerified, setEmailVerified] = useState(false);
+  const [phoneVerified, setPhoneVerified] = useState(false);
+  const [verificationToken, setVerificationToken] = useState("");
+  const [isSendingOtp, setIsSendingOtp] = useState(false);
+  const [isVerifyingOtp, setIsVerifyingOtp] = useState(false);
+
+  const isOtpVerified = emailVerified && phoneVerified;
+
   function updateField(field: keyof OnboardingDetails, value: string) {
     setDetails((current) => ({ ...current, [field]: value }));
+
+    // Require re-verification if contact details change after sending/verifying OTPs
+    if (field === "ownerEmail") {
+      setEmailVerified(false);
+      setEmailOtp(emptyOtp());
+      setVerificationToken("");
+    }
+    if (field === "ownerPhone") {
+      setPhoneVerified(false);
+      setPhoneOtp(emptyOtp());
+      setVerificationToken("");
+    }
   }
 
-  function continueToNextStep() {
+  async function sendOtps(): Promise<boolean> {
+    setError("");
+    setNotice("");
+    setIsSendingOtp(true);
+    setEmailVerified(false);
+    setPhoneVerified(false);
+    setEmailOtp(emptyOtp());
+    setPhoneOtp(emptyOtp());
+    setVerificationToken("");
+
+    try {
+      const response = await sendClinicOnboardingOtps({
+        email: details.ownerEmail,
+        phone: details.ownerPhone,
+      });
+      if (!response.emailSent || !response.phoneSent) {
+        throw new Error("Unable to generate both verification codes.");
+      }
+      setNotice(
+        "Verification codes generated. Check the server terminal for both codes.",
+      );
+      return true;
+    } catch (otpError) {
+      setError(
+        otpError instanceof Error
+          ? otpError.message
+          : "Couldn't send verification codes. Please try again.",
+      );
+      return false;
+    } finally {
+      setIsSendingOtp(false);
+    }
+  }
+
+  async function handleOwnerContinue() {
+    setError("");
+    setNotice("");
+
+    const email = details.ownerEmail.trim();
+    const phone = details.ownerPhone.trim();
+
+    if (!details.ownerName.trim()) {
+      setError("Enter the owner's name to continue.");
+      return;
+    }
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      setError("Enter a valid owner email address to continue.");
+      return;
+    }
+    if (!phone || phone.replace(/\D/g, "").length < 7) {
+      setError("Enter a valid mobile number to receive the OTP.");
+      return;
+    }
+
+    if (isOtpVerified) {
+      setStep(2);
+      return;
+    }
+
+    if (await sendOtps()) {
+      setStep(1);
+    }
+  }
+
+  async function verifyOtps() {
+    setError("");
+    setNotice("");
+
+    const emailCode = emailOtp.join("");
+    const phoneCode = phoneOtp.join("");
+
+    if (emailCode.length !== OTP_LENGTH || phoneCode.length !== OTP_LENGTH) {
+      setError("Enter both 6-digit OTP codes to verify.");
+      return;
+    }
+
+    setIsVerifyingOtp(true);
+    try {
+      const response = await verifyClinicOnboardingOtps({
+        email: details.ownerEmail,
+        emailOtp: emailCode,
+        phone: details.ownerPhone,
+        phoneOtp: phoneCode,
+      });
+      if (
+        !response.emailVerified ||
+        !response.phoneVerified ||
+        !response.verificationToken
+      ) {
+        throw new Error("Unable to verify both OTP codes. Please try again.");
+      }
+      setEmailVerified(response.emailVerified);
+      setPhoneVerified(response.phoneVerified);
+      setVerificationToken(response.verificationToken);
+      setNotice("Email and mobile number verified.");
+      setStep(2);
+    } catch (verifyError) {
+      setError(
+        verifyError instanceof Error
+          ? verifyError.message
+          : "Invalid or expired OTP. Please check both codes and try again.",
+      );
+    } finally {
+      setIsVerifyingOtp(false);
+    }
+  }
+
+  function continueFromClinicDetails() {
     setError("");
 
-    if (step === 0) {
-      if (
-        !details.centralAccountName.trim() ||
-        !details.organizationName.trim() ||
-        !details.initialCenterName.trim()
-      ) {
-        setError(
-          "Enter the central account, organization, and first center names to continue.",
-        );
-        return;
-      }
+    if (!isOtpVerified) {
+      setError("Verify both email and mobile OTPs before continuing.");
+      setStep(1);
+      return;
     }
 
-    if (step === 1) {
-      const email = details.ownerEmail.trim();
-      if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-        setError("Enter a valid owner email address to continue.");
-        return;
-      }
-      if (!details.ownerName.trim()) {
-        setError("Enter the owner's name to continue.");
-        return;
-      }
-      if (details.password.length < 12) {
-        setError("Choose a password with at least 12 characters.");
-        return;
-      }
+    if (!details.organizationName.trim() || !details.initialCenterName.trim()) {
+      setError(
+        "Enter the organization name and first clinic or center name to continue.",
+      );
+      return;
     }
 
-    setStep((current) => Math.min(current + 1, steps.length - 1));
+    if (details.password.length < 12) {
+      setError("Choose a password with at least 12 characters.");
+      return;
+    }
+
+    setStep(3);
   }
 
   async function submitApplication(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
+
+    if (!isOtpVerified || !verificationToken) {
+      setError("Complete email and mobile OTP verification before submitting.");
+      setStep(1);
+      return;
+    }
+
     setIsSubmitting(true);
 
     try {
       const response = await submitClinicOnboarding({
         ...details,
         ownerEmail: details.ownerEmail.trim().toLowerCase(),
+        ownerPhone: details.ownerPhone.trim(),
+        verificationToken,
       });
       setApplication(response);
     } catch (submissionError) {
@@ -190,8 +335,8 @@ export default function OnboardingForm() {
               Bring your clinic into better care.
             </h1>
             <p className="mt-2 text-sm leading-relaxed text-muted">
-              Submit your organization details to start clinic onboarding. Our
-              team reviews every application before workspace activation.
+              Verify your contact details first, then complete your organization
+              and initial center setup for admin review.
             </p>
           </div>
           <p className="text-xs text-muted">
@@ -209,25 +354,30 @@ export default function OnboardingForm() {
           <aside className="rounded-xl border border-border-soft bg-surface p-3 max-md:p-2">
             <nav
               aria-label="Onboarding progress"
-              className="grid gap-1 max-md:grid-cols-3"
+              className="grid gap-1 max-md:grid-cols-4"
             >
               {steps.map((item, index) => {
-                const isComplete = index < step;
+                const isComplete = index === 1 ? isOtpVerified : index < step;
                 const isCurrent = index === step;
+                const canJump =
+                  !isSubmitting &&
+                  (index <= step || (index === 2 && isOtpVerified));
+
                 return (
                   <button
                     key={item.title}
                     type="button"
-                    disabled={index > step || isSubmitting}
+                    disabled={!canJump}
                     onClick={() => {
                       setError("");
+                      setNotice("");
                       setStep(index);
                     }}
                     aria-current={isCurrent ? "step" : undefined}
                     className={`flex w-full items-start gap-3 rounded-lg px-3 py-2.5 text-left transition-colors max-md:flex-col max-md:items-center max-md:gap-1.5 max-md:px-2 max-md:text-center ${
                       isCurrent
                         ? "bg-portal-accent-soft text-ink"
-                        : isComplete
+                        : canJump
                           ? "text-copy hover:bg-panel/70"
                           : "cursor-default text-subtle"
                     }`}
@@ -277,15 +427,101 @@ export default function OnboardingForm() {
               {step === 0 && (
                 <div className="grid gap-4">
                   <Field
-                    id="centralAccountName"
-                    label="Central account name"
-                    placeholder="e.g. Wellness Group"
-                    value={details.centralAccountName}
-                    onChange={(value) =>
-                      updateField("centralAccountName", value)
-                    }
+                    id="ownerName"
+                    label="Owner or primary contact"
+                    placeholder="Full name"
+                    value={details.ownerName}
+                    onChange={(value) => updateField("ownerName", value)}
                     required
                   />
+                  <Field
+                    id="ownerEmail"
+                    label="Owner email"
+                    type="email"
+                    placeholder="name@clinic.com"
+                    value={details.ownerEmail}
+                    onChange={(value) => updateField("ownerEmail", value)}
+                    required
+                  />
+                  <Field
+                    id="ownerPhone"
+                    label="Mobile number"
+                    type="tel"
+                    placeholder="+91 98765 43210"
+                    value={details.ownerPhone}
+                    onChange={(value) => updateField("ownerPhone", value)}
+                    required
+                  />
+                  <p className="text-[11px] leading-relaxed text-muted">
+                    We will send a 6-digit OTP to both your email and mobile
+                    number on the next step.
+                  </p>
+                </div>
+              )}
+
+              {step === 1 && (
+                <div className="grid gap-6">
+                  <OtpBoxGroup
+                    idPrefix="email-otp"
+                    label="Email OTP"
+                    target={details.ownerEmail}
+                    values={emailOtp}
+                    verified={emailVerified}
+                    onChange={(next) => {
+                      setEmailOtp(next);
+                      setEmailVerified(false);
+                    }}
+                  />
+
+                  <OtpBoxGroup
+                    idPrefix="mobile-otp"
+                    label="Mobile OTP"
+                    target={details.ownerPhone}
+                    values={phoneOtp}
+                    verified={phoneVerified}
+                    onChange={(next) => {
+                      setPhoneOtp(next);
+                      setPhoneVerified(false);
+                    }}
+                  />
+
+                  <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                    <button
+                      type="button"
+                      disabled={isSendingOtp || isVerifyingOtp}
+                      onClick={sendOtps}
+                      className="text-xs font-semibold text-portal-accent hover:underline disabled:opacity-60"
+                    >
+                      {isSendingOtp ? "Sending OTPs…" : "Resend both OTPs"}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isVerifyingOtp || isSendingOtp}
+                      onClick={verifyOtps}
+                      className="inline-flex h-10 items-center justify-center rounded-md bg-portal-accent px-5 text-xs font-semibold text-white transition-colors hover:bg-portal-accent-hover disabled:opacity-60"
+                    >
+                      {isVerifyingOtp ? "Verifying…" : "Verify & continue"}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {step === 2 && (
+                <div className="grid gap-4">
+                  <div className="flex items-center justify-between rounded-lg border border-portal-accent/25 bg-portal-accent-soft/50 px-3.5 py-2.5 text-xs">
+                    <span className="text-copy">
+                      Verified: <strong>{details.ownerEmail}</strong> ·{" "}
+                      <strong>{details.ownerPhone}</strong>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setStep(0)}
+                      className="font-semibold text-portal-accent hover:underline"
+                    >
+                      Change
+                    </button>
+                  </div>
+
                   <Field
                     id="organizationName"
                     label="Organization name"
@@ -320,7 +556,7 @@ export default function OnboardingForm() {
                       label="Center phone"
                       hint="Optional"
                       type="tel"
-                      placeholder="+1 (555) 010-0200"
+                      placeholder="+91 40 0000 0000"
                       value={details.initialCenterPhone}
                       onChange={(value) =>
                         updateField("initialCenterPhone", value)
@@ -336,37 +572,6 @@ export default function OnboardingForm() {
                       }
                     />
                   </div>
-                </div>
-              )}
-
-              {step === 1 && (
-                <div className="grid gap-4">
-                  <Field
-                    id="ownerName"
-                    label="Owner or primary contact"
-                    placeholder="Full name"
-                    value={details.ownerName}
-                    onChange={(value) => updateField("ownerName", value)}
-                    required
-                  />
-                  <Field
-                    id="ownerEmail"
-                    label="Owner email"
-                    type="email"
-                    placeholder="name@clinic.com"
-                    value={details.ownerEmail}
-                    onChange={(value) => updateField("ownerEmail", value)}
-                    required
-                  />
-                  <Field
-                    id="ownerPhone"
-                    label="Phone number"
-                    hint="Optional"
-                    type="tel"
-                    placeholder="+1 (555) 000-0000"
-                    value={details.ownerPhone}
-                    onChange={(value) => updateField("ownerPhone", value)}
-                  />
                   <Field
                     id="password"
                     label="Initial password"
@@ -383,12 +588,25 @@ export default function OnboardingForm() {
                 </div>
               )}
 
-              {step === 2 && (
+              {step === 3 && (
                 <div>
                   <dl className="divide-y divide-border-soft rounded-lg border border-border-soft bg-panel/30 px-4">
                     <ReviewRow
-                      label="Central account"
-                      value={details.centralAccountName}
+                      label="Owner or primary contact"
+                      value={details.ownerName}
+                    />
+                    <ReviewRow label="Owner email" value={details.ownerEmail} />
+                    <ReviewRow
+                      label="Mobile number"
+                      value={details.ownerPhone}
+                    />
+                    <ReviewRow
+                      label="OTP verification"
+                      value={
+                        isOtpVerified
+                          ? "Email & mobile verified"
+                          : "Not verified"
+                      }
                     />
                     <ReviewRow
                       label="Organization"
@@ -410,16 +628,7 @@ export default function OnboardingForm() {
                       label="Center timezone"
                       value={details.initialCenterTimezone || "Asia/Kolkata"}
                     />
-                    <ReviewRow
-                      label="Owner or primary contact"
-                      value={details.ownerName}
-                    />
-                    <ReviewRow label="Owner email" value={details.ownerEmail} />
                     <ReviewRow label="Initial password" value="Set (hidden)" />
-                    <ReviewRow
-                      label="Phone number"
-                      value={details.ownerPhone || "Not provided"}
-                    />
                   </dl>
                   <p className="mt-4 rounded-lg border border-portal-accent/20 bg-portal-accent-soft/60 px-3.5 py-2.5 text-xs leading-relaxed text-copy">
                     Submitting creates the account, organization, initial
@@ -427,6 +636,15 @@ export default function OnboardingForm() {
                     until an administrator approves the onboarding.
                   </p>
                 </div>
+              )}
+
+              {notice && !error && (
+                <p
+                  role="status"
+                  className="mt-4 rounded-lg border border-portal-accent/25 bg-portal-accent-soft/50 px-3.5 py-2.5 text-xs font-medium text-ink"
+                >
+                  {notice}
+                </p>
               )}
 
               {error && (
@@ -443,9 +661,10 @@ export default function OnboardingForm() {
               {step > 0 ? (
                 <button
                   type="button"
-                  disabled={isSubmitting}
+                  disabled={isSubmitting || isVerifyingOtp}
                   onClick={() => {
                     setError("");
+                    setNotice("");
                     setStep((current) => current - 1);
                   }}
                   className="inline-flex h-10 items-center justify-center rounded-md border border-border bg-surface px-4 text-xs font-semibold text-copy transition-colors hover:bg-panel disabled:cursor-not-allowed disabled:opacity-60"
@@ -458,16 +677,42 @@ export default function OnboardingForm() {
                 </span>
               )}
 
-              {step < steps.length - 1 ? (
+              {step === 0 && (
                 <button
                   type="button"
-                  onClick={continueToNextStep}
+                  disabled={isSendingOtp}
+                  onClick={handleOwnerContinue}
+                  className="inline-flex h-10 items-center justify-center gap-2 rounded-md bg-portal-accent px-5 text-xs font-semibold text-white transition-colors hover:bg-portal-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-link disabled:opacity-70"
+                >
+                  {isSendingOtp ? "Sending OTPs…" : "Send OTP & continue"}
+                  {!isSendingOtp && <span aria-hidden="true">→</span>}
+                </button>
+              )}
+
+              {step === 1 && (
+                <button
+                  type="button"
+                  disabled={isVerifyingOtp || isSendingOtp}
+                  onClick={verifyOtps}
+                  className="inline-flex h-10 items-center justify-center gap-2 rounded-md bg-portal-accent px-5 text-xs font-semibold text-white transition-colors hover:bg-portal-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-link disabled:opacity-70"
+                >
+                  {isVerifyingOtp ? "Verifying…" : "Verify OTPs"}
+                  {!isVerifyingOtp && <span aria-hidden="true">→</span>}
+                </button>
+              )}
+
+              {step === 2 && (
+                <button
+                  type="button"
+                  onClick={continueFromClinicDetails}
                   className="inline-flex h-10 items-center justify-center gap-2 rounded-md bg-portal-accent px-5 text-xs font-semibold text-white transition-colors hover:bg-portal-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-link"
                 >
                   Continue
                   <span aria-hidden="true">→</span>
                 </button>
-              ) : (
+              )}
+
+              {step === 3 && (
                 <button
                   type="submit"
                   disabled={isSubmitting}
@@ -486,6 +731,102 @@ export default function OnboardingForm() {
           pending review.
         </p>
       </main>
+    </div>
+  );
+}
+
+function OtpBoxGroup({
+  idPrefix,
+  label,
+  target,
+  values,
+  verified,
+  onChange,
+}: {
+  idPrefix: string;
+  label: string;
+  target: string;
+  values: string[];
+  verified: boolean;
+  onChange: (next: string[]) => void;
+}) {
+  const inputsRef = useRef<Array<HTMLInputElement | null>>([]);
+
+  function handleDigitChange(index: number, raw: string) {
+    const digits = raw.replace(/\D/g, "");
+    const next = [...values];
+
+    if (digits.length > 1) {
+      for (let i = 0; i < OTP_LENGTH; i += 1) {
+        next[i] = digits[i] ?? "";
+      }
+      onChange(next);
+      const focusIdx = Math.min(digits.length, OTP_LENGTH - 1);
+      inputsRef.current[focusIdx]?.focus();
+      return;
+    }
+
+    next[index] = digits;
+    onChange(next);
+
+    if (digits && index < OTP_LENGTH - 1) {
+      inputsRef.current[index + 1]?.focus();
+    }
+  }
+
+  function handleKeyDown(
+    index: number,
+    event: KeyboardEvent<HTMLInputElement>,
+  ) {
+    if (event.key === "Backspace" && !values[index] && index > 0) {
+      inputsRef.current[index - 1]?.focus();
+    }
+  }
+
+  function handlePaste(event: ClipboardEvent<HTMLInputElement>) {
+    event.preventDefault();
+    const pasted = event.clipboardData.getData("text").replace(/\D/g, "");
+    if (!pasted) return;
+    const next = emptyOtp();
+    for (let i = 0; i < OTP_LENGTH; i += 1) {
+      next[i] = pasted[i] ?? "";
+    }
+    onChange(next);
+    const focusIdx = Math.min(pasted.length, OTP_LENGTH - 1);
+    inputsRef.current[focusIdx]?.focus();
+  }
+
+  return (
+    <div className="grid gap-2">
+      <div className="flex items-center justify-between gap-2 text-xs">
+        <label htmlFor={`${idPrefix}-0`} className="font-semibold text-copy">
+          {label} <span className="font-normal text-muted">({target})</span>
+        </label>
+        {verified && (
+          <span className="font-semibold text-portal-accent">Verified ✓</span>
+        )}
+      </div>
+      <div className="grid grid-cols-6 gap-2 max-w-[340px]">
+        {values.map((digit, idx) => (
+          <input
+            key={`${idPrefix}-${idx}`}
+            ref={(el) => {
+              inputsRef.current[idx] = el;
+            }}
+            id={`${idPrefix}-${idx}`}
+            type="text"
+            inputMode="numeric"
+            autoComplete={idx === 0 ? "one-time-code" : "off"}
+            maxLength={OTP_LENGTH}
+            value={digit}
+            aria-label={`${label} digit ${idx + 1}`}
+            onChange={(e) => handleDigitChange(idx, e.target.value)}
+            onKeyDown={(e) => handleKeyDown(idx, e)}
+            onPaste={handlePaste}
+            className="h-12 w-full rounded-md border border-border bg-surface text-center font-mono text-base font-semibold text-ink transition-colors focus:border-portal-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-link"
+          />
+        ))}
+      </div>
     </div>
   );
 }
@@ -556,9 +897,11 @@ function Field({
         autoComplete={
           id === "ownerEmail"
             ? "email"
-            : id === "password"
-              ? "new-password"
-              : undefined
+            : id === "ownerPhone"
+              ? "tel"
+              : id === "password"
+                ? "new-password"
+                : undefined
         }
         minLength={id === "password" ? 12 : undefined}
         maxLength={id === "password" ? 72 : undefined}

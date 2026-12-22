@@ -29,7 +29,12 @@ export class ClinicAccessGuard implements CanActivate {
     if (!path.startsWith("/api/clinic/") && path !== "/api/clinic") {
       return true;
     }
-    if (path === "/api/clinic/onboarding") return true;
+    if (
+      path === "/api/clinic/onboarding" ||
+      path.startsWith("/api/clinic/onboarding/")
+    ) {
+      return true;
+    }
 
     const token = this.authService.readCookie(request, ACCESS_COOKIE);
     if (!token) throw new UnauthorizedException("Authentication required");
