@@ -2,11 +2,14 @@ import { Module } from "@nestjs/common";
 import { OnboardingApprovalController } from "./controllers/onboarding-approval.controller";
 import { ClinicOnboardingController } from "./controllers/onboarding.controller";
 import { OnboardingService } from "./onboarding.service";
+import { PrismaModule } from "../../prisma/prisma.module";
+import { AuthModule as AdminAuthModule } from "../../admin/auth/auth.module";
+import { OnboardingRateLimitGuard } from "./guards/onboarding-rate-limit.guard";
 
 @Module({
-  imports: [],
+  imports: [PrismaModule, AdminAuthModule],
   controllers: [OnboardingApprovalController, ClinicOnboardingController],
-  providers: [OnboardingService],
+  providers: [OnboardingService, OnboardingRateLimitGuard],
   exports: [OnboardingService],
 })
 export class OnboardingModule {}

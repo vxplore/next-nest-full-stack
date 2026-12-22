@@ -1,10 +1,8 @@
 import { Module } from "@nestjs/common";
-import { AuthModule as AdminAuthModule } from "../admin/auth/auth.module";
-import { OnboardingRateLimitGuard } from "./onboarding/guards/onboarding-rate-limit.guard";
+import { ClinicAuthModule } from "./auth/clinic-auth.module";
 import { OnboardingModule } from "./onboarding/onboarding.module";
 
 @Module({
-  imports: [AdminAuthModule, OnboardingModule],
-  providers: [OnboardingRateLimitGuard],
+  imports: [ClinicAuthModule, OnboardingModule],
 })
 export class ClinicModule {}
