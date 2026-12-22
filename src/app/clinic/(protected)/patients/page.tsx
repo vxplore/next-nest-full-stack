@@ -7,7 +7,8 @@ import PatientsTable from "../../../../components/clinic/clinic-patients/patient
 import PatientsToolbar from "../../../../components/clinic/clinic-patients/patients-toolbar";
 import type {
   PaginatedPatientsResponse,
-  PatientQueueFilter,
+  PatientSortBy,
+  PatientStatus,
 } from "../../../../components/clinic/clinic-patients/types";
 import { fetchPatients } from "../../../../lib/api/clinic/patients";
 import SendMagicLinkModal from "@/components/clinic/clinic-patients/send-magic-link-modal";
@@ -16,19 +17,19 @@ import AddPatientModal from "@/components/clinic/clinic-patients/add-patient-mod
 const EMPTY_RESPONSE: PaginatedPatientsResponse = {
   data: [],
   meta: { page: 1, limit: 20, total: 0, totalPages: 1 },
-  counts: { all: 0, needsAction: 0, refillDue14d: 0, formsPending: 0 },
-  facets: { programs: [], providers: [], states: [] },
+  facets: { sexes: [], states: [] },
 };
 
 export default function ClinicPatientsPage() {
   const router = useRouter();
 
-  const [queue, setQueue] = useState<PatientQueueFilter>("all");
   const [searchInput, setSearchInput] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
-  const [program, setProgram] = useState("");
-  const [provider, setProvider] = useState("");
+  const [status, setStatus] = useState<PatientStatus | "">("");
+  const [sex, setSex] = useState("");
   const [state, setState] = useState("");
+  const [sortBy, setSortBy] = useState<PatientSortBy>("createdAt");
+  const [sortOrder, setSortOrder] = useState<"asc" | "desc">("desc");
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(20);
   const [magicLinkOpen, setMagicLinkOpen] = useState(false);
@@ -44,7 +45,7 @@ export default function ClinicPatientsPage() {
   useEffect(() => {
     const timer = window.setTimeout(() => {
       setPage(1);
-      setDebouncedSearch(searchInput);
+      setDebouncedSearch(searchInput.trim());
     }, 300);
     return () => window.clearTimeout(timer);
   }, [searchInput]);
@@ -61,17 +62,19 @@ export default function ClinicPatientsPage() {
       {
         page,
         limit,
-        queue,
         search: debouncedSearch,
-        program,
-        provider,
+        status,
+        sex,
         state,
-        sortBy: "lastActivity",
-        sortOrder: "desc",
+        sortBy,
+        sortOrder,
       },
       controller.signal,
     )
-      .then((res) => setPayload(res))
+      .then((res) => {
+        setPayload(res);
+        if (res.meta.page !== page) setPage(res.meta.page);
+      })
       .catch((err: unknown) => {
         if (controller.signal.aborted) return;
         setError(
@@ -86,13 +89,17 @@ export default function ClinicPatientsPage() {
   }, [
     page,
     limit,
-    queue,
     debouncedSearch,
-    program,
-    provider,
+    status,
+    sex,
     state,
+    sortBy,
+    sortOrder,
     reloadToken,
   ]);
+
+  const hasFilters =
+    searchInput !== "" || status !== "" || sex !== "" || state !== "";
 
   return (
     <section className="space-y-5 p-6">
@@ -100,7 +107,7 @@ export default function ClinicPatientsPage() {
         <div>
           <h2 className="text-lg font-semibold text-ink">Patients</h2>
           <p className="text-xs text-muted">
-            Everyone enrolled at Wellness Spot. Click a patient to open their
+            Patient records for this clinic. Click a patient to open their
             record.
           </p>
         </div>
@@ -133,31 +140,43 @@ export default function ClinicPatientsPage() {
       </div>
 
       <PatientsToolbar
-        counts={payload.counts}
-        queue={queue}
         search={searchInput}
-        program={program}
-        provider={provider}
+        status={status}
+        sex={sex}
         state={state}
-        programs={payload.facets.programs}
-        providers={payload.facets.providers}
+        sortBy={sortBy}
+        sortOrder={sortOrder}
+        sexes={payload.facets.sexes}
         states={payload.facets.states}
-        onQueueChange={(next) => {
-          setPage(1);
-          setQueue(next);
-        }}
         onSearchChange={setSearchInput}
-        onProgramChange={(next) => {
+        onStatusChange={(next) => {
           setPage(1);
-          setProgram(next);
+          setStatus(next);
         }}
-        onProviderChange={(next) => {
+        onSexChange={(next) => {
           setPage(1);
-          setProvider(next);
+          setSex(next);
         }}
         onStateChange={(next) => {
           setPage(1);
           setState(next);
+        }}
+        onSortByChange={(next) => {
+          setPage(1);
+          setSortBy(next);
+        }}
+        onSortOrderChange={(next) => {
+          setPage(1);
+          setSortOrder(next);
+        }}
+        hasFilters={hasFilters}
+        onClearFilters={() => {
+          setPage(1);
+          setSearchInput("");
+          setDebouncedSearch("");
+          setStatus("");
+          setSex("");
+          setState("");
         }}
       />
 

@@ -1,32 +1,16 @@
-export type PatientStage =
-  | "ACTIVE_COURSE"
-  | "VISIT_REQUIRED"
-  | "APPROVED"
-  | "SHIPPED"
-  | "WAITING_ON_LABS"
-  | "INACTIVE"
-  | "REFILL_DUE";
-
-export type PatientQueueFilter =
-  "all" | "needs_action" | "refill_due_14d" | "forms_pending";
+export type PatientStatus = "ACTIVE" | "INACTIVE" | "PENDING" | "SUSPENDED";
 
 export type PatientRow = {
   id: string;
   name: string;
-  dob: string;
-  state: string;
-  program: string;
-  stage: PatientStage;
-  nextRefill: string | null;
-  provider: string | null;
-  lastActivity: string;
-};
-
-export type PatientCounts = {
-  all: number;
-  needsAction: number;
-  refillDue14d: number;
-  formsPending: number;
+  email: string | null;
+  phone: string | null;
+  dob: string | null;
+  sex: string | null;
+  city: string | null;
+  state: string | null;
+  status: PatientStatus;
+  createdAt: string;
 };
 
 export type PaginatedPatientsResponse = {
@@ -37,23 +21,22 @@ export type PaginatedPatientsResponse = {
     total: number;
     totalPages: number;
   };
-  counts: PatientCounts;
   facets: {
-    programs: string[];
-    providers: string[];
+    sexes: string[];
     states: string[];
   };
 };
 
+export type PatientSortBy = "name" | "createdAt" | "dob";
+
 export type PatientsQueryParams = {
   page: number;
   limit: number;
-  queue: PatientQueueFilter;
   search: string;
-  program: string;
-  provider: string;
+  status: PatientStatus | "";
+  sex: string;
   state: string;
-  sortBy: "lastActivity";
+  sortBy: PatientSortBy;
   sortOrder: "desc" | "asc";
 };
 

@@ -1,147 +1,161 @@
 "use client";
 
 import { IconSearch } from "@tabler/icons-react";
-import type { PatientCounts, PatientQueueFilter } from "./types";
+import type { PatientSortBy, PatientStatus } from "./types";
 
 type PatientsToolbarProps = {
-  counts: PatientCounts;
-  queue: PatientQueueFilter;
   search: string;
-  program: string;
-  provider: string;
+  status: PatientStatus | "";
+  sex: string;
   state: string;
-  programs: string[];
-  providers: string[];
+  sortBy: PatientSortBy;
+  sortOrder: "asc" | "desc";
+  sexes: string[];
   states: string[];
-  onQueueChange: (queue: PatientQueueFilter) => void;
+  hasFilters: boolean;
   onSearchChange: (value: string) => void;
-  onProgramChange: (value: string) => void;
-  onProviderChange: (value: string) => void;
+  onStatusChange: (value: PatientStatus | "") => void;
+  onSexChange: (value: string) => void;
   onStateChange: (value: string) => void;
+  onSortByChange: (value: PatientSortBy) => void;
+  onSortOrderChange: (value: "asc" | "desc") => void;
+  onClearFilters: () => void;
 };
 
+const statuses: { value: PatientStatus; label: string }[] = [
+  { value: "ACTIVE", label: "Active" },
+  { value: "INACTIVE", label: "Inactive" },
+  { value: "PENDING", label: "Pending" },
+  { value: "SUSPENDED", label: "Suspended" },
+];
+
 export default function PatientsToolbar({
-  counts,
-  queue,
   search,
-  program,
-  provider,
+  status,
+  sex,
   state,
-  programs,
-  providers,
+  sortBy,
+  sortOrder,
+  sexes,
   states,
-  onQueueChange,
+  hasFilters,
   onSearchChange,
-  onProgramChange,
-  onProviderChange,
+  onStatusChange,
+  onSexChange,
   onStateChange,
+  onSortByChange,
+  onSortOrderChange,
+  onClearFilters,
 }: PatientsToolbarProps) {
-  const tabs: { key: PatientQueueFilter; label: string; count: number }[] = [
-    { key: "all", label: "All", count: counts.all },
-    { key: "needs_action", label: "Needs action", count: counts.needsAction },
-    {
-      key: "refill_due_14d",
-      label: "Refill due in 14 days",
-      count: counts.refillDue14d,
-    },
-    {
-      key: "forms_pending",
-      label: "Forms pending",
-      count: counts.formsPending,
-    },
-  ];
+  const sortDirectionLabels =
+    sortBy === "name"
+      ? { ascending: "A–Z", descending: "Z–A" }
+      : sortBy === "dob"
+        ? { ascending: "Earliest birth date", descending: "Latest birth date" }
+        : { ascending: "Oldest first", descending: "Newest first" };
 
   return (
-    <div className="space-y-3.5">
-      <div className="flex flex-wrap items-center gap-2">
-        {tabs.map((tab) => {
-          const active = queue === tab.key;
-          return (
-            <button
-              key={tab.key}
-              type="button"
-              onClick={() => onQueueChange(tab.key)}
-              aria-pressed={active}
-              className={`inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
-                active
-                  ? "border-ink bg-ink text-white"
-                  : "border-border-soft bg-surface text-copy hover:bg-panel"
-              }`}
-            >
-              <span>{tab.label}</span>
-              <span
-                className={`rounded-full px-1.5 py-0.5 text-[11px] ${
-                  active ? "bg-white/15 text-white" : "bg-panel text-muted"
-                }`}
-              >
-                {tab.count}
-              </span>
-            </button>
-          );
-        })}
+    <div className="flex flex-wrap items-end justify-between gap-3">
+      <div className="flex flex-wrap items-center gap-2.5">
+        <label className="relative w-[260px]">
+          <span className="sr-only">
+            Search patients by name, contact details, or address
+          </span>
+          <IconSearch
+            className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted"
+            stroke={1.75}
+          />
+          <input
+            type="search"
+            value={search}
+            onChange={(event) => onSearchChange(event.target.value)}
+            placeholder="Name, phone, email, city or ZIP"
+            className="h-9 w-full rounded-md border border-border bg-surface pl-9 pr-3 text-xs text-ink placeholder:text-subtle focus:border-portal-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-link"
+          />
+        </label>
+
+        <select
+          aria-label="Filter by patient status"
+          value={status}
+          onChange={(event) =>
+            onStatusChange(event.target.value as PatientStatus | "")
+          }
+          className="h-9 rounded-md border border-border bg-surface px-3 text-xs font-medium text-copy"
+        >
+          <option value="">Status: All</option>
+          {statuses.map((item) => (
+            <option key={item.value} value={item.value}>
+              Status: {item.label}
+            </option>
+          ))}
+        </select>
+
+        <select
+          aria-label="Filter by sex"
+          value={sex}
+          onChange={(event) => onSexChange(event.target.value)}
+          className="h-9 rounded-md border border-border bg-surface px-3 text-xs font-medium text-copy"
+        >
+          <option value="">Sex: Any</option>
+          {sexes.map((item) => (
+            <option key={item} value={item}>
+              Sex: {item}
+            </option>
+          ))}
+        </select>
+
+        <select
+          aria-label="Filter by state"
+          value={state}
+          onChange={(event) => onStateChange(event.target.value)}
+          className="h-9 rounded-md border border-border bg-surface px-3 text-xs font-medium text-copy"
+        >
+          <option value="">State: Any</option>
+          {states.map((item) => (
+            <option key={item} value={item}>
+              State: {item}
+            </option>
+          ))}
+        </select>
+
+        {hasFilters && (
+          <button
+            type="button"
+            onClick={onClearFilters}
+            className="h-9 px-1 text-xs font-medium text-link hover:underline"
+          >
+            Clear filters
+          </button>
+        )}
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2.5">
-          <label className="relative w-[260px]">
-            <span className="sr-only">Search name, phone or email</span>
-            <IconSearch
-              className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted"
-              stroke={1.75}
-            />
-            <input
-              type="search"
-              value={search}
-              onChange={(e) => onSearchChange(e.target.value)}
-              placeholder="Name, phone or email"
-              className="h-9 w-full rounded-md border border-border bg-surface pl-9 pr-3 text-xs text-ink placeholder:text-subtle focus:border-portal-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-link"
-            />
-          </label>
-
+      <div className="flex items-center gap-2 text-xs text-muted">
+        <label className="inline-flex items-center gap-1.5">
+          <span>Sort by</span>
           <select
-            aria-label="Filter by program"
-            value={program}
-            onChange={(e) => onProgramChange(e.target.value)}
-            className="h-9 rounded-md border border-border bg-surface px-3 text-xs font-medium text-copy"
+            aria-label="Sort patients by"
+            value={sortBy}
+            onChange={(event) =>
+              onSortByChange(event.target.value as PatientSortBy)
+            }
+            className="h-9 rounded-md border border-border bg-surface px-2.5 font-medium text-copy"
           >
-            <option value="">Program: All</option>
-            {programs.map((item) => (
-              <option key={item} value={item}>
-                Program: {item}
-              </option>
-            ))}
+            <option value="createdAt">Date added</option>
+            <option value="name">Name</option>
+            <option value="dob">Date of birth</option>
           </select>
-
-          <select
-            aria-label="Filter by provider"
-            value={provider}
-            onChange={(e) => onProviderChange(e.target.value)}
-            className="h-9 rounded-md border border-border bg-surface px-3 text-xs font-medium text-copy"
-          >
-            <option value="">Provider: Any</option>
-            {providers.map((item) => (
-              <option key={item} value={item}>
-                Provider: {item}
-              </option>
-            ))}
-          </select>
-
-          <select
-            aria-label="Filter by state"
-            value={state}
-            onChange={(e) => onStateChange(e.target.value)}
-            className="h-9 rounded-md border border-border bg-surface px-3 text-xs font-medium text-copy"
-          >
-            <option value="">State: Any</option>
-            {states.map((item) => (
-              <option key={item} value={item}>
-                State: {item}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <p className="text-xs text-muted">Sorted by last activity</p>
+        </label>
+        <select
+          aria-label="Sort direction"
+          value={sortOrder}
+          onChange={(event) =>
+            onSortOrderChange(event.target.value as "asc" | "desc")
+          }
+          className="h-9 rounded-md border border-border bg-surface px-2.5 font-medium text-copy"
+        >
+          <option value="desc">{sortDirectionLabels.descending}</option>
+          <option value="asc">{sortDirectionLabels.ascending}</option>
+        </select>
       </div>
     </div>
   );

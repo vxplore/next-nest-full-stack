@@ -678,7 +678,7 @@ model patient {
   sex        String?
   status     Status    @default(ACTIVE)
 
-  created_by           Int?
+  created_by           String?
   created_by_user_type CreatedByUserType?
   created_at           DateTime           @default(now())
   updated_at           DateTime           @updatedAt

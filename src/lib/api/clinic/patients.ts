@@ -16,14 +16,13 @@ export async function fetchPatients(
   const qs = new URLSearchParams({
     page: String(params.page),
     limit: String(params.limit),
-    queue: params.queue,
     sortBy: params.sortBy,
     sortOrder: params.sortOrder,
   });
 
   if (params.search.trim()) qs.set("search", params.search.trim());
-  if (params.program) qs.set("program", params.program);
-  if (params.provider) qs.set("provider", params.provider);
+  if (params.status) qs.set("status", params.status);
+  if (params.sex) qs.set("sex", params.sex);
   if (params.state) qs.set("state", params.state);
 
   const res = await api.get<PaginatedPatientsResponse>(

@@ -1,39 +1,29 @@
 "use client";
 
 import { IconChevronLeft, IconChevronRight } from "@tabler/icons-react";
-import type { PatientRow, PatientStage } from "./types";
+import type { PatientRow, PatientStatus } from "./types";
 
-const stageStyles: Record<PatientStage, { label: string; className: string }> =
-  {
-    ACTIVE_COURSE: {
-      label: "Active course",
-      className: "bg-emerald-50 text-emerald-700 border-emerald-200",
-    },
-    VISIT_REQUIRED: {
-      label: "Visit required",
-      className: "bg-amber-50 text-amber-700 border-amber-200",
-    },
-    APPROVED: {
-      label: "Approved",
-      className: "bg-emerald-50 text-emerald-700 border-emerald-200",
-    },
-    SHIPPED: {
-      label: "Shipped",
-      className: "bg-emerald-50 text-emerald-700 border-emerald-200",
-    },
-    WAITING_ON_LABS: {
-      label: "Waiting on labs",
-      className: "bg-sky-50 text-sky-700 border-sky-200",
-    },
-    INACTIVE: {
-      label: "Inactive",
-      className: "bg-panel text-muted border-border-soft",
-    },
-    REFILL_DUE: {
-      label: "Refill due",
-      className: "bg-amber-50 text-amber-700 border-amber-200",
-    },
-  };
+const statusStyles: Record<
+  PatientStatus,
+  { label: string; className: string }
+> = {
+  ACTIVE: {
+    label: "Active",
+    className: "bg-emerald-50 text-emerald-700 border-emerald-200",
+  },
+  INACTIVE: {
+    label: "Inactive",
+    className: "bg-panel text-muted border-border-soft",
+  },
+  PENDING: {
+    label: "Pending",
+    className: "bg-amber-50 text-amber-700 border-amber-200",
+  },
+  SUSPENDED: {
+    label: "Suspended",
+    className: "bg-rose-50 text-rose-700 border-rose-200",
+  },
+};
 
 type PatientsTableProps = {
   rows: PatientRow[];
@@ -46,6 +36,12 @@ type PatientsTableProps = {
   onLimitChange: (limit: number) => void;
   onRowClick?: (patient: PatientRow) => void;
 };
+
+function formatDate(value: string | null): string {
+  if (!value) return "—";
+  const [year, month, day] = value.slice(0, 10).split("-");
+  return `${month}/${day}/${year}`;
+}
 
 export default function PatientsTable({
   rows,
@@ -68,11 +64,11 @@ export default function PatientsTable({
           <thead>
             <tr className="border-b border-border-soft bg-panel/60 text-muted">
               <th className="px-4 py-3 font-semibold">Patient</th>
-              <th className="px-4 py-3 font-semibold">Program</th>
-              <th className="px-4 py-3 font-semibold">Stage</th>
-              <th className="px-4 py-3 font-semibold">Next refill</th>
-              <th className="px-4 py-3 font-semibold">Provider</th>
-              <th className="px-4 py-3 font-semibold">Last activity</th>
+              <th className="px-4 py-3 font-semibold">Date of birth</th>
+              <th className="px-4 py-3 font-semibold">Sex</th>
+              <th className="px-4 py-3 font-semibold">Location</th>
+              <th className="px-4 py-3 font-semibold">Status</th>
+              <th className="px-4 py-3 font-semibold">Date added</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border-soft">
@@ -90,12 +86,12 @@ export default function PatientsTable({
                   colSpan={6}
                   className="px-4 py-10 text-center text-xs text-muted"
                 >
-                  No patients match the current filters.
+                  No patient records match the current search or filters.
                 </td>
               </tr>
             ) : (
               rows.map((patient) => {
-                const badge = stageStyles[patient.stage];
+                const badge = statusStyles[patient.status];
                 return (
                   <tr
                     key={patient.id}
@@ -107,10 +103,25 @@ export default function PatientsTable({
                     <td className="px-4 py-3.5">
                       <p className="font-semibold text-ink">{patient.name}</p>
                       <p className="mt-0.5 text-[11px] text-muted">
-                        {patient.dob} · {patient.state}
+                        {patient.phone || patient.email || "No contact details"}
                       </p>
+                      {patient.phone && patient.email && (
+                        <p className="mt-0.5 text-[11px] text-muted">
+                          {patient.email}
+                        </p>
+                      )}
                     </td>
-                    <td className="px-4 py-3.5 text-copy">{patient.program}</td>
+                    <td className="px-4 py-3.5 text-copy">
+                      {formatDate(patient.dob)}
+                    </td>
+                    <td className="px-4 py-3.5 text-copy">
+                      {patient.sex ?? "—"}
+                    </td>
+                    <td className="px-4 py-3.5 text-copy">
+                      {[patient.city, patient.state]
+                        .filter(Boolean)
+                        .join(", ") || "—"}
+                    </td>
                     <td className="px-4 py-3.5">
                       <span
                         className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${badge.className}`}
@@ -118,20 +129,8 @@ export default function PatientsTable({
                         {badge.label}
                       </span>
                     </td>
-                    <td
-                      className={`px-4 py-3.5 ${
-                        patient.stage === "REFILL_DUE"
-                          ? "font-semibold text-amber-700"
-                          : "text-copy"
-                      }`}
-                    >
-                      {patient.nextRefill ?? "—"}
-                    </td>
-                    <td className="px-4 py-3.5 text-copy">
-                      {patient.provider ?? "—"}
-                    </td>
                     <td className="px-4 py-3.5 text-muted">
-                      {patient.lastActivity}
+                      {formatDate(patient.createdAt)}
                     </td>
                   </tr>
                 );
@@ -153,7 +152,7 @@ export default function PatientsTable({
             <span>Rows:</span>
             <select
               value={limit}
-              onChange={(e) => onLimitChange(Number(e.target.value))}
+              onChange={(event) => onLimitChange(Number(event.target.value))}
               className="h-7 rounded border border-border bg-surface px-2 text-xs text-ink"
             >
               {[10, 20, 50, 100].map((size) => (
