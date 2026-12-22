@@ -29,6 +29,7 @@ import {
 import { OnboardingRateLimitGuard } from "../guards/onboarding-rate-limit.guard";
 import { OnboardingService } from "../onboarding.service";
 
+// eslint-disable-next-line @typescript-eslint/no-unsafe-function-type
 function successResponse(model: Function, description: string) {
   return ApiOkResponse({
     description,

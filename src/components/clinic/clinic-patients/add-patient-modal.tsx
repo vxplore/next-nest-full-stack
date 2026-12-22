@@ -3,7 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { IconX } from "@tabler/icons-react";
-import { createPatientInvite } from "../../../lib/api/clinic/patients";
+import { createPatient } from "../../../lib/api/clinic/patients";
 import type { PatientLanguage } from "./types";
 
 type AddPatientModalProps = {
@@ -74,6 +74,9 @@ export default function AddPatientModal({
   const [lastName, setLastName] = useState("");
   const [dob, setDob] = useState("");
   const [state, setState] = useState("TX");
+  const [addressLine1, setAddressLine1] = useState("");
+  const [city, setCity] = useState("");
+  const [postalCode, setPostalCode] = useState("");
   const [mobile, setMobile] = useState("");
   const [email, setEmail] = useState("");
   const [program, setProgram] = useState("Semaglutide Weight Loss Program");
@@ -91,29 +94,42 @@ export default function AddPatientModal({
       !firstName.trim() ||
       !lastName.trim() ||
       !dob.trim() ||
+      !addressLine1.trim() ||
+      !city.trim() ||
+      !postalCode.trim() ||
       !mobile.trim()
     ) {
-      setError("Complete all required fields before sending the invite.");
+      setError("Complete all required fields before adding the patient.");
       return;
     }
 
     setSubmitting(true);
     try {
-      const created = await createPatientInvite({
+      const created = await createPatient({
         firstName: firstName.trim(),
         lastName: lastName.trim(),
-        dob: dob.trim(),
+        dob,
         state,
         mobile: mobile.trim(),
         email: email.trim() || undefined,
         program,
         language,
+        address: {
+          addressLine1: addressLine1.trim(),
+          city: city.trim(),
+          state,
+          postalCode: postalCode.trim(),
+          countryCode: "US",
+        },
       });
 
-      onCreated?.(`Invited ${created.name}.`);
+      onCreated?.(`Added ${created.name}.`);
       setFirstName("");
       setLastName("");
       setDob("");
+      setAddressLine1("");
+      setCity("");
+      setPostalCode("");
       setMobile("");
       setEmail("");
       onClose();
@@ -141,7 +157,7 @@ export default function AddPatientModal({
               Add patient
             </h2>
             <p className="mt-0.5 text-xs text-muted">
-              They get an invite to finish forms and consents
+              Add a patient and their address to your clinic
             </p>
           </div>
           <button
@@ -199,11 +215,11 @@ export default function AddPatientModal({
               </label>
               <input
                 id="dob"
+                type="date"
                 required
-                placeholder="MM/DD/YYYY"
                 value={dob}
                 onChange={(e) => setDob(e.target.value)}
-                className="h-10 w-full rounded-md border border-border bg-surface px-3 text-xs text-ink placeholder:text-subtle"
+                className="h-10 w-full rounded-md border border-border bg-surface px-3 text-xs text-ink"
               />
             </div>
 
@@ -226,6 +242,57 @@ export default function AddPatientModal({
                   </option>
                 ))}
               </select>
+            </div>
+          </div>
+
+          <div className="space-y-3">
+            <p className="text-xs font-semibold text-copy">Address</p>
+            <div>
+              <label
+                htmlFor="address-line-1"
+                className="mb-1.5 block text-xs font-semibold text-copy"
+              >
+                Street address <span className="text-danger">*</span>
+              </label>
+              <input
+                id="address-line-1"
+                required
+                value={addressLine1}
+                onChange={(e) => setAddressLine1(e.target.value)}
+                className="h-10 w-full rounded-md border border-border bg-surface px-3 text-xs text-ink"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-3 max-sm:grid-cols-1">
+              <div>
+                <label
+                  htmlFor="city"
+                  className="mb-1.5 block text-xs font-semibold text-copy"
+                >
+                  City <span className="text-danger">*</span>
+                </label>
+                <input
+                  id="city"
+                  required
+                  value={city}
+                  onChange={(e) => setCity(e.target.value)}
+                  className="h-10 w-full rounded-md border border-border bg-surface px-3 text-xs text-ink"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="postal-code"
+                  className="mb-1.5 block text-xs font-semibold text-copy"
+                >
+                  ZIP code <span className="text-danger">*</span>
+                </label>
+                <input
+                  id="postal-code"
+                  required
+                  value={postalCode}
+                  onChange={(e) => setPostalCode(e.target.value)}
+                  className="h-10 w-full rounded-md border border-border bg-surface px-3 text-xs text-ink"
+                />
+              </div>
             </div>
           </div>
 
@@ -351,7 +418,7 @@ export default function AddPatientModal({
               disabled={submitting}
               className="h-10 rounded-md bg-ink px-4 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-60"
             >
-              {submitting ? "Sending invite..." : "Add and send invite"}
+              {submitting ? "Adding patient..." : "Add patient"}
             </button>
           </div>
         </form>

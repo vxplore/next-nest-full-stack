@@ -48,7 +48,7 @@ var __importStar = (this && this.__importStar) || (function () {
     };
 })();
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.defineExtension = exports.JsonNullValueFilter = exports.NullsOrder = exports.QueryMode = exports.NullableJsonNullValueInput = exports.SortOrder = exports.Center_brandingScalarFieldEnum = exports.Pharmacy_service_areaScalarFieldEnum = exports.Pharmacy_locationScalarFieldEnum = exports.PharmacyScalarFieldEnum = exports.StateScalarFieldEnum = exports.CountryScalarFieldEnum = exports.Organization_user_invitationScalarFieldEnum = exports.Organization_user_sessionScalarFieldEnum = exports.Organization_user_organization_accessScalarFieldEnum = exports.Organization_user_accessScalarFieldEnum = exports.Organization_userScalarFieldEnum = exports.CenterScalarFieldEnum = exports.OrganizationScalarFieldEnum = exports.Central_accountScalarFieldEnum = exports.Onboarding_provisioning_attemptScalarFieldEnum = exports.Onboarding_eventScalarFieldEnum = exports.Onboarding_applicationScalarFieldEnum = exports.Platform_admin_login_attemptScalarFieldEnum = exports.Admin_sessionScalarFieldEnum = exports.AdminScalarFieldEnum = exports.TransactionIsolationLevel = exports.ModelName = exports.AnyNull = exports.JsonNull = exports.DbNull = exports.NullTypes = exports.prismaVersion = exports.getExtensionContext = exports.Decimal = exports.Sql = exports.raw = exports.join = exports.empty = exports.sql = exports.PrismaClientValidationError = exports.PrismaClientInitializationError = exports.PrismaClientRustPanicError = exports.PrismaClientUnknownRequestError = exports.PrismaClientKnownRequestError = void 0;
+exports.defineExtension = exports.JsonNullValueFilter = exports.NullsOrder = exports.QueryMode = exports.NullableJsonNullValueInput = exports.SortOrder = exports.Patient_addressScalarFieldEnum = exports.PatientScalarFieldEnum = exports.Center_brandingScalarFieldEnum = exports.Pharmacy_service_areaScalarFieldEnum = exports.Pharmacy_locationScalarFieldEnum = exports.PharmacyScalarFieldEnum = exports.StateScalarFieldEnum = exports.CountryScalarFieldEnum = exports.Organization_user_invitationScalarFieldEnum = exports.Organization_user_sessionScalarFieldEnum = exports.Organization_user_organization_accessScalarFieldEnum = exports.Organization_user_accessScalarFieldEnum = exports.Organization_userScalarFieldEnum = exports.CenterScalarFieldEnum = exports.OrganizationScalarFieldEnum = exports.Central_accountScalarFieldEnum = exports.Onboarding_provisioning_attemptScalarFieldEnum = exports.Onboarding_eventScalarFieldEnum = exports.Onboarding_applicationScalarFieldEnum = exports.Platform_admin_login_attemptScalarFieldEnum = exports.Admin_sessionScalarFieldEnum = exports.AdminScalarFieldEnum = exports.TransactionIsolationLevel = exports.ModelName = exports.AnyNull = exports.JsonNull = exports.DbNull = exports.NullTypes = exports.prismaVersion = exports.getExtensionContext = exports.Decimal = exports.Sql = exports.raw = exports.join = exports.empty = exports.sql = exports.PrismaClientValidationError = exports.PrismaClientInitializationError = exports.PrismaClientRustPanicError = exports.PrismaClientUnknownRequestError = exports.PrismaClientKnownRequestError = void 0;
 const runtime = __importStar(require("@prisma/client/runtime/client"));
 /**
  * Prisma Errors
@@ -122,7 +122,9 @@ exports.ModelName = {
     pharmacy: 'pharmacy',
     pharmacy_location: 'pharmacy_location',
     pharmacy_service_area: 'pharmacy_service_area',
-    center_branding: 'center_branding'
+    center_branding: 'center_branding',
+    patient: 'patient',
+    patient_address: 'patient_address'
 };
 /**
  * Enums
@@ -410,6 +412,45 @@ exports.Center_brandingScalarFieldEnum = {
     logo_path: 'logo_path',
     icon_path: 'icon_path',
     website_url: 'website_url',
+    created_at: 'created_at',
+    updated_at: 'updated_at'
+};
+exports.PatientScalarFieldEnum = {
+    id: 'id',
+    uid: 'uid',
+    central_account_uid: 'central_account_uid',
+    organization_uid: 'organization_uid',
+    center_uid: 'center_uid',
+    first_name: 'first_name',
+    last_name: 'last_name',
+    email: 'email',
+    phone: 'phone',
+    dob: 'dob',
+    sex: 'sex',
+    status: 'status',
+    created_by: 'created_by',
+    created_by_user_type: 'created_by_user_type',
+    created_at: 'created_at',
+    updated_at: 'updated_at'
+};
+exports.Patient_addressScalarFieldEnum = {
+    id: 'id',
+    uid: 'uid',
+    central_account_uid: 'central_account_uid',
+    organization_uid: 'organization_uid',
+    center_uid: 'center_uid',
+    patient_uid: 'patient_uid',
+    address_type: 'address_type',
+    address_line_1: 'address_line_1',
+    address_line_2: 'address_line_2',
+    city: 'city',
+    state: 'state',
+    postal_code: 'postal_code',
+    country_code: 'country_code',
+    is_default: 'is_default',
+    status: 'status',
+    created_by: 'created_by',
+    created_by_user_type: 'created_by_user_type',
     created_at: 'created_at',
     updated_at: 'updated_at'
 };

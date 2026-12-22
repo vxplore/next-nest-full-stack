@@ -8,23 +8,13 @@ var __decorate = (this && this.__decorate) || function (decorators, target, key,
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.ClinicModule = void 0;
 const common_1 = require("@nestjs/common");
-const auth_module_1 = require("../admin/auth/auth.module");
-const clinic_service_1 = require("./services/clinic.service");
-const clinic_controller_1 = require("./controllers/clinic.controller");
-const onboarding_controller_1 = require("./controllers/onboarding.controller");
-const onboarding_approval_controller_1 = require("./controllers/onboarding-approval.controller");
-const onboarding_rate_limit_guard_1 = require("./guards/onboarding-rate-limit.guard");
+const clinic_auth_module_1 = require("./auth/clinic-auth.module");
+const onboarding_module_1 = require("./onboarding/onboarding.module");
 let ClinicModule = class ClinicModule {
 };
 exports.ClinicModule = ClinicModule;
 exports.ClinicModule = ClinicModule = __decorate([
     (0, common_1.Module)({
-        imports: [auth_module_1.AuthModule],
-        controllers: [
-            clinic_controller_1.ClinicController,
-            onboarding_controller_1.ClinicOnboardingController,
-            onboarding_approval_controller_1.OnboardingApprovalController,
-        ],
-        providers: [clinic_service_1.ClinicService, onboarding_rate_limit_guard_1.OnboardingRateLimitGuard],
+        imports: [clinic_auth_module_1.ClinicAuthModule, onboarding_module_1.OnboardingModule],
     })
 ], ClinicModule);

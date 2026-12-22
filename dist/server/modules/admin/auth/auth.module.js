@@ -21,6 +21,6 @@ exports.AuthModule = AuthModule = __decorate([
         imports: [prisma_module_1.PrismaModule],
         controllers: [auth_controller_1.AuthController],
         providers: [auth_service_1.AuthService, auth_guard_1.AdminAuthGuard, same_origin_guard_1.SameOriginGuard],
-        exports: [auth_guard_1.AdminAuthGuard, same_origin_guard_1.SameOriginGuard],
+        exports: [auth_service_1.AuthService, auth_guard_1.AdminAuthGuard, same_origin_guard_1.SameOriginGuard],
     })
 ], AuthModule);

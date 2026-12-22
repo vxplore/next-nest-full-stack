@@ -1,5 +1,4 @@
 import { MiddlewareConsumer, Module, NestModule } from "@nestjs/common";
-// import { TasksModule } from "./tasks/tasks.module";
 import { NextModule } from "./next/next.module";
 import { LoggerMiddleware } from "../common/logger.middleware";
 import { ConfigModule } from "@nestjs/config";
@@ -14,7 +13,6 @@ import { PharmacyModule } from "./admin/pharmacy/pharmacy.module";
       envFilePath: ".env.server",
     }),
     PrismaModule,
-    // TasksModule,
     AuthModule,
     ClinicModule,
     PharmacyModule,

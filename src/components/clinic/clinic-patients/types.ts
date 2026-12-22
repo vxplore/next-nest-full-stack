@@ -87,16 +87,22 @@ export type PatientLanguage = "en" | "es";
 export type CreatePatientPayload = {
   firstName: string;
   lastName: string;
-  dob: string; // MM/DD/YYYY
+  dob: string;
   state: string;
   mobile: string;
   email?: string;
   program: string;
   language: PatientLanguage;
+  address: {
+    addressLine1: string;
+    city: string;
+    state: string;
+    postalCode: string;
+    countryCode: "US";
+  };
 };
 
 export type CreatePatientResponse = {
   id: string;
   name: string;
-  inviteSent: boolean;
 };

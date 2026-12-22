@@ -72,7 +72,7 @@ export async function sendPatientMagicLink(
   return res.data;
 }
 
-export async function createPatientInvite(
+export async function createPatient(
   payload: CreatePatientPayload,
 ): Promise<CreatePatientResponse> {
   const res = await api.post<CreatePatientResponse>(

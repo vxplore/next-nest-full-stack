@@ -9,7 +9,7 @@
 * 🟢 You can import this file directly.
 */
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.InvitationStatus = exports.InvitationRolePurpose = exports.OrganizationAccessRole = exports.OrganizationUserType = exports.ProvisioningAttemptStatus = exports.OnboardingActorType = exports.OnboardingApplicationStatus = exports.OnboardingInitiatedByType = exports.LoginAttemptStatus = exports.CreatedByUserType = exports.PlatformAdminType = exports.Status = void 0;
+exports.PatientAddressType = exports.InvitationStatus = exports.InvitationRolePurpose = exports.OrganizationAccessRole = exports.OrganizationUserType = exports.ProvisioningAttemptStatus = exports.OnboardingActorType = exports.OnboardingApplicationStatus = exports.OnboardingInitiatedByType = exports.LoginAttemptStatus = exports.CreatedByUserType = exports.PlatformAdminType = exports.Status = void 0;
 exports.Status = {
     ACTIVE: 'ACTIVE',
     INACTIVE: 'INACTIVE',
@@ -83,4 +83,10 @@ exports.InvitationStatus = {
     ACCEPTED: 'ACCEPTED',
     REVOKED: 'REVOKED',
     EXPIRED: 'EXPIRED'
+};
+exports.PatientAddressType = {
+    SHIPPING: 'SHIPPING',
+    BILLING: 'BILLING',
+    HOME: 'HOME',
+    OTHER: 'OTHER'
 };
