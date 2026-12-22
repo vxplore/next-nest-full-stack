@@ -183,6 +183,33 @@ When tenant UIDs are present, the organization must belong to the account and th
 
 **Rules:** `central_account_uid` and `organization_uid` reference their respective `uid` columns. The clinic email is required; address remains a single optional text field. `code` is globally unique when present and is intended for order IDs, URLs and reports. It is optional for existing centers until assigned. Define URL-safe formatting, reserved values and change policy before using it in those flows.
 
+### center_service_model — proposed
+
+**Usage:** Stores the service, payer, provider review and screening settings chosen for a center.
+
+| Column | Example value |
+| --- | --- |
+| id | 1 |
+| uid | CSM01 |
+| central_account_uid | CA01 |
+| organization_uid | ORG01 |
+| center_uid | C01 |
+| version_no | 1 |
+| service_type | REVIEW_AND_PRESCRIBE |
+| payer_type | PATIENT |
+| provider_review_mode | NETWORK |
+| auto_decline_enabled | false |
+| status | DRAFT |
+| effective_from? | — |
+| effective_to? | — |
+| created_by | ADM01 |
+| created_by_user_type | PLATFORM_ADMIN |
+| created_at | 2026-12-12T00:00Z |
+
+**Rules:** The tenant UIDs must identify the same center and its parent organization and account. `service_type` is `REVIEW_ONLY` or `REVIEW_AND_PRESCRIBE`; `payer_type` is `CLINIC` or `PATIENT`; `provider_review_mode` is `CLINIC` or `NETWORK`. The prototype limits review-only service to clinic payment; confirm this rule before enforcing it. Keep published changes as new versions and prevent overlapping active periods for a center. A selected provider mode does not itself assign or authorize any provider.
+
+**Screening:** `auto_decline_enabled` is a configuration choice only. The applicable rules, approval process and clinical safeguards must be agreed before enabling automated decisions.
+
 ### center_branding — proposed
 
 **Usage:** Stores optional branding and website information for a center.
@@ -951,6 +978,117 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | created_by_user_type | system |
 | created_at | 2026-12-12T00:00Z |
 
+### provider_invitation — proposed
+
+**Usage:** Invites a provider to join the platform or connect to a center.
+
+| Column | Example value |
+| --- | --- |
+| id | 1 |
+| uid | PINV01 |
+| central_account_uid? | CA01 |
+| organization_uid? | ORG01 |
+| center_uid? | C01 |
+| provider_uid? | DR01 |
+| engagement_uid? | ENG01 |
+| intended_email | provider@example.test |
+| token_hash | secure-token-hash |
+| status | PENDING |
+| expires_at | 2027-01-01T10:00Z |
+| accepted_at? | — |
+| revoked_at? | — |
+| created_by | ADM01 |
+| created_by_user_type | PLATFORM_ADMIN |
+| created_at | 2026-12-25T10:00Z |
+
+**Rules:** Store only the token hash. A center invitation requires all three matching tenant UIDs; a platform invitation has no center scope. The provider or engagement may be linked when identified. Acceptance and credential verification are separate; an accepted invitation alone does not authorize case review. Audit the actual inviter according to their user type.
+
+### provider_network — proposed
+
+**Usage:** Identifies a provider network managed at the platform level.
+
+| Column | Example value |
+| --- | --- |
+| id | 1 |
+| uid | PNET01 |
+| name | InspirelyMD network |
+| status | ACTIVE |
+| created_at | 2026-12-25T10:00Z |
+| updated_at | 2026-12-25T10:00Z |
+
+### provider_network_membership — proposed
+
+**Usage:** Records a provider's membership in a network.
+
+| Column | Example value |
+| --- | --- |
+| id | 1 |
+| uid | PNM01 |
+| provider_network_uid | PNET01 |
+| provider_uid | DR01 |
+| status | ACTIVE |
+| effective_from | 2026-12-25T10:00Z |
+| effective_to? | — |
+| created_at | 2026-12-25T10:00Z |
+
+**Rules:** The UIDs reference `provider_network.uid` and `provider.uid`. Preserve membership history and prevent overlapping active periods for the same provider and network.
+
+### center_provider_network — proposed
+
+**Usage:** Attaches a provider network to a center for possible case review.
+
+| Column | Example value |
+| --- | --- |
+| id | 1 |
+| uid | CPN01 |
+| central_account_uid | CA01 |
+| organization_uid | ORG01 |
+| center_uid | C01 |
+| provider_network_uid | PNET01 |
+| status | ACTIVE |
+| effective_from | 2026-12-25T10:00Z |
+| effective_to? | — |
+| created_at | 2026-12-25T10:00Z |
+
+**Rules:** Tenant UIDs identify the same center and its parents; `provider_network_uid` references `provider_network.uid`. Preserve attachment history and prevent overlapping active periods for the same center and network. Attachment alone does not grant individual provider access; engagement, permissions and credential checks remain required.
+
+### provider_document — proposed
+
+**Usage:** Links a provider to an uploaded credential or other provider document.
+
+| Column | Example value |
+| --- | --- |
+| id | 1 |
+| uid | PDOC01 |
+| provider_uid | DR01 |
+| document_uid | DOC01 |
+| provider_license_uid? | LIC01 |
+| provider_degree_uid? | — |
+| purpose | LICENSE |
+| created_at | 2026-12-25T10:00Z |
+
+**Rules:** The UIDs reference their respective tables. Any linked license or degree must belong to the same provider; a record cannot link both. Keep the actual file in the configured storage, with metadata in `document`. Document access must be authorized.
+
+### provider_credential_verification — proposed
+
+**Usage:** Records a review of a provider's profile or an individual credential.
+
+| Column | Example value |
+| --- | --- |
+| id | 1 |
+| uid | PCV01 |
+| provider_uid | DR01 |
+| provider_license_uid? | LIC01 |
+| provider_degree_uid? | — |
+| provider_document_uid? | PDOC01 |
+| review_type | LICENSE |
+| outcome | APPROVED |
+| reviewed_by_admin_uid | ADM01 |
+| reviewed_at | 2026-12-25T10:00Z |
+| notes? | — |
+
+**Rules:** The reviewer references `admin.uid`; the provider, credential and document must match. Require the matching credential for a license or degree review and do not link both in one review. Preserve separate reviews as history. A verified credential alone does not activate a center engagement or authorize prescribing.
+
 ### provider_engagement
 
 **Usage:** Connects a provider to a specific center.
@@ -963,12 +1101,15 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | organization_uid | ORG01 |
 | center_uid | C01 |
 | provider_uid | DR01 |
+| source | CLINIC |
 | active_from | — |
 | active_to | — |
 | status | active |
 | created_by | - |
 | created_by_user_type | system |
 | created_at | 2026-12-12T00:00Z |
+
+**Rules:** `source` identifies whether this engagement came from the clinic (`CLINIC`) or the InspirelyMD network (`NETWORK`). How to represent a provider connected to the same center through both sources remains to be decided. Network attachment and provider permissions require their own authorization rules.
 
 ### pharmacy_provider_registration
 
