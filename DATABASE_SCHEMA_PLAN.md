@@ -4,7 +4,13 @@
 
 All foreign keys must reference the related table's unique `uid` column, not its numeric `id`. Name foreign key columns with the `_uid` suffix (for example, `center_uid` references `center.uid`). Numeric `id` columns remain internal primary keys.
 
-Some table examples below still use legacy `_id` names. Treat those names as pending updates to this convention; they do not indicate relationships to numeric IDs.
+External system identifiers (such as `external_order_id`), correlation IDs and the unresolved `gateway_id` are not assumed to be internal foreign keys. Confirm whether `gateway_id` is an external reference or an internal relationship before implementation. A polymorphic `tenant_scope_uid` requires a matching scope type and validation; it is not automatically a foreign key to one table.
+
+## Creator and updater convention
+
+`created_by` and `updated_by` contain the actor's UID, never a numeric ID. Their corresponding `created_by_user_type` and `updated_by_user_type` identify the actual actor table (for example, platform admin, organization user, provider, or patient). Select the actor table according to each operation; validate the actor and tenant access in the backend. Do not assume every creator is an admin.
+
+These type-and-UID pairs are polymorphic and cannot be enforced by a conventional foreign key to several tables. Use a database foreign key when a table has one fixed actor type; for multiple types, use a shared actor identity table or explicitly typed foreign keys if database-enforced referential integrity is required. A system action has user type `SYSTEM` and a null actor UID. An update performed by a user records their UID and type; an unchanged or append-only record may leave updater fields null. Backfill legacy records only when the actor is known.
 
 ## Tenant scope convention
 
@@ -18,118 +24,132 @@ When tenant UIDs are present, the organization must belong to the account and th
 
 **Usage:** Stores a platform administrator's login identity, account type and status.
 
-| Column               | Example value        |
-| -------------------- | -------------------- |
-| id                   | 1                    |
-| uid                  | ADM01                |
-| name                 | Platform Admin       |
-| type                 | SUPER_ADMIN          |
-| email                | admin@example.test   |
-| password_hash        | secure-password-hash |
-| status               | active               |
-| deleted_at?          | —                    |
-| created_at           | 2026-12-12T10:00Z    |
-| updated_at           | 2026-12-12T10:00Z    |
-| created_by           | -                    |
-| created_by_user_type | system               |
+| Column                | Example value        |
+| --------------------- | -------------------- |
+| id                    | 1                    |
+| uid                   | ADM01                |
+| name                  | Platform Admin       |
+| type                  | SUPER_ADMIN          |
+| email                 | admin@example.test   |
+| password_hash         | secure-password-hash |
+| status                | active               |
+| deleted_at?           | —                    |
+| created_at            | 2026-12-12T10:00Z    |
+| updated_at            | 2026-12-12T10:00Z    |
+| created_by            | -                    |
+| created_by_user_type  | system               |
+| updated_by?           | —                    |
+| updated_by_user_type? | —                    |
 
 ### platform_admin_login_attempt
 
 **Usage:** Records successful and failed platform admin login attempts, including attempts for an unknown account.
 
-| Column               | Example value       |
-| -------------------- | ------------------- |
-| id                   | 1                   |
-| uid                  | LOGIN01             |
-| platform_admin_id?   | ADM01               |
-| identifier_hash      | hashed-identifier   |
-| status               | failed              |
-| failure_reason?      | invalid_credentials |
-| ip_address?          | 192.0.2.10          |
-| user_agent?          | Browser details     |
-| attempted_at         | 2026-12-14T10:00Z   |
-| session_id?          | -                   |
-| created_by           | -                   |
-| created_by_user_type | system              |
-| created_at           | 2026-12-14T10:00Z   |
+| Column                | Example value       |
+| --------------------- | ------------------- |
+| id                    | 1                   |
+| uid                   | LOGIN01             |
+| platform_admin_uid?   | ADM01               |
+| identifier_hash       | hashed-identifier   |
+| status                | failed              |
+| failure_reason?       | invalid_credentials |
+| ip_address?           | 192.0.2.10          |
+| user_agent?           | Browser details     |
+| attempted_at          | 2026-12-14T10:00Z   |
+| session_uid?          | -                   |
+| created_by            | -                   |
+| created_by_user_type  | system              |
+| updated_by?           | —                   |
+| updated_by_user_type? | —                   |
+| created_at            | 2026-12-14T10:00Z   |
 
 ### platform_admin_session
 
 **Usage:** Tracks a platform admin’s refresh session and its expiry or revocation.
 
-| Column                  | Example value     |
-| ----------------------- | ----------------- |
-| id                      | 1                 |
-| uid                     | ASES01            |
-| platform_admin_id       | ADM01             |
-| refresh_token_hash      | secure-token-hash |
-| family_uid              | FAM01             |
-| replaced_by_session_id? | —                 |
-| expires_at              | 2026-12-19T10:00Z |
-| revoked_at?             | —                 |
-| created_at              | 2026-12-12T10:00Z |
-| created_by              | -                 |
-| created_by_user_type    | system            |
+| Column                   | Example value     |
+| ------------------------ | ----------------- |
+| id                       | 1                 |
+| uid                      | ASES01            |
+| platform_admin_uid       | ADM01             |
+| refresh_token_hash       | secure-token-hash |
+| family_uid               | FAM01             |
+| replaced_by_session_uid? | —                 |
+| expires_at               | 2026-12-19T10:00Z |
+| revoked_at?              | —                 |
+| created_at               | 2026-12-12T10:00Z |
+| created_by               | -                 |
+| created_by_user_type     | system            |
+| updated_by?              | —                 |
+| updated_by_user_type?    | —                 |
 
 ### platform_admin_role
 
 **Usage:** Defines a platform-level role that groups administrative permissions.
 
-| Column               | Example value     |
-| -------------------- | ----------------- |
-| id                   | 1                 |
-| uid                  | AROLE01           |
-| code                 | pharmacy_manager  |
-| name                 | Pharmacy Manager  |
-| status               | active            |
-| created_by           | -                 |
-| created_by_user_type | system            |
-| created_at           | 2026-12-12T00:00Z |
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | AROLE01           |
+| code                  | pharmacy_manager  |
+| name                  | Pharmacy Manager  |
+| status                | active            |
+| created_by            | -                 |
+| created_by_user_type  | system            |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-12T00:00Z |
 
 ### platform_admin_permission
 
 **Usage:** Defines an action that a platform admin may be allowed to perform.
 
-| Column               | Example value     |
-| -------------------- | ----------------- |
-| id                   | 1                 |
-| uid                  | APERM01           |
-| code                 | pharmacies:create |
-| description          | Create a pharmacy |
-| status               | active            |
-| created_by           | -                 |
-| created_by_user_type | system            |
-| created_at           | 2026-12-12T00:00Z |
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | APERM01           |
+| code                  | pharmacies:create |
+| description           | Create a pharmacy |
+| status                | active            |
+| created_by            | -                 |
+| created_by_user_type  | system            |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-12T00:00Z |
 
 ### platform_admin_role_permission
 
 **Usage:** Connects a platform permission to a platform role.
 
-| Column                       | Example value     |
-| ---------------------------- | ----------------- |
-| id                           | 1                 |
-| uid                          | ARP01             |
-| platform_admin_role_id       | AROLE01           |
-| platform_admin_permission_id | APERM01           |
-| created_by                   | -                 |
-| created_by_user_type         | system            |
-| created_at                   | 2026-12-12T00:00Z |
+| Column                        | Example value     |
+| ----------------------------- | ----------------- |
+| id                            | 1                 |
+| uid                           | ARP01             |
+| platform_admin_role_uid       | AROLE01           |
+| platform_admin_permission_uid | APERM01           |
+| created_by                    | -                 |
+| created_by_user_type          | system            |
+| updated_by?                   | —                 |
+| updated_by_user_type?         | —                 |
+| created_at                    | 2026-12-12T00:00Z |
 
 ### platform_admin_role_assignment
 
 **Usage:** Assigns a platform role to an admin user.
 
-| Column                 | Example value     |
-| ---------------------- | ----------------- |
-| id                     | 1                 |
-| uid                    | AUR01             |
-| platform_admin_id      | ADM01             |
-| platform_admin_role_id | AROLE01           |
-| status                 | active            |
-| assigned_at            | 2026-12-12T10:00Z |
-| created_by             | -                 |
-| created_by_user_type   | system            |
-| created_at             | 2026-12-12T00:00Z |
+| Column                  | Example value     |
+| ----------------------- | ----------------- |
+| id                      | 1                 |
+| uid                     | AUR01             |
+| platform_admin_uid      | ADM01             |
+| platform_admin_role_uid | AROLE01           |
+| status                  | active            |
+| assigned_at             | 2026-12-12T10:00Z |
+| created_by              | -                 |
+| created_by_user_type    | system            |
+| updated_by?             | —                 |
+| updated_by_user_type?   | —                 |
+| created_at              | 2026-12-12T00:00Z |
 
 ### central_account
 
@@ -137,49 +157,55 @@ When tenant UIDs are present, the organization must belong to the account and th
 
 **Status values:** `PENDING`, `ACTIVE`, `INACTIVE`, and `SUSPENDED`. Customer onboarding creates linked account, organization, center, owner, and access rows as pending; admin approval activates them together.
 
-| Column               | Example value                           |
-| -------------------- | --------------------------------------- |
-| id                   | 1                                       |
-| uid                  | CA01                                    |
-| owner_user_uid?      | U01                                     |
-| name                 | Wellness Group                          |
-| status               | pending / active / inactive / suspended |
-| created_by           | -                                       |
-| created_by_user_type | system                                  |
-| created_at           | 2026-12-12T00:00Z                       |
+| Column                | Example value                           |
+| --------------------- | --------------------------------------- |
+| id                    | 1                                       |
+| uid                   | CA01                                    |
+| owner_user_uid?       | U01                                     |
+| name                  | Wellness Group                          |
+| status                | pending / active / inactive / suspended |
+| created_by            | -                                       |
+| created_by_user_type  | system                                  |
+| updated_by?           | —                                       |
+| updated_by_user_type? | —                                       |
+| created_at            | 2026-12-12T00:00Z                       |
 
 ### organization
 
 **Usage:** Holds a business entity under the tenant account.
 
-| Column               | Example value                           |
-| -------------------- | --------------------------------------- |
-| id                   | 1                                       |
-| uid                  | ORG01                                   |
-| central_account_uid  | CA01                                    |
-| name                 | Wellness Texas                          |
-| status               | pending / active / inactive / suspended |
-| created_by           | -                                       |
-| created_by_user_type | system                                  |
-| created_at           | 2026-12-12T00:00Z                       |
+| Column                | Example value                           |
+| --------------------- | --------------------------------------- |
+| id                    | 1                                       |
+| uid                   | ORG01                                   |
+| central_account_uid   | CA01                                    |
+| name                  | Wellness Texas                          |
+| status                | pending / active / inactive / suspended |
+| created_by            | -                                       |
+| created_by_user_type  | system                                  |
+| updated_by?           | —                                       |
+| updated_by_user_type? | —                                       |
+| created_at            | 2026-12-12T00:00Z                       |
 
 ### center
 
 **Usage:** Represents an individual clinic or operating location.
 
-| Column               | Example value     |
-| -------------------- | ----------------- |
-| id                   | 1                 |
-| uid                  | C01               |
-| central_account_uid  | CA01              |
-| organization_uid     | ORG01             |
-| name                 | Hurst Clinic      |
-| timezone             | America/Chicago   |
-| status               | active            |
-| created_by           | -                 |
-| created_by_user_type | system            |
-| created_at           | 2026-12-12T00:00Z |
-| updated_at           | 2026-12-12T00:00Z |
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | C01               |
+| central_account_uid   | CA01              |
+| organization_uid      | ORG01             |
+| name                  | Hurst Clinic      |
+| timezone              | America/Chicago   |
+| status                | active            |
+| created_by            | -                 |
+| created_by_user_type  | system            |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-12T00:00Z |
+| updated_at            | 2026-12-12T00:00Z |
 
 **Rules:** `central_account_uid` and `organization_uid` reference their respective `uid` columns. The clinic email is required; address remains a single optional text field. `code` is globally unique when present and is intended for order IDs, URLs and reports. It is optional for existing centers until assigned. Define URL-safe formatting, reserved values and change policy before using it in those flows.
 
@@ -187,24 +213,26 @@ When tenant UIDs are present, the organization must belong to the account and th
 
 **Usage:** Stores the service, payer, provider review and screening settings chosen for a center.
 
-| Column               | Example value        |
-| -------------------- | -------------------- |
-| id                   | 1                    |
-| uid                  | CSM01                |
-| central_account_uid  | CA01                 |
-| organization_uid     | ORG01                |
-| center_uid           | C01                  |
-| version_no           | 1                    |
-| service_type         | REVIEW_AND_PRESCRIBE |
-| payer_type           | PATIENT              |
-| provider_review_mode | NETWORK              |
-| auto_decline_enabled | false                |
-| status               | DRAFT                |
-| effective_from?      | —                    |
-| effective_to?        | —                    |
-| created_by           | ADM01                |
-| created_by_user_type | PLATFORM_ADMIN       |
-| created_at           | 2026-12-12T00:00Z    |
+| Column                | Example value        |
+| --------------------- | -------------------- |
+| id                    | 1                    |
+| uid                   | CSM01                |
+| central_account_uid   | CA01                 |
+| organization_uid      | ORG01                |
+| center_uid            | C01                  |
+| version_no            | 1                    |
+| service_type          | REVIEW_AND_PRESCRIBE |
+| payer_type            | PATIENT              |
+| provider_review_mode  | NETWORK              |
+| auto_decline_enabled  | false                |
+| status                | DRAFT                |
+| effective_from?       | —                    |
+| effective_to?         | —                    |
+| created_by            | ADM01                |
+| created_by_user_type  | PLATFORM_ADMIN       |
+| updated_by?           | —                    |
+| updated_by_user_type? | —                    |
+| created_at            | 2026-12-12T00:00Z    |
 
 **Rules:** The tenant UIDs must identify the same center and its parent organization and account. `service_type` is `REVIEW_ONLY` or `REVIEW_AND_PRESCRIBE`; `payer_type` is `CLINIC` or `PATIENT`; `provider_review_mode` is `CLINIC` or `NETWORK`. The prototype limits review-only service to clinic payment; confirm this rule before enforcing it. Keep published changes as new versions and prevent overlapping active periods for a center. A selected provider mode does not itself assign or authorize any provider.
 
@@ -214,18 +242,22 @@ When tenant UIDs are present, the organization must belong to the account and th
 
 **Usage:** Stores optional branding and website information for a center.
 
-| Column              | Example value        |
-| ------------------- | -------------------- |
-| id                  | 1                    |
-| uid                 | BRAND01              |
-| central_account_uid | CA01                 |
-| organization_uid    | ORG01                |
-| center_uid          | C01                  |
-| logo_path?          | centers/C01/logo.png |
-| icon_path?          | centers/C01/icon.png |
-| website_url?        | https://example.test |
-| created_at          | 2026-12-12T00:00Z    |
-| updated_at          | 2026-12-12T00:00Z    |
+| Column                | Example value        |
+| --------------------- | -------------------- |
+| id                    | 1                    |
+| uid                   | BRAND01              |
+| central_account_uid   | CA01                 |
+| organization_uid      | ORG01                |
+| center_uid            | C01                  |
+| logo_path?            | centers/C01/logo.png |
+| icon_path?            | centers/C01/icon.png |
+| website_url?          | https://example.test |
+| created_by            | —                    |
+| created_by_user_type  | —                    |
+| updated_by?           | —                    |
+| updated_by_user_type? | —                    |
+| created_at            | 2026-12-12T00:00Z    |
+| updated_at            | 2026-12-12T00:00Z    |
 
 **Rules:** `center_uid` references `center.uid` and is unique, allowing at most one branding record per center. Logo and icon values are storage keys; validate website URLs and file uploads in the application.
 
@@ -233,18 +265,20 @@ When tenant UIDs are present, the organization must belong to the account and th
 
 **Usage:** Stores clinic staff user accounts.
 
-| Column               | Example value                           |
-| -------------------- | --------------------------------------- |
-| id                   | 1                                       |
-| uid                  | U01                                     |
-| central_account_uid  | CA01                                    |
-| name                 | Clinic Admin                            |
-| email                | admin@example.test                      |
-| status               | pending / active / inactive / suspended |
-| password_hash        | bcrypt hash                             |
-| created_by           | -                                       |
-| created_by_user_type | system                                  |
-| created_at           | 2026-12-12T00:00Z                       |
+| Column                | Example value                           |
+| --------------------- | --------------------------------------- |
+| id                    | 1                                       |
+| uid                   | U01                                     |
+| central_account_uid   | CA01                                    |
+| name                  | Clinic Admin                            |
+| email                 | admin@example.test                      |
+| status                | pending / active / inactive / suspended |
+| password_hash         | bcrypt hash                             |
+| created_by            | -                                       |
+| created_by_user_type  | system                                  |
+| updated_by?           | —                                       |
+| updated_by_user_type? | —                                       |
+| created_at            | 2026-12-12T00:00Z                       |
 
 ### organization_user_access
 
@@ -252,155 +286,171 @@ When tenant UIDs are present, the organization must belong to the account and th
 
 Onboarding-specific data is limited by the current Prisma schema: center address is a single `address` value with `phone` and `timezone`; separate city/state/postal fields and organization legal/display names are not modeled. The owner's phone is recorded on `onboarding_application.owner_phone`.
 
-| Column               | Example value                           |
-| -------------------- | --------------------------------------- |
-| id                   | 1                                       |
-| uid                  | UA01                                    |
-| central_account_uid  | CA01                                    |
-| organization_uid     | ORG01                                   |
-| center_uid           | C01                                     |
-| user_uid             | U01                                     |
-| status               | pending / active / inactive / suspended |
-| valid_from           | —                                       |
-| valid_to             | —                                       |
-| created_by           | -                                       |
-| created_by_user_type | system                                  |
-| created_at           | 2026-12-12T00:00Z                       |
+| Column                | Example value                           |
+| --------------------- | --------------------------------------- |
+| id                    | 1                                       |
+| uid                   | UA01                                    |
+| central_account_uid   | CA01                                    |
+| organization_uid      | ORG01                                   |
+| center_uid            | C01                                     |
+| user_uid              | U01                                     |
+| status                | pending / active / inactive / suspended |
+| valid_from            | —                                       |
+| valid_to              | —                                       |
+| created_by            | -                                       |
+| created_by_user_type  | system                                  |
+| updated_by?           | —                                       |
+| updated_by_user_type? | —                                       |
+| created_at            | 2026-12-12T00:00Z                       |
 
 ### iam_role
 
 **Usage:** Defines a role for staff permissions.
 
-| Column               | Example value     |
-| -------------------- | ----------------- |
-| id                   | 1                 |
-| uid                  | ROLE01            |
-| central_account_uid  | CA01              |
-| organization_uid?    | ORG01             |
-| center_uid?          | C01               |
-| name                 | Clinic Admin      |
-| status               | —                 |
-| created_by           | -                 |
-| created_by_user_type | system            |
-| created_at           | 2026-12-12T00:00Z |
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | ROLE01            |
+| central_account_uid   | CA01              |
+| organization_uid?     | ORG01             |
+| center_uid?           | C01               |
+| name                  | Clinic Admin      |
+| status                | —                 |
+| created_by            | -                 |
+| created_by_user_type  | system            |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-12T00:00Z |
 
 ### iam_permission
 
 **Usage:** Defines an individual action a user may perform.
 
-| Column               | Example value     |
-| -------------------- | ----------------- |
-| id                   | 1                 |
-| uid                  | PERM01            |
-| code                 | patients:create   |
-| description          | —                 |
-| status               | —                 |
-| created_by           | -                 |
-| created_by_user_type | system            |
-| created_at           | 2026-12-12T00:00Z |
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | PERM01            |
+| code                  | patients:create   |
+| description           | —                 |
+| status                | —                 |
+| created_by            | -                 |
+| created_by_user_type  | system            |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-12T00:00Z |
 
 ### iam_role_permission
 
 **Usage:** Connects permissions to roles.
 
-| Column               | Example value     |
-| -------------------- | ----------------- |
-| id                   | 1                 |
-| uid                  | —                 |
-| central_account_uid  | CA01              |
-| organization_uid?    | ORG01             |
-| center_uid?          | C01               |
-| role_id              | ROLE01            |
-| permission_id        | PERM01            |
-| created_by           | -                 |
-| created_by_user_type | system            |
-| created_at           | 2026-12-12T00:00Z |
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | —                 |
+| central_account_uid   | CA01              |
+| organization_uid?     | ORG01             |
+| center_uid?           | C01               |
+| role_uid              | ROLE01            |
+| permission_uid        | PERM01            |
+| created_by            | -                 |
+| created_by_user_type  | system            |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-12T00:00Z |
 
 ### iam_user_role
 
 **Usage:** Assigns a role to a staff membership.
 
-| Column               | Example value     |
-| -------------------- | ----------------- |
-| id                   | 1                 |
-| uid                  | —                 |
-| central_account_uid  | CA01              |
-| organization_uid     | ORG01             |
-| center_uid           | C01               |
-| membership_id        | UA01              |
-| role_id              | ROLE01            |
-| valid_from           | —                 |
-| valid_to             | —                 |
-| status               | —                 |
-| created_by           | -                 |
-| created_by_user_type | system            |
-| created_at           | 2026-12-12T00:00Z |
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | —                 |
+| central_account_uid   | CA01              |
+| organization_uid      | ORG01             |
+| center_uid            | C01               |
+| membership_uid        | UA01              |
+| role_uid              | ROLE01            |
+| valid_from            | —                 |
+| valid_to              | —                 |
+| status                | —                 |
+| created_by            | -                 |
+| created_by_user_type  | system            |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-12T00:00Z |
 
 ### iam_user_permission_override
 
 **Usage:** Grants or denies a specific permission for a staff membership.
 
-| Column               | Example value     |
-| -------------------- | ----------------- |
-| id                   | 1                 |
-| uid                  | —                 |
-| central_account_uid  | CA01              |
-| organization_uid     | ORG01             |
-| center_uid           | C01               |
-| membership_id        | UA01              |
-| permission_id        | PERM01            |
-| effect               | allow             |
-| valid_from           | —                 |
-| valid_to             | —                 |
-| created_by           | -                 |
-| created_by_user_type | system            |
-| created_at           | 2026-12-12T00:00Z |
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | —                 |
+| central_account_uid   | CA01              |
+| organization_uid      | ORG01             |
+| center_uid            | C01               |
+| membership_uid        | UA01              |
+| permission_uid        | PERM01            |
+| effect                | allow             |
+| valid_from            | —                 |
+| valid_to              | —                 |
+| created_by            | -                 |
+| created_by_user_type  | system            |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-12T00:00Z |
 
 ### patient
 
 **Usage:** Stores a patient's demographic and contact record within a clinic center; it does not itself grant portal access.
 
-| Column               | Example value     |
-| -------------------- | ----------------- |
-| id                   | 1                 |
-| uid                  | P01               |
-| central_account_uid  | CA01              |
-| organization_uid     | ORG01             |
-| center_uid           | C01               |
-| first_name           | Alex              |
-| last_name            | Johnson           |
-| dob                  | 1988-04-12        |
-| sex?                 | —                 |
-| phone?               | —                 |
-| email?               | —                 |
-| status               | active            |
-| created_by           | -                 |
-| created_by_user_type | system            |
-| created_at           | 2026-12-12T00:00Z |
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | P01               |
+| central_account_uid   | CA01              |
+| organization_uid      | ORG01             |
+| center_uid            | C01               |
+| first_name            | Alex              |
+| last_name             | Johnson           |
+| dob                   | 1988-04-12        |
+| sex?                  | —                 |
+| phone?                | —                 |
+| email?                | —                 |
+| status                | active            |
+| created_by            | -                 |
+| created_by_user_type  | system            |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-12T00:00Z |
 
 ### patient_address
 
 **Usage:** Stores a patient’s addresses.
 
-| Column               | Example value     |
-| -------------------- | ----------------- |
-| id                   | 1                 |
-| uid                  | ADDR01            |
-| central_account_uid  | CA01              |
-| organization_uid     | ORG01             |
-| center_uid           | C01               |
-| patient_id           | P01               |
-| address_type         | shipping          |
-| address_line_1       | 10 Sample Street  |
-| address_line_2?      | —                 |
-| city                 | Hurst             |
-| state                | TX                |
-| postal_code          | 76053             |
-| country_code         | US                |
-| status               | —                 |
-| created_by           | -                 |
-| created_by_user_type | system            |
-| created_at           | 2026-12-12T00:00Z |
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | ADDR01            |
+| central_account_uid   | CA01              |
+| organization_uid      | ORG01             |
+| center_uid            | C01               |
+| patient_uid           | P01               |
+| address_type          | shipping          |
+| address_line_1        | 10 Sample Street  |
+| address_line_2?       | —                 |
+| city                  | Hurst             |
+| state                 | TX                |
+| postal_code           | 76053             |
+| country_code          | US                |
+| status                | —                 |
+| created_by            | -                 |
+| created_by_user_type  | system            |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-12T00:00Z |
 
 ### patient_auth_identity
 
@@ -413,7 +463,7 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | central_account_uid   | CA01                 |
 | organization_uid      | ORG01                |
 | center_uid            | C01                  |
-| patient_id            | P01                  |
+| patient_uid           | P01                  |
 | verification          | verified             |
 | status                | —                    |
 | channel               | email                |
@@ -421,44 +471,51 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | verified_at?          | —                    |
 | created_by            | -                    |
 | created_by_user_type  | system               |
+| updated_by?           | —                    |
+| updated_by_user_type? | —                    |
 | created_at            | 2026-12-12T00:00Z    |
 
 ### patient_session
 
 **Usage:** Tracks an authenticated patient session.
 
-| Column                   | Example value     |
-| ------------------------ | ----------------- |
-| id                       | 1                 |
-| uid                      | SESSION01         |
-| central_account_uid      | CA01              |
-| organization_uid         | ORG01             |
-| center_uid               | C01               |
-| patient_id               | P01               |
-| refresh_token_hash       | hash-example      |
-| expires_at               | 2026-12-12T18:00Z |
-| revoked_at               | —                 |
-| patient_auth_identity_id | AUTH01            |
-| family_uid               | FAM-P01           |
-| replaced_by_session_id?  | —                 |
-| revoked_at?              | —                 |
-| created_by               | -                 |
-| created_by_user_type     | system            |
-| created_at               | 2026-12-12T00:00Z |
+| Column                    | Example value     |
+| ------------------------- | ----------------- |
+| id                        | 1                 |
+| uid                       | SESSION01         |
+| central_account_uid       | CA01              |
+| organization_uid          | ORG01             |
+| center_uid                | C01               |
+| patient_uid               | P01               |
+| refresh_token_hash        | hash-example      |
+| expires_at                | 2026-12-12T18:00Z |
+| patient_auth_identity_uid | AUTH01            |
+| family_uid                | FAM-P01           |
+| replaced_by_session_uid?  | —                 |
+| revoked_at?               | —                 |
+| created_by                | -                 |
+| created_by_user_type      | system            |
+| updated_by?               | —                 |
+| updated_by_user_type?     | —                 |
+| created_at                | 2026-12-12T00:00Z |
 
 ### program_category — proposed
 
 **Usage:** Shared reference list used to classify programs and filter the program catalogue.
 
-| Column     | Example value     |
-| ---------- | ----------------- |
-| id         | 1                 |
-| uid        | PCAT01            |
-| code       | GLP1_WEIGHT_LOSS  |
-| name       | GLP-1 weight loss |
-| status     | active            |
-| created_at | 2026-12-12T00:00Z |
-| updated_at | 2026-12-12T00:00Z |
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | PCAT01            |
+| code                  | GLP1_WEIGHT_LOSS  |
+| name                  | GLP-1 weight loss |
+| status                | active            |
+| created_by            | —                 |
+| created_by_user_type  | —                 |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-12T00:00Z |
+| updated_at            | 2026-12-12T00:00Z |
 
 **Rules:** `uid` and `code` are unique. Inactive categories remain available for existing references but cannot be selected for new programs. A centrally maintained list is proposed; category ownership and permissions remain to be decided.
 
@@ -466,19 +523,21 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 
 **Usage:** Defines a treatment program offered by the clinic.
 
-| Column               | Example value     |
-| -------------------- | ----------------- |
-| id                   | 1                 |
-| uid                  | PR01              |
-| central_account_uid? | CA01              |
-| organization_uid?    | ORG01             |
-| owner_type           | ORGANIZATION      |
-| program_category_uid | PCAT01            |
-| name                 | Weight Management |
-| status               | active            |
-| created_by           | -                 |
-| created_by_user_type | system            |
-| created_at           | 2026-12-12T00:00Z |
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | PR01              |
+| central_account_uid?  | CA01              |
+| organization_uid?     | ORG01             |
+| owner_type            | ORGANIZATION      |
+| program_category_uid  | PCAT01            |
+| name                  | Weight Management |
+| status                | active            |
+| created_by            | -                 |
+| created_by_user_type  | system            |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-12T00:00Z |
 
 **Rules:** `owner_type` is `PLATFORM` or `ORGANIZATION`. Platform programs have no tenant UIDs; organization programs require both `central_account_uid` and `organization_uid`, and the organization must belong to that account. `program_category_uid` references `program_category.uid`. The proposed design assigns one category to a program, shared by its versions and center assignments. Whether centers can override a category and how category changes affect historical reporting remain open decisions.
 
@@ -486,56 +545,64 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 
 **Usage:** Preserves a version of a program and its configuration.
 
-| Column               | Example value     |
-| -------------------- | ----------------- |
-| id                   | 1                 |
-| uid                  | PRV01             |
-| central_account_uid? | CA01              |
-| organization_uid?    | ORG01             |
-| program_uid          | PR01              |
-| version_no           | 1                 |
-| settings_snapshot    | —                 |
-| status               | published         |
-| published_at         | —                 |
-| created_by           | -                 |
-| created_by_user_type | system            |
-| created_at           | 2026-12-12T00:00Z |
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | PRV01             |
+| central_account_uid?  | CA01              |
+| organization_uid?     | ORG01             |
+| program_uid           | PR01              |
+| version_no            | 1                 |
+| settings_snapshot     | —                 |
+| status                | published         |
+| published_at          | —                 |
+| created_by            | -                 |
+| created_by_user_type  | system            |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-12T00:00Z |
 
 ### center_program
 
 **Usage:** Enables a program version for a specific center.
 
-| Column               | Example value     |
-| -------------------- | ----------------- |
-| id                   | 1                 |
-| uid                  | CP01              |
-| central_account_uid  | CA01              |
-| organization_uid     | ORG01             |
-| center_uid           | C01               |
-| program_version_uid  | PRV01             |
-| effective_from       | —                 |
-| effective_to         | —                 |
-| status               | active            |
-| created_by           | -                 |
-| created_by_user_type | system            |
-| created_at           | 2026-12-12T00:00Z |
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | CP01              |
+| central_account_uid   | CA01              |
+| organization_uid      | ORG01             |
+| center_uid            | C01               |
+| program_version_uid   | PRV01             |
+| effective_from        | —                 |
+| effective_to          | —                 |
+| status                | active            |
+| created_by            | -                 |
+| created_by_user_type  | system            |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-12T00:00Z |
 
 ### center_program_plan — proposed
 
 **Usage:** Identifies a plan offered by a center for a particular enabled program. A center program can have multiple plans, such as one-, three- and six-month courses.
 
-| Column              | Example value     |
-| ------------------- | ----------------- |
-| id                  | 1                 |
-| uid                 | CPPLAN01          |
-| central_account_uid | CA01              |
-| organization_uid    | ORG01             |
-| center_uid          | C01               |
-| center_program_uid  | CP01              |
-| name                | 3-month plan      |
-| status              | active            |
-| created_at          | 2026-12-12T00:00Z |
-| updated_at          | 2026-12-12T00:00Z |
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | CPPLAN01          |
+| central_account_uid   | CA01              |
+| organization_uid      | ORG01             |
+| center_uid            | C01               |
+| center_program_uid    | CP01              |
+| name                  | 3-month plan      |
+| status                | active            |
+| created_by            | —                 |
+| created_by_user_type  | —                 |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-12T00:00Z |
+| updated_at            | 2026-12-12T00:00Z |
 
 **Rules:** `center_program_uid` references `center_program.uid`. Status controls whether the plan can be offered to new patients; historical selections must remain available for reference.
 
@@ -563,6 +630,10 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | status                  | published         |
 | effective_from          | 2026-12-12T00:00Z |
 | effective_to?           | —                 |
+| created_by              | —                 |
+| created_by_user_type    | —                 |
+| updated_by?             | —                 |
+| updated_by_user_type?   | —                 |
 | created_at              | 2026-12-12T00:00Z |
 
 **Rules:** `center_program_plan_uid` references `center_program_plan.uid`; its combination with `version_no` is unique. Charge amount is the patient-facing amount per charge, not pharmacy cost. Course duration and, for recurring billing, the charge interval must be positive. One-time billing has no recurring charge interval. Published terms are preserved; create a new version for changes and prevent overlapping published effective periods for the same plan. Retiring a plan must not alter existing patient terms.
@@ -573,22 +644,24 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 
 **Usage:** Records the clinic's default rule for setting program prices during onboarding. The resulting offered price is stored separately in `center_program_plan_version`.
 
-| Column               | Example value     |
-| -------------------- | ----------------- |
-| id                   | 1                 |
-| uid                  | CPPOL01           |
-| central_account_uid  | CA01              |
-| organization_uid     | ORG01             |
-| center_uid           | C01               |
-| version_no           | 1                 |
-| pricing_mode         | MARKUP_PERCENT    |
-| markup_percent?      | 85.00             |
-| status               | DRAFT             |
-| effective_from?      | —                 |
-| effective_to?        | —                 |
-| created_by           | ADM01             |
-| created_by_user_type | PLATFORM_ADMIN    |
-| created_at           | 2026-12-22T00:00Z |
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | CPPOL01           |
+| central_account_uid   | CA01              |
+| organization_uid      | ORG01             |
+| center_uid            | C01               |
+| version_no            | 1                 |
+| pricing_mode          | MARKUP_PERCENT    |
+| markup_percent?       | 85.00             |
+| status                | DRAFT             |
+| effective_from?       | —                 |
+| effective_to?         | —                 |
+| created_by            | ADM01             |
+| created_by_user_type  | PLATFORM_ADMIN    |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-22T00:00Z |
 
 **Rules:** `pricing_mode` is `CATALOGUE_DEFAULT`, `MARKUP_PERCENT` or `FIXED_PRICE`. A nonnegative `markup_percent` is required only for `MARKUP_PERCENT`. Fixed amounts belong to individual program plan versions, not this clinic-wide rule. Preserve published versions and prevent overlapping effective periods for a center. A rule change does not rewrite previously offered or accepted prices.
 
@@ -598,22 +671,24 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 
 **Usage:** Records the clinic's per-exam fee for review-only services; actual billed charges are recorded separately in the billing tables.
 
-| Column               | Example value     |
-| -------------------- | ----------------- |
-| id                   | 1                 |
-| uid                  | CEF01             |
-| central_account_uid  | CA01              |
-| organization_uid     | ORG01             |
-| center_uid           | C01               |
-| version_no           | 1                 |
-| amount               | 35.00             |
-| currency             | USD               |
-| status               | DRAFT             |
-| effective_from?      | —                 |
-| effective_to?        | —                 |
-| created_by           | ADM01             |
-| created_by_user_type | PLATFORM_ADMIN    |
-| created_at           | 2026-12-22T00:00Z |
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | CEF01             |
+| central_account_uid   | CA01              |
+| organization_uid      | ORG01             |
+| center_uid            | C01               |
+| version_no            | 1                 |
+| amount                | 35.00             |
+| currency              | USD               |
+| status                | DRAFT             |
+| effective_from?       | —                 |
+| effective_to?         | —                 |
+| created_by            | ADM01             |
+| created_by_user_type  | PLATFORM_ADMIN    |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-22T00:00Z |
 
 **Rules:** The amount is nonnegative. Preserve published fee versions and prevent overlapping effective periods for a center. Apply this fee only when the relevant service and billing rules permit it; record the actual fee and its source when billing an exam. Confirm fee ownership, applicability and change approval before implementation.
 
@@ -621,74 +696,82 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 
 **Usage:** Defines an intake, consent or follow-up form.
 
-| Column               | Example value     |
-| -------------------- | ----------------- |
-| id                   | 1                 |
-| uid                  | F01               |
-| central_account_uid? | CA01              |
-| organization_uid?    | ORG01             |
-| owner_type           | ORGANIZATION      |
-| name                 | Intake            |
-| purpose              | patient_intake    |
-| status               | active            |
-| created_by           | -                 |
-| created_by_user_type | system            |
-| created_at           | 2026-12-12T00:00Z |
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | F01               |
+| central_account_uid?  | CA01              |
+| organization_uid?     | ORG01             |
+| owner_type            | ORGANIZATION      |
+| name                  | Intake            |
+| purpose               | patient_intake    |
+| status                | active            |
+| created_by            | -                 |
+| created_by_user_type  | system            |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-12T00:00Z |
 
 ### form_version
 
 **Usage:** Stores a published version of a form and its questions.
 
-| Column               | Example value     |
-| -------------------- | ----------------- |
-| id                   | 1                 |
-| uid                  | FV01              |
-| central_account_uid? | CA01              |
-| organization_uid?    | ORG01             |
-| form_uid             | F01               |
-| version_no           | 1                 |
-| schema_json          | {questions:[...]} |
-| status               | published         |
-| published_at         | —                 |
-| created_by           | -                 |
-| created_by_user_type | system            |
-| created_at           | 2026-12-12T00:00Z |
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | FV01              |
+| central_account_uid?  | CA01              |
+| organization_uid?     | ORG01             |
+| form_uid              | F01               |
+| version_no            | 1                 |
+| schema_json           | {questions:[...]} |
+| status                | published         |
+| published_at          | —                 |
+| created_by            | -                 |
+| created_by_user_type  | system            |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-12T00:00Z |
 
 ### center_form_version
 
 **Usage:** Makes a form version available to a center.
 
-| Column               | Example value     |
-| -------------------- | ----------------- |
-| id                   | 1                 |
-| uid                  | FM01              |
-| central_account_uid  | CA01              |
-| organization_uid     | ORG01             |
-| center_uid           | C01               |
-| form_version_uid     | FV01              |
-| status               | active            |
-| created_by           | -                 |
-| created_by_user_type | system            |
-| created_at           | 2026-12-12T00:00Z |
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | FM01              |
+| central_account_uid   | CA01              |
+| organization_uid      | ORG01             |
+| center_uid            | C01               |
+| form_version_uid      | FV01              |
+| status                | active            |
+| created_by            | -                 |
+| created_by_user_type  | system            |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-12T00:00Z |
 
 ### program_form_requirement
 
 **Usage:** Identifies forms required for a program.
 
-| Column               | Example value     |
-| -------------------- | ----------------- |
-| id                   | 1                 |
-| uid                  | REQ01             |
-| central_account_uid? | CA01              |
-| organization_uid?    | ORG01             |
-| program_version_uid  | PRV01             |
-| form_uid             | F01               |
-| purpose              | intake            |
-| required             | yes               |
-| sequence             | 1                 |
-| created_by           | -                 |
-| created_by_user_type | system            |
-| created_at           | 2026-12-12T00:00Z |
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | REQ01             |
+| central_account_uid?  | CA01              |
+| organization_uid?     | ORG01             |
+| program_version_uid   | PRV01             |
+| form_uid              | F01               |
+| purpose               | intake            |
+| required              | yes               |
+| sequence              | 1                 |
+| created_by            | -                 |
+| created_by_user_type  | system            |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-12T00:00Z |
 
 **Tenant and ownership rules:** `form.owner_type` is `PLATFORM` or `ORGANIZATION`. Platform forms have no tenant UIDs; organization forms require both account and organization UIDs. Program versions, form versions and program form requirements inherit their parent program's or form's tenant scope. Center-scoped program and form records require all three tenant UIDs. Validate that every organization belongs to the account and every center belongs to that organization and account; child scope must match its parent. A center may use a platform-shared record or a record owned by its own organization, never another organization's private record. Whether and how a shared record is published to a center remains to be defined.
 
@@ -696,262 +779,290 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 
 **Usage:** Tracks one patient treatment request at a center for a program version; forms, screening, provider review, charges and orders link to the case.
 
-| Column               | Example value     |
-| -------------------- | ----------------- |
-| id                   | 1                 |
-| uid                  | CASE01            |
-| central_account_uid  | CA01              |
-| organization_uid     | ORG01             |
-| center_uid           | C01               |
-| patient_id           | P01               |
-| program_version_id   | PRV01             |
-| source               | clinic            |
-| status               | intake_pending    |
-| opened_at            | —                 |
-| created_by           | -                 |
-| created_by_user_type | system            |
-| created_at           | 2026-12-12T00:00Z |
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | CASE01            |
+| central_account_uid   | CA01              |
+| organization_uid      | ORG01             |
+| center_uid            | C01               |
+| patient_uid           | P01               |
+| program_version_uid   | PRV01             |
+| source                | clinic            |
+| status                | intake_pending    |
+| opened_at             | —                 |
+| created_by            | -                 |
+| created_by_user_type  | system            |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-12T00:00Z |
 
 ### case_form_request
 
 **Usage:** Tracks one form version requested for a patient's treatment case and whether that form has been completed.
 
-| Column                 | Example value     |
-| ---------------------- | ----------------- |
-| id                     | 1                 |
-| uid                    | FR01              |
-| central_account_uid    | CA01              |
-| organization_uid       | ORG01             |
-| center_uid             | C01               |
-| case_id                | CASE01            |
-| patient_id             | P01               |
-| requirement_id?        | REQ01             |
-| center_form_version_id | FM01              |
-| form_version_id        | FV01              |
-| due_at?                | —                 |
-| assigned_at            | —                 |
-| state                  | submitted         |
-| created_by             | -                 |
-| created_by_user_type   | system            |
-| created_at             | 2026-12-12T00:00Z |
+| Column                  | Example value     |
+| ----------------------- | ----------------- |
+| id                      | 1                 |
+| uid                     | FR01              |
+| central_account_uid     | CA01              |
+| organization_uid        | ORG01             |
+| center_uid              | C01               |
+| case_uid                | CASE01            |
+| patient_uid             | P01               |
+| requirement_uid?        | REQ01             |
+| center_form_version_uid | FM01              |
+| form_version_uid        | FV01              |
+| due_at?                 | —                 |
+| assigned_at             | —                 |
+| state                   | submitted         |
+| created_by              | -                 |
+| created_by_user_type    | system            |
+| updated_by?             | —                 |
+| updated_by_user_type?   | —                 |
+| created_at              | 2026-12-12T00:00Z |
 
 ### intake_invitation
 
 **Usage:** Stores an expiring, revocable invitation that lets a patient access assigned paperwork; linked form requests identify the forms.
 
-| Column               | Example value     |
-| -------------------- | ----------------- |
-| id                   | 1                 |
-| uid                  | INV01             |
-| central_account_uid  | CA01              |
-| organization_uid     | ORG01             |
-| center_uid           | C01               |
-| patient_id           | P01               |
-| token_hash           | hash-example      |
-| expires_at           | 2026-12-12T18:00Z |
-| revoked_at?          | —                 |
-| state                | sent              |
-| created_by           | -                 |
-| created_by_user_type | system            |
-| created_at           | 2026-12-12T00:00Z |
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | INV01             |
+| central_account_uid   | CA01              |
+| organization_uid      | ORG01             |
+| center_uid            | C01               |
+| patient_uid           | P01               |
+| token_hash            | hash-example      |
+| expires_at            | 2026-12-12T18:00Z |
+| revoked_at?           | —                 |
+| state                 | sent              |
+| created_by            | -                 |
+| created_by_user_type  | system            |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-12T00:00Z |
 
 ### invitation_form_request
 
 **Usage:** Links one invitation to one requested form; multiple rows let an invitation cover several forms.
 
-| Column               | Example value     |
-| -------------------- | ----------------- |
-| id                   | 1                 |
-| uid                  | J000000025        |
-| central_account_uid  | CA01              |
-| organization_uid     | ORG01             |
-| center_uid           | C01               |
-| invitation_id        | INV01             |
-| form_request_id      | FR01              |
-| created_by           | -                 |
-| created_by_user_type | system            |
-| created_at           | 2026-12-12T00:00Z |
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | J000000025        |
+| central_account_uid   | CA01              |
+| organization_uid      | ORG01             |
+| center_uid            | C01               |
+| invitation_uid        | INV01             |
+| form_request_uid      | FR01              |
+| created_by            | -                 |
+| created_by_user_type  | system            |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-12T00:00Z |
 
 ### form_submission
 
 **Usage:** Stores a patient’s draft or submitted answers.
 
-| Column               | Example value     |
-| -------------------- | ----------------- |
-| id                   | 1                 |
-| uid                  | SUB01             |
-| central_account_uid  | CA01              |
-| organization_uid     | ORG01             |
-| center_uid           | C01               |
-| form_request_id      | FR01              |
-| patient_id           | P01               |
-| form_version_id      | FV01              |
-| answers_json         | {answers:[...]}   |
-| state                | submitted         |
-| started_at           | —                 |
-| submitted_at?        | —                 |
-| created_by           | -                 |
-| created_by_user_type | system            |
-| created_at           | 2026-12-12T00:00Z |
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | SUB01             |
+| central_account_uid   | CA01              |
+| organization_uid      | ORG01             |
+| center_uid            | C01               |
+| form_request_uid      | FR01              |
+| patient_uid           | P01               |
+| form_version_uid      | FV01              |
+| answers_json          | {answers:[...]}   |
+| state                 | submitted         |
+| started_at            | —                 |
+| submitted_at?         | —                 |
+| created_by            | -                 |
+| created_by_user_type  | system            |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-12T00:00Z |
 
 ### consent_evidence
 
 **Usage:** Records signed consent and the version accepted by the patient.
 
-| Column                | Example value     |
-| --------------------- | ----------------- |
-| id                    | 1                 |
-| uid                   | CON01             |
-| central_account_uid   | CA01              |
-| organization_uid      | ORG01             |
-| center_uid            | C01               |
-| patient_id            | P01               |
-| form_submission_id    | SUB02             |
-| consent_version_id    | FV02              |
-| signer                | P01               |
-| signed_at             | 2026-12-11T18:00Z |
-| evidence_document_id? | —                 |
-| effective_from?       | —                 |
-| effective_to?         | —                 |
-| withdrawn_at?         | —                 |
-| created_by            | -                 |
-| created_by_user_type  | system            |
-| created_at            | 2026-12-12T00:00Z |
+| Column                 | Example value     |
+| ---------------------- | ----------------- |
+| id                     | 1                 |
+| uid                    | CON01             |
+| central_account_uid    | CA01              |
+| organization_uid       | ORG01             |
+| center_uid             | C01               |
+| patient_uid            | P01               |
+| form_submission_uid    | SUB02             |
+| consent_version_uid    | FV02              |
+| signer                 | P01               |
+| signed_at              | 2026-12-11T18:00Z |
+| evidence_document_uid? | —                 |
+| effective_from?        | —                 |
+| effective_to?          | —                 |
+| withdrawn_at?          | —                 |
+| created_by             | -                 |
+| created_by_user_type   | system            |
+| updated_by?            | —                 |
+| updated_by_user_type?  | —                 |
+| created_at             | 2026-12-12T00:00Z |
 
 ### case_consent_link
 
 **Usage:** Connects consent evidence to a treatment case.
 
-| Column               | Example value     |
-| -------------------- | ----------------- |
-| id                   | 1                 |
-| uid                  | J000000028        |
-| central_account_uid  | CA01              |
-| organization_uid     | ORG01             |
-| center_uid           | C01               |
-| case_id              | CASE01            |
-| consent_evidence_id  | CON01             |
-| purpose              | treatment         |
-| created_by           | -                 |
-| created_by_user_type | system            |
-| created_at           | 2026-12-12T00:00Z |
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | J000000028        |
+| central_account_uid   | CA01              |
+| organization_uid      | ORG01             |
+| center_uid            | C01               |
+| case_uid              | CASE01            |
+| consent_evidence_uid  | CON01             |
+| purpose               | treatment         |
+| created_by            | -                 |
+| created_by_user_type  | system            |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-12T00:00Z |
 
 ### screening_rule_version
 
 **Usage:** Stores a version of the system’s screening rules.
 
-| Column               | Example value     |
-| -------------------- | ----------------- |
-| id                   | 1                 |
-| uid                  | RULE01            |
-| central_account_uid? | CA01              |
-| organization_uid?    | ORG01             |
-| program_version_id   | PRV01             |
-| version              | 1                 |
-| rule_set             | {...}             |
-| approved_by          | U01               |
-| published_at         | —                 |
-| created_by           | -                 |
-| created_by_user_type | system            |
-| created_at           | 2026-12-12T00:00Z |
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | RULE01            |
+| central_account_uid?  | CA01              |
+| organization_uid?     | ORG01             |
+| program_version_uid   | PRV01             |
+| version               | 1                 |
+| rule_set              | {...}             |
+| approved_by           | U01               |
+| published_at          | —                 |
+| created_by            | -                 |
+| created_by_user_type  | system            |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-12T00:00Z |
 
 ### screening_result
 
 **Usage:** Records the algorithm’s approve, not approve or undecided result.
 
-| Column                | Example value     |
-| --------------------- | ----------------- |
-| id                    | 1                 |
-| uid                   | SCR01             |
-| central_account_uid   | CA01              |
-| organization_uid      | ORG01             |
-| center_uid            | C01               |
-| case_id               | CASE01            |
-| rule_version_id       | RULE01            |
-| evaluation_status     | completed         |
-| supersedes_result_id? | —                 |
-| outcome?              | undecided         |
-| score?                | —                 |
-| reasons               | —                 |
-| evaluated_at          | —                 |
-| created_by            | -                 |
-| created_by_user_type  | system            |
-| created_at            | 2026-12-12T00:00Z |
+| Column                 | Example value     |
+| ---------------------- | ----------------- |
+| id                     | 1                 |
+| uid                    | SCR01             |
+| central_account_uid    | CA01              |
+| organization_uid       | ORG01             |
+| center_uid             | C01               |
+| case_uid               | CASE01            |
+| rule_version_uid       | RULE01            |
+| evaluation_status      | completed         |
+| supersedes_result_uid? | —                 |
+| outcome?               | undecided         |
+| score?                 | —                 |
+| reasons                | —                 |
+| evaluated_at           | —                 |
+| created_by             | -                 |
+| created_by_user_type   | system            |
+| updated_by?            | —                 |
+| updated_by_user_type?  | —                 |
+| created_at             | 2026-12-12T00:00Z |
 
 ### screening_review
 
 **Usage:** Tracks clinic staff inspection of a screening result.
 
-| Column                | Example value     |
-| --------------------- | ----------------- |
-| id                    | 1                 |
-| uid                   | SREV01            |
-| central_account_uid   | CA01              |
-| organization_uid      | ORG01             |
-| center_uid            | C01               |
-| case_id               | CASE01            |
-| screening_result_id   | SCR01             |
-| assigned_user_id?     | U01               |
-| status                | pending           |
-| assigned_at?          | —                 |
-| reviewed_by_user_id?  | —                 |
-| reviewed_at?          | —                 |
-| review_notes?         | —                 |
-| resolution?           | —                 |
-| resolution_reason?    | —                 |
-| supersedes_review_id? | —                 |
-| created_by            | -                 |
-| created_by_user_type  | system            |
-| created_at            | 2026-12-12T00:00Z |
+| Column                 | Example value     |
+| ---------------------- | ----------------- |
+| id                     | 1                 |
+| uid                    | SREV01            |
+| central_account_uid    | CA01              |
+| organization_uid       | ORG01             |
+| center_uid             | C01               |
+| case_uid               | CASE01            |
+| screening_result_uid   | SCR01             |
+| assigned_user_uid?     | U01               |
+| status                 | pending           |
+| assigned_at?           | —                 |
+| reviewed_by_user_uid?  | —                 |
+| reviewed_at?           | —                 |
+| review_notes?          | —                 |
+| resolution?            | —                 |
+| resolution_reason?     | —                 |
+| supersedes_review_uid? | —                 |
+| created_by             | -                 |
+| created_by_user_type   | system            |
+| updated_by?            | —                 |
+| updated_by_user_type?  | —                 |
+| created_at             | 2026-12-12T00:00Z |
 
 ### screening_review_event
 
 **Usage:** Records actions taken during a clinic screening review.
 
-| Column               | Example value     |
-| -------------------- | ----------------- |
-| id                   | 1                 |
-| uid                  | SREV-E01          |
-| central_account_uid  | CA01              |
-| organization_uid     | ORG01             |
-| center_uid           | C01               |
-| screening_review_id  | SREV01            |
-| actor_user_id        | U01               |
-| event_type           | assigned          |
-| notes?               | —                 |
-| occurred_at          | 2026-12-11T18:30Z |
-| created_by           | -                 |
-| created_by_user_type | system            |
-| created_at           | 2026-12-12T00:00Z |
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | SREV-E01          |
+| central_account_uid   | CA01              |
+| organization_uid      | ORG01             |
+| center_uid            | C01               |
+| screening_review_uid  | SREV01            |
+| actor_user_uid        | U01               |
+| event_type            | assigned          |
+| notes?                | —                 |
+| occurred_at           | 2026-12-11T18:30Z |
+| created_by            | -                 |
+| created_by_user_type  | system            |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-12T00:00Z |
 
 ### provider
 
 **Usage:** Stores the provider’s main profile.
 
-| Column               | Example value     |
-| -------------------- | ----------------- |
-| id                   | 1                 |
-| uid                  | DR01              |
-| name                 | Dr Example        |
-| npi?                 | example-only      |
-| status               | active            |
-| created_by           | -                 |
-| created_by_user_type | system            |
-| created_at           | 2026-12-12T00:00Z |
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | DR01              |
+| name                  | Dr Example        |
+| npi?                  | example-only      |
+| status                | active            |
+| created_by            | -                 |
+| created_by_user_type  | system            |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-12T00:00Z |
 
 ### degree — proposed
 
 **Usage:** Shared reference list of provider degrees.
 
-| Column       | Example value      |
-| ------------ | ------------------ |
-| id           | 1                  |
-| uid          | DEG01              |
-| name         | Doctor of Medicine |
-| abbreviation | MD                 |
-| status       | active             |
-| created_at   | 2026-12-12T00:00Z  |
-| updated_at   | 2026-12-12T00:00Z  |
+| Column                | Example value      |
+| --------------------- | ------------------ |
+| id                    | 1                  |
+| uid                   | DEG01              |
+| name                  | Doctor of Medicine |
+| abbreviation          | MD                 |
+| status                | active             |
+| created_by            | —                  |
+| created_by_user_type  | —                  |
+| updated_by?           | —                  |
+| updated_by_user_type? | —                  |
+| created_at            | 2026-12-12T00:00Z  |
+| updated_at            | 2026-12-12T00:00Z  |
 
 **Rules:** `uid` is unique. Define and maintain the degree reference list centrally.
 
@@ -971,6 +1082,8 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | verified_at?          | —                      |
 | created_by?           | —                      |
 | created_by_user_type? | —                      |
+| updated_by?           | —                      |
+| updated_by_user_type? | —                      |
 | created_at            | 2026-12-12T00:00Z      |
 | updated_at            | 2026-12-12T00:00Z      |
 
@@ -980,14 +1093,18 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 
 **Usage:** Shared reference list of provider specialties.
 
-| Column     | Example value     |
-| ---------- | ----------------- |
-| id         | 1                 |
-| uid        | SPEC01            |
-| name       | Family Medicine   |
-| status     | active            |
-| created_at | 2026-12-12T00:00Z |
-| updated_at | 2026-12-12T00:00Z |
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | SPEC01            |
+| name                  | Family Medicine   |
+| status                | active            |
+| created_by            | —                 |
+| created_by_user_type  | —                 |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-12T00:00Z |
+| updated_at            | 2026-12-12T00:00Z |
 
 **Rules:** `uid` is unique. Define and maintain the specialty reference list centrally.
 
@@ -1004,6 +1121,8 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | status                | active            |
 | created_by?           | —                 |
 | created_by_user_type? | —                 |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
 | created_at            | 2026-12-12T00:00Z |
 | updated_at            | 2026-12-12T00:00Z |
 
@@ -1013,42 +1132,46 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 
 **Usage:** Stores the provider’s state licenses.
 
-| Column               | Example value     |
-| -------------------- | ----------------- |
-| id                   | 1                 |
-| uid                  | LIC01             |
-| provider_uid         | DR01              |
-| jurisdiction         | TX                |
-| number               | TX-EXAMPLE        |
-| active_from          | 2026-01-01        |
-| expires_at           | 2027-12-31        |
-| verification_status  | verified          |
-| created_by           | -                 |
-| created_by_user_type | system            |
-| created_at           | 2026-12-12T00:00Z |
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | LIC01             |
+| provider_uid          | DR01              |
+| jurisdiction          | TX                |
+| number                | TX-EXAMPLE        |
+| active_from           | 2026-01-01        |
+| expires_at            | 2027-12-31        |
+| verification_status   | verified          |
+| created_by            | -                 |
+| created_by_user_type  | system            |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-12T00:00Z |
 
 ### provider_invitation — proposed
 
 **Usage:** Invites a provider to join the platform or connect to a center.
 
-| Column               | Example value         |
-| -------------------- | --------------------- |
-| id                   | 1                     |
-| uid                  | PINV01                |
-| central_account_uid? | CA01                  |
-| organization_uid?    | ORG01                 |
-| center_uid?          | C01                   |
-| provider_uid?        | DR01                  |
-| engagement_uid?      | ENG01                 |
-| intended_email       | provider@example.test |
-| token_hash           | secure-token-hash     |
-| status               | PENDING               |
-| expires_at           | 2027-01-01T10:00Z     |
-| accepted_at?         | —                     |
-| revoked_at?          | —                     |
-| created_by           | ADM01                 |
-| created_by_user_type | PLATFORM_ADMIN        |
-| created_at           | 2026-12-25T10:00Z     |
+| Column                | Example value         |
+| --------------------- | --------------------- |
+| id                    | 1                     |
+| uid                   | PINV01                |
+| central_account_uid?  | CA01                  |
+| organization_uid?     | ORG01                 |
+| center_uid?           | C01                   |
+| provider_uid?         | DR01                  |
+| engagement_uid?       | ENG01                 |
+| intended_email        | provider@example.test |
+| token_hash            | secure-token-hash     |
+| status                | PENDING               |
+| expires_at            | 2027-01-01T10:00Z     |
+| accepted_at?          | —                     |
+| revoked_at?           | —                     |
+| created_by            | ADM01                 |
+| created_by_user_type  | PLATFORM_ADMIN        |
+| updated_by?           | —                     |
+| updated_by_user_type? | —                     |
+| created_at            | 2026-12-25T10:00Z     |
 
 **Rules:** Store only the token hash. A center invitation requires all three matching tenant UIDs; a platform invitation has no center scope. The provider or engagement may be linked when identified. Acceptance and credential verification are separate; an accepted invitation alone does not authorize case review. Audit the actual inviter according to their user type.
 
@@ -1056,29 +1179,37 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 
 **Usage:** Identifies a provider network managed at the platform level.
 
-| Column     | Example value       |
-| ---------- | ------------------- |
-| id         | 1                   |
-| uid        | PNET01              |
-| name       | InspirelyMD network |
-| status     | ACTIVE              |
-| created_at | 2026-12-25T10:00Z   |
-| updated_at | 2026-12-25T10:00Z   |
+| Column                | Example value       |
+| --------------------- | ------------------- |
+| id                    | 1                   |
+| uid                   | PNET01              |
+| name                  | InspirelyMD network |
+| status                | ACTIVE              |
+| created_by            | —                   |
+| created_by_user_type  | —                   |
+| updated_by?           | —                   |
+| updated_by_user_type? | —                   |
+| created_at            | 2026-12-25T10:00Z   |
+| updated_at            | 2026-12-25T10:00Z   |
 
 ### provider_network_membership — proposed
 
 **Usage:** Records a provider's membership in a network.
 
-| Column               | Example value     |
-| -------------------- | ----------------- |
-| id                   | 1                 |
-| uid                  | PNM01             |
-| provider_network_uid | PNET01            |
-| provider_uid         | DR01              |
-| status               | ACTIVE            |
-| effective_from       | 2026-12-25T10:00Z |
-| effective_to?        | —                 |
-| created_at           | 2026-12-25T10:00Z |
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | PNM01             |
+| provider_network_uid  | PNET01            |
+| provider_uid          | DR01              |
+| status                | ACTIVE            |
+| effective_from        | 2026-12-25T10:00Z |
+| effective_to?         | —                 |
+| created_by            | —                 |
+| created_by_user_type  | —                 |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-25T10:00Z |
 
 **Rules:** The UIDs reference `provider_network.uid` and `provider.uid`. Preserve membership history and prevent overlapping active periods for the same provider and network.
 
@@ -1086,18 +1217,22 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 
 **Usage:** Attaches a provider network to a center for possible case review.
 
-| Column               | Example value     |
-| -------------------- | ----------------- |
-| id                   | 1                 |
-| uid                  | CPN01             |
-| central_account_uid  | CA01              |
-| organization_uid     | ORG01             |
-| center_uid           | C01               |
-| provider_network_uid | PNET01            |
-| status               | ACTIVE            |
-| effective_from       | 2026-12-25T10:00Z |
-| effective_to?        | —                 |
-| created_at           | 2026-12-25T10:00Z |
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | CPN01             |
+| central_account_uid   | CA01              |
+| organization_uid      | ORG01             |
+| center_uid            | C01               |
+| provider_network_uid  | PNET01            |
+| status                | ACTIVE            |
+| effective_from        | 2026-12-25T10:00Z |
+| effective_to?         | —                 |
+| created_by            | —                 |
+| created_by_user_type  | —                 |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-25T10:00Z |
 
 **Rules:** Tenant UIDs identify the same center and its parents; `provider_network_uid` references `provider_network.uid`. Preserve attachment history and prevent overlapping active periods for the same center and network. Attachment alone does not grant individual provider access; engagement, permissions and credential checks remain required.
 
@@ -1114,6 +1249,10 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | provider_license_uid? | LIC01             |
 | provider_degree_uid?  | —                 |
 | purpose               | LICENSE           |
+| created_by            | —                 |
+| created_by_user_type  | —                 |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
 | created_at            | 2026-12-25T10:00Z |
 
 **Rules:** The UIDs reference their respective tables. Any linked license or degree must belong to the same provider; a record cannot link both. Keep the actual file in the configured storage, with metadata in `document`. Document access must be authorized.
@@ -1126,6 +1265,10 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | ---------------------- | ----------------- |
 | id                     | 1                 |
 | uid                    | PCV01             |
+| created_by             | —                 |
+| created_by_user_type   | —                 |
+| updated_by?            | —                 |
+| updated_by_user_type?  | —                 |
 | provider_uid           | DR01              |
 | provider_license_uid?  | LIC01             |
 | provider_degree_uid?   | —                 |
@@ -1142,21 +1285,23 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 
 **Usage:** Connects a provider to a specific center.
 
-| Column               | Example value     |
-| -------------------- | ----------------- |
-| id                   | 1                 |
-| uid                  | ENG01             |
-| central_account_uid  | CA01              |
-| organization_uid     | ORG01             |
-| center_uid           | C01               |
-| provider_uid         | DR01              |
-| source               | CLINIC            |
-| active_from          | —                 |
-| active_to            | —                 |
-| status               | active            |
-| created_by           | -                 |
-| created_by_user_type | system            |
-| created_at           | 2026-12-12T00:00Z |
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | ENG01             |
+| central_account_uid   | CA01              |
+| organization_uid      | ORG01             |
+| center_uid            | C01               |
+| provider_uid          | DR01              |
+| source                | CLINIC            |
+| active_from           | —                 |
+| active_to             | —                 |
+| status                | active            |
+| created_by            | -                 |
+| created_by_user_type  | system            |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-12T00:00Z |
 
 **Rules:** `source` identifies whether this engagement came from the clinic (`CLINIC`) or the InspirelyMD network (`NETWORK`). How to represent a provider connected to the same center through both sources remains to be decided. Network attachment and provider permissions require their own authorization rules.
 
@@ -1177,71 +1322,79 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | pharmacy_location_uid?   | PHLOC01               |
 | created_by               | -                     |
 | created_by_user_type     | system                |
+| updated_by?              | —                     |
+| updated_by_user_type?    | —                     |
 | created_at               | 2026-12-12T00:00Z     |
 
 ### case_provider_assignment
 
 **Usage:** Records which provider is assigned to a case.
 
-| Column               | Example value     |
-| -------------------- | ----------------- |
-| id                   | 1                 |
-| uid                  | ASG01             |
-| central_account_uid  | CA01              |
-| organization_uid     | ORG01             |
-| center_uid           | C01               |
-| case_id              | CASE01            |
-| engagement_uid       | ENG01             |
-| assigned_by          | U01               |
-| assigned_at          | —                 |
-| ended_at?            | —                 |
-| status               | assigned          |
-| created_by           | -                 |
-| created_by_user_type | system            |
-| created_at           | 2026-12-12T00:00Z |
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | ASG01             |
+| central_account_uid   | CA01              |
+| organization_uid      | ORG01             |
+| center_uid            | C01               |
+| case_uid              | CASE01            |
+| engagement_uid        | ENG01             |
+| assigned_by           | U01               |
+| assigned_at           | —                 |
+| ended_at?             | —                 |
+| status                | assigned          |
+| created_by            | -                 |
+| created_by_user_type  | system            |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-12T00:00Z |
 
 ### case_proposed_medication
 
 **Usage:** Stores medicine proposed by clinic staff for provider review.
 
-| Column               | Example value     |
-| -------------------- | ----------------- |
-| id                   | 1                 |
-| uid                  | PROP01            |
-| central_account_uid  | CA01              |
-| organization_uid     | ORG01             |
-| center_uid           | C01               |
-| case_id              | CASE01            |
-| proposed_by          | U01               |
-| clinical_snapshot    | —                 |
-| pharmacy_product_id? | SKU-A             |
-| quantity             | 1                 |
-| unit                 | vial              |
-| status               | proposed          |
-| created_by           | -                 |
-| created_by_user_type | system            |
-| created_at           | 2026-12-12T00:00Z |
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | PROP01            |
+| central_account_uid   | CA01              |
+| organization_uid      | ORG01             |
+| center_uid            | C01               |
+| case_uid              | CASE01            |
+| proposed_by           | U01               |
+| clinical_snapshot     | —                 |
+| pharmacy_product_uid? | SKU-A             |
+| quantity              | 1                 |
+| unit                  | vial              |
+| status                | proposed          |
+| created_by            | -                 |
+| created_by_user_type  | system            |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-12T00:00Z |
 
 ### clinical_decision
 
 **Usage:** Records the provider’s approval, rejection or request for more care.
 
-| Column               | Example value     |
-| -------------------- | ----------------- |
-| id                   | 1                 |
-| uid                  | DEC01             |
-| central_account_uid  | CA01              |
-| organization_uid     | ORG01             |
-| center_uid           | C01               |
-| case_id              | CASE01            |
-| engagement_uid       | ENG01             |
-| decision             | lab_required      |
-| note                 | —                 |
-| decided_at           | 2026-12-11T19:00Z |
-| supersedes_id?       | —                 |
-| created_by           | -                 |
-| created_by_user_type | system            |
-| created_at           | 2026-12-12T00:00Z |
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | DEC01             |
+| central_account_uid   | CA01              |
+| organization_uid      | ORG01             |
+| center_uid            | C01               |
+| case_uid              | CASE01            |
+| engagement_uid        | ENG01             |
+| decision              | lab_required      |
+| note                  | —                 |
+| decided_at            | 2026-12-11T19:00Z |
+| supersedes_uid?       | —                 |
+| created_by            | -                 |
+| created_by_user_type  | system            |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-12T00:00Z |
 
 ### visit_request
 
@@ -1254,69 +1407,77 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | central_account_uid         | CA01              |
 | organization_uid            | ORG01             |
 | center_uid                  | C01               |
-| case_id                     | CASE01            |
+| case_uid                    | CASE01            |
 | requested_by_engagement_uid | ENG01             |
 | mode                        | video             |
 | reason                      | —                 |
 | status                      | requested         |
 | created_by                  | -                 |
 | created_by_user_type        | system            |
+| updated_by?                 | —                 |
+| updated_by_user_type?       | —                 |
 | created_at                  | 2026-12-12T00:00Z |
 
 ### appointment
 
 **Usage:** Tracks a scheduled consultation and its status.
 
-| Column               | Example value     |
-| -------------------- | ----------------- |
-| id                   | 1                 |
-| uid                  | APPT01            |
-| central_account_uid  | CA01              |
-| organization_uid     | ORG01             |
-| center_uid           | C01               |
-| visit_request_id     | VIS01             |
-| engagement_uid       | ENG01             |
-| start_at             | —                 |
-| end_at               | —                 |
-| mode                 | video             |
-| status               | scheduled         |
-| completed_at?        | —                 |
-| created_by           | -                 |
-| created_by_user_type | system            |
-| created_at           | 2026-12-12T00:00Z |
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | APPT01            |
+| central_account_uid   | CA01              |
+| organization_uid      | ORG01             |
+| center_uid            | C01               |
+| visit_request_uid     | VIS01             |
+| engagement_uid        | ENG01             |
+| start_at              | —                 |
+| end_at                | —                 |
+| mode                  | video             |
+| status                | scheduled         |
+| completed_at?         | —                 |
+| created_by            | -                 |
+| created_by_user_type  | system            |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-12T00:00Z |
 
 ### lab_partner
 
 **Usage:** Stores a lab service provider.
 
-| Column               | Example value     |
-| -------------------- | ----------------- |
-| id                   | 1                 |
-| uid                  | LAB-P01           |
-| name                 | Example Lab       |
-| status               | active            |
-| created_by           | -                 |
-| created_by_user_type | system            |
-| created_at           | 2026-12-12T00:00Z |
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | LAB-P01           |
+| name                  | Example Lab       |
+| status                | active            |
+| created_by            | -                 |
+| created_by_user_type  | system            |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-12T00:00Z |
 
 ### center_lab_partner — proposed
 
 **Usage:** Enables a lab partner for a clinic during onboarding or later configuration.
 
-| Column               | Example value     |
-| -------------------- | ----------------- |
-| id                   | 1                 |
-| uid                  | CLAB01            |
-| central_account_uid  | CA01              |
-| organization_uid     | ORG01             |
-| center_uid           | C01               |
-| lab_partner_uid      | LAB-P01           |
-| status               | ACTIVE            |
-| effective_from?      | —                 |
-| effective_to?        | —                 |
-| created_by           | ADM01             |
-| created_by_user_type | PLATFORM_ADMIN    |
-| created_at           | 2026-12-22T00:00Z |
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | CLAB01            |
+| central_account_uid   | CA01              |
+| organization_uid      | ORG01             |
+| center_uid            | C01               |
+| lab_partner_uid       | LAB-P01           |
+| status                | ACTIVE            |
+| effective_from?       | —                 |
+| effective_to?         | —                 |
+| created_by            | ADM01             |
+| created_by_user_type  | PLATFORM_ADMIN    |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-22T00:00Z |
 
 **Rules:** `lab_partner_uid` references `lab_partner.uid`. Prevent overlapping active periods for the same center and partner. Enabling a partner does not guarantee test availability, provider eligibility or integration readiness; validate these when ordering.
 
@@ -1324,17 +1485,19 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 
 **Usage:** Stores available lab tests and external test codes.
 
-| Column               | Example value     |
-| -------------------- | ----------------- |
-| id                   | 1                 |
-| uid                  | TEST01            |
-| lab_partner_id       | LAB-P01           |
-| external_code string | —                 |
-| name                 | Example Test      |
-| status               | active            |
-| created_by           | -                 |
-| created_by_user_type | system            |
-| created_at           | 2026-12-12T00:00Z |
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | TEST01            |
+| lab_partner_uid       | LAB-P01           |
+| external_code string  | —                 |
+| name                  | Example Test      |
+| status                | active            |
+| created_by            | -                 |
+| created_by_user_type  | system            |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-12T00:00Z |
 
 ### lab_order
 
@@ -1347,8 +1510,8 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | central_account_uid     | CA01              |
 | organization_uid        | ORG01             |
 | center_uid              | C01               |
-| case_id                 | CASE01            |
-| lab_partner_id          | LAB-P01           |
+| case_uid                | CASE01            |
+| lab_partner_uid         | LAB-P01           |
 | ordering_engagement_uid | ENG01             |
 | external_id?            | —                 |
 | status                  | requested         |
@@ -1356,68 +1519,76 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | sent_at?                | —                 |
 | created_by              | -                 |
 | created_by_user_type    | system            |
+| updated_by?             | —                 |
+| updated_by_user_type?   | —                 |
 | created_at              | 2026-12-12T00:00Z |
 
 ### lab_order_item
 
 **Usage:** Stores each test or panel in a lab order.
 
-| Column               | Example value     |
-| -------------------- | ----------------- |
-| id                   | 1                 |
-| uid                  | LI01              |
-| central_account_uid  | CA01              |
-| organization_uid     | ORG01             |
-| center_uid           | C01               |
-| lab_order_id         | LAB01             |
-| test_id              | TEST01            |
-| code_snapshot        | 004515            |
-| description_snapshot | —                 |
-| status               | requested         |
-| created_by           | -                 |
-| created_by_user_type | system            |
-| created_at           | 2026-12-12T00:00Z |
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | LI01              |
+| central_account_uid   | CA01              |
+| organization_uid      | ORG01             |
+| center_uid            | C01               |
+| lab_order_uid         | LAB01             |
+| test_uid              | TEST01            |
+| code_snapshot         | 004515            |
+| description_snapshot  | —                 |
+| status                | requested         |
+| created_by            | -                 |
+| created_by_user_type  | system            |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-12T00:00Z |
 
 ### lab_document
 
 **Usage:** Links a requisition, report or result document to a lab order.
 
-| Column               | Example value     |
-| -------------------- | ----------------- |
-| id                   | 1                 |
-| uid                  | LDOC01            |
-| central_account_uid  | CA01              |
-| organization_uid     | ORG01             |
-| center_uid           | C01               |
-| lab_order_id         | LAB01             |
-| document_id          | DOC01             |
-| purpose              | requisition       |
-| external_ref?        | —                 |
-| created_by           | -                 |
-| created_by_user_type | system            |
-| created_at           | 2026-12-12T00:00Z |
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | LDOC01            |
+| central_account_uid   | CA01              |
+| organization_uid      | ORG01             |
+| center_uid            | C01               |
+| lab_order_uid         | LAB01             |
+| document_uid          | DOC01             |
+| purpose               | requisition       |
+| external_ref?         | —                 |
+| created_by            | -                 |
+| created_by_user_type  | system            |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-12T00:00Z |
 
 ### lab_result
 
 **Usage:** Stores or references a returned lab result.
 
-| Column               | Example value     |
-| -------------------- | ----------------- |
-| id                   | 1                 |
-| uid                  | RES01             |
-| central_account_uid  | CA01              |
-| organization_uid     | ORG01             |
-| center_uid           | C01               |
-| lab_order_id         | LAB01             |
-| lab_order_item_id?   | LI01              |
-| document_id?         | DOC02             |
-| result_json?         | —                 |
-| external_id?         | —                 |
-| received_at          | —                 |
-| status               | received          |
-| created_by           | -                 |
-| created_by_user_type | system            |
-| created_at           | 2026-12-12T00:00Z |
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | RES01             |
+| central_account_uid   | CA01              |
+| organization_uid      | ORG01             |
+| center_uid            | C01               |
+| lab_order_uid         | LAB01             |
+| lab_order_item_uid?   | LI01              |
+| document_uid?         | DOC02             |
+| result_json?          | —                 |
+| external_id?          | —                 |
+| received_at           | —                 |
+| status                | received          |
+| created_by            | -                 |
+| created_by_user_type  | system            |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-12T00:00Z |
 
 ### lab_result_review
 
@@ -1430,13 +1601,15 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | central_account_uid     | CA01              |
 | organization_uid        | ORG01             |
 | center_uid              | C01               |
-| lab_result_id           | RES01             |
+| lab_result_uid          | RES01             |
 | reviewer_engagement_uid | ENG01             |
 | reviewed_at             | —                 |
-| clinical_decision_id?   | DEC02             |
+| clinical_decision_uid?  | DEC02             |
 | notes                   | —                 |
 | created_by              | -                 |
 | created_by_user_type    | system            |
+| updated_by?             | —                 |
+| updated_by_user_type?   | —                 |
 | created_at              | 2026-12-12T00:00Z |
 
 ### prescription
@@ -1450,100 +1623,113 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | central_account_uid        | CA01              |
 | organization_uid           | ORG01             |
 | center_uid                 | C01               |
-| case_id                    | CASE01            |
-| clinical_decision_id       | DEC02             |
+| case_uid                   | CASE01            |
+| clinical_decision_uid      | DEC02             |
 | prescribing_engagement_uid | ENG01             |
 | issued_at                  | —                 |
 | status                     | active            |
-| signed_document_id?        | —                 |
+| signed_document_uid?       | —                 |
 | created_by                 | -                 |
 | created_by_user_type       | system            |
+| updated_by?                | —                 |
+| updated_by_user_type?      | —                 |
 | created_at                 | 2026-12-12T00:00Z |
 
 ### prescription_item
 
 **Usage:** Stores each prescribed medicine and its clinical directions.
 
-| Column                               | Example value       |
-| ------------------------------------ | ------------------- |
-| id                                   | 1                   |
-| uid                                  | RXI01               |
-| central_account_uid                  | CA01                |
-| organization_uid                     | ORG01               |
-| center_uid                           | C01                 |
-| prescription_id                      | RX01                |
-| source_proposal_id?                  | PROP01              |
-| drug_snapshot                        | Example medicine    |
-| strength                             | —                   |
-| dosage_form                          | —                   |
-| route                                | —                   |
-| quantity                             | 1                   |
-| unit                                 | vial                |
-| sig                                  | approved directions |
-| days_supply?                         | —                   |
-| refills?                             | 0                   |
-| status                               | active              |
-| clinical_decision_id                 | DEC02               |
-| case_proposed_medication_version_id? | PROPVER01           |
-| approved_snapshot                    | {medicine: example} |
-| signed_at                            | 2026-12-12T19:00Z   |
-| created_by                           | -                   |
-| created_by_user_type                 | system              |
-| created_at                           | 2026-12-12T00:00Z   |
+| Column                                | Example value       |
+| ------------------------------------- | ------------------- |
+| id                                    | 1                   |
+| uid                                   | RXI01               |
+| central_account_uid                   | CA01                |
+| organization_uid                      | ORG01               |
+| center_uid                            | C01                 |
+| prescription_uid                      | RX01                |
+| source_proposal_uid?                  | PROP01              |
+| drug_snapshot                         | Example medicine    |
+| strength                              | —                   |
+| dosage_form                           | —                   |
+| route                                 | —                   |
+| quantity                              | 1                   |
+| unit                                  | vial                |
+| sig                                   | approved directions |
+| days_supply?                          | —                   |
+| refills?                              | 0                   |
+| status                                | active              |
+| clinical_decision_uid                 | DEC02               |
+| case_proposed_medication_version_uid? | PROPVER01           |
+| approved_snapshot                     | {medicine: example} |
+| signed_at                             | 2026-12-12T19:00Z   |
+| created_by                            | -                   |
+| created_by_user_type                  | system              |
+| updated_by?                           | —                   |
+| updated_by_user_type?                 | —                   |
+| created_at                            | 2026-12-12T00:00Z   |
 
 ### prescription_document
 
 **Usage:** Links a signed or uploaded script to a prescription.
 
-| Column               | Example value     |
-| -------------------- | ----------------- |
-| id                   | 1                 |
-| uid                  | PDOC01            |
-| central_account_uid  | CA01              |
-| organization_uid     | ORG01             |
-| center_uid           | C01               |
-| prescription_id      | RX01              |
-| document_id          | DOC03             |
-| purpose              | signed_script     |
-| actor                | DR01              |
-| verification_status  | verified          |
-| created_by           | -                 |
-| created_by_user_type | system            |
-| created_at           | 2026-12-12T00:00Z |
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | PDOC01            |
+| central_account_uid   | CA01              |
+| organization_uid      | ORG01             |
+| center_uid            | C01               |
+| prescription_uid      | RX01              |
+| document_uid          | DOC03             |
+| purpose               | signed_script     |
+| actor_type            | PROVIDER          |
+| actor_uid             | DR01              |
+| verification_status   | verified          |
+| created_by            | -                 |
+| created_by_user_type  | system            |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-12T00:00Z |
 
 ### integration_account
 
 **Usage:** Stores connection configuration references for an external partner.
 
-| Column               | Example value     |
-| -------------------- | ----------------- |
-| id                   | 1                 |
-| uid                  | INT01             |
-| central_account_uid? | CA01              |
-| organization_uid?    | ORG01             |
-| center_uid?          | C01               |
-| provider_type        | pharmacy          |
-| owner_scope          | platform          |
-| environment          | sandbox           |
-| secret_reference     | secret-ref        |
-| status               | active            |
-| created_by           | -                 |
-| created_by_user_type | system            |
-| created_at           | 2026-12-12T00:00Z |
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | INT01             |
+| central_account_uid?  | CA01              |
+| organization_uid?     | ORG01             |
+| center_uid?           | C01               |
+| provider_type         | pharmacy          |
+| owner_scope           | platform          |
+| environment           | sandbox           |
+| secret_reference      | secret-ref        |
+| status                | active            |
+| created_by            | -                 |
+| created_by_user_type  | system            |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-12T00:00Z |
 
 ### country — proposed
 
 **Usage:** Shared country reference data for addresses and other features.
 
-| Column     | Example value     |
-| ---------- | ----------------- |
-| id         | 1                 |
-| uid        | COUNTRY01         |
-| name       | United States     |
-| code       | US                |
-| status     | active            |
-| created_at | 2026-12-12T00:00Z |
-| updated_at | 2026-12-12T00:00Z |
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | COUNTRY01         |
+| name                  | United States     |
+| code                  | US                |
+| status                | active            |
+| created_by            | —                 |
+| created_by_user_type  | —                 |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-12T00:00Z |
+| updated_at            | 2026-12-12T00:00Z |
 
 **Rules:** `uid` and the ISO 3166-1 alpha-2 `code` are unique.
 
@@ -1551,16 +1737,20 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 
 **Usage:** Shared state reference data belonging to a country.
 
-| Column      | Example value     |
-| ----------- | ----------------- |
-| id          | 1                 |
-| uid         | STATE01           |
-| country_uid | COUNTRY01         |
-| name        | Texas             |
-| code        | TX                |
-| status      | active            |
-| created_at  | 2026-12-12T00:00Z |
-| updated_at  | 2026-12-12T00:00Z |
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | STATE01           |
+| country_uid           | COUNTRY01         |
+| name                  | Texas             |
+| code                  | TX                |
+| status                | active            |
+| created_by            | —                 |
+| created_by_user_type  | —                 |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-12T00:00Z |
+| updated_at            | 2026-12-12T00:00Z |
 
 **Rules:** `country_uid` references `country.uid`. The combination of `country_uid` and `code` is unique; state codes use the country-specific subdivision code (for example, `TX` in the US).
 
@@ -1568,31 +1758,35 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 
 **Usage:** Stores a pharmacy business or dispensing entity.
 
-| Column               | Example value      |
-| -------------------- | ------------------ |
-| id                   | 1                  |
-| uid                  | PH-A               |
-| legal_name           | Example Pharmacy A |
-| status               | active             |
-| created_by           | -                  |
-| created_by_user_type | system             |
-| created_at           | 2026-12-12T00:00Z  |
+| Column                | Example value      |
+| --------------------- | ------------------ |
+| id                    | 1                  |
+| uid                   | PH-A               |
+| legal_name            | Example Pharmacy A |
+| status                | active             |
+| created_by            | -                  |
+| created_by_user_type  | system             |
+| updated_by?           | —                  |
+| updated_by_user_type? | —                  |
+| created_at            | 2026-12-12T00:00Z  |
 
 ### pharmacy_integration_mapping
 
 **Usage:** Connects a pharmacy to an external integration.
 
-| Column                 | Example value     |
-| ---------------------- | ----------------- |
-| id                     | 1                 |
-| uid                    | PIM01             |
-| pharmacy_id            | PH-A              |
-| integration_account_id | INT01             |
-| external_pharmacy_id   | EXT-PH1           |
-| status                 | active            |
-| created_by             | -                 |
-| created_by_user_type   | system            |
-| created_at             | 2026-12-12T00:00Z |
+| Column                  | Example value     |
+| ----------------------- | ----------------- |
+| id                      | 1                 |
+| uid                     | PIM01             |
+| pharmacy_uid            | PH-A              |
+| integration_account_uid | INT01             |
+| external_pharmacy_id    | EXT-PH1           |
+| status                  | active            |
+| created_by              | -                 |
+| created_by_user_type    | system            |
+| updated_by?             | —                 |
+| updated_by_user_type?   | —                 |
+| created_at              | 2026-12-12T00:00Z |
 
 ### pharmacy_service_area
 
@@ -1609,6 +1803,8 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | status                | active            |
 | created_by            | -                 |
 | created_by_user_type  | system            |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
 | created_at            | 2026-12-12T00:00Z |
 
 **Rules:** `pharmacy_location_uid` references `pharmacy_location.uid`, and `state_uid` references `state.uid`. The pharmacy is identified through the location. Preserve historical coverage periods; prevent overlapping effective periods for the same location and state. When both dates are present, `effective_to` must not be earlier than `effective_from`. Country-level and county-level coverage are outside this state-based design.
@@ -1617,45 +1813,49 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 
 **Usage:** Stores a manually added or imported pharmacy-specific product, including products awaiting a global medication mapping.
 
-| Column                  | Example value     |
-| ----------------------- | ----------------- |
-| id                      | 1                 |
-| uid                     | SKU-A             |
-| pharmacy_id             | PH-A              |
-| source_type             | manual            |
-| integration_account_id? | -                 |
-| external_product_id?    | -                 |
-| review_status           | pending_review    |
-| clinical_description    | Example medicine  |
-| strength                | 1 mg/mL           |
-| form                    | injection         |
-| package_qty             | 1                 |
-| package_unit            | mL                |
-| billable_unit           | vial              |
-| status                  | draft             |
-| pharmacy_location_id    | PHLOC01           |
-| created_by              | -                 |
-| created_by_user_type    | system            |
-| created_at              | 2026-12-12T00:00Z |
+| Column                   | Example value     |
+| ------------------------ | ----------------- |
+| id                       | 1                 |
+| uid                      | SKU-A             |
+| pharmacy_uid             | PH-A              |
+| source_type              | manual            |
+| integration_account_uid? | -                 |
+| external_product_id?     | -                 |
+| review_status            | pending_review    |
+| clinical_description     | Example medicine  |
+| strength                 | 1 mg/mL           |
+| form                     | injection         |
+| package_qty              | 1                 |
+| package_unit             | mL                |
+| billable_unit            | vial              |
+| status                   | draft             |
+| pharmacy_location_uid    | PHLOC01           |
+| created_by               | -                 |
+| created_by_user_type     | system            |
+| updated_by?              | —                 |
+| updated_by_user_type?    | —                 |
+| created_at               | 2026-12-12T00:00Z |
 
 ### center_pharmacy_product
 
 **Usage:** Controls which pharmacy products are available to a center.
 
-| Column               | Example value     |
-| -------------------- | ----------------- |
-| id                   | 1                 |
-| uid                  | CSP01             |
-| central_account_uid  | CA01              |
-| organization_uid     | ORG01             |
-| center_uid           | C01               |
-| pharmacy_product_uid | SKU-A             |
-| status               | active            |
-| effective_from       | —                 |
-| effective_to         | —                 |
-| created_by           | -                 |
-| created_by_user_type | system            |
-| created_at           | 2026-12-12T00:00Z |
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | CSP01             |
+| central_account_uid   | CA01              |
+| organization_uid      | ORG01             |
+| center_uid            | C01               |
+| pharmacy_product_uid  | SKU-A             |
+| status                | active            |
+| effective_from        | —                 |
+| effective_to          | —                 |
+| created_by            | -                 |
+| created_by_user_type  | system            |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-12T00:00Z |
 
 ### pharmacy_product_price
 
@@ -1676,6 +1876,8 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | valid_to                    | —                 |
 | created_by                  | -                 |
 | created_by_user_type        | system            |
+| updated_by?                 | —                 |
+| updated_by_user_type?       | —                 |
 | created_at                  | 2026-12-12T00:00Z |
 
 **Rules:** `center_pharmacy_product_uid` references `center_pharmacy_product.uid` in the same tenant. Amounts are nonnegative and use the stated currency. Preserve historical prices and prevent overlapping effective periods for a product and center. Define whether the clinic price applies to B2B medication charges before using it in billing; it is not automatically the patient program price.
@@ -1684,976 +1886,1071 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 
 **Usage:** Records an order prepared for or sent to a pharmacy.
 
-| Column                 | Example value     |
-| ---------------------- | ----------------- |
-| id                     | 1                 |
-| uid                    | PO-A              |
-| central_account_uid    | CA01              |
-| organization_uid       | ORG01             |
-| center_uid             | C01               |
-| case_id                | CASE01            |
-| patient_id             | P01               |
-| pharmacy_id            | PH-A              |
-| integration_account_id | INT01             |
-| destination_type       | patient           |
-| address_snapshot       | {...}             |
-| status                 | rejected          |
-| pharmacy_location_id   | PHLOC01           |
-| created_by             | -                 |
-| created_by_user_type   | system            |
-| created_at             | 2026-12-12T00:00Z |
+| Column                  | Example value     |
+| ----------------------- | ----------------- |
+| id                      | 1                 |
+| uid                     | PO-A              |
+| central_account_uid     | CA01              |
+| organization_uid        | ORG01             |
+| center_uid              | C01               |
+| case_uid                | CASE01            |
+| patient_uid             | P01               |
+| pharmacy_uid            | PH-A              |
+| integration_account_uid | INT01             |
+| destination_type        | patient           |
+| address_snapshot        | {...}             |
+| status                  | rejected          |
+| pharmacy_location_uid   | PHLOC01           |
+| created_by              | -                 |
+| created_by_user_type    | system            |
+| updated_by?             | —                 |
+| updated_by_user_type?   | —                 |
+| created_at              | 2026-12-12T00:00Z |
 
 ### pharmacy_order_item
 
 **Usage:** Stores each prescribed medicine in a pharmacy order.
 
-| Column               | Example value     |
-| -------------------- | ----------------- |
-| id                   | 1                 |
-| uid                  | POI-A             |
-| central_account_uid  | CA01              |
-| organization_uid     | ORG01             |
-| center_uid           | C01               |
-| order_id             | PO-A              |
-| prescription_item_id | RXI01             |
-| pharmacy_product_id  | SKU-A             |
-| quantity             | 1                 |
-| unit                 | vial              |
-| sig_snapshot         | —                 |
-| product_snapshot     | —                 |
-| status               | rejected          |
-| created_by           | -                 |
-| created_by_user_type | system            |
-| created_at           | 2026-12-12T00:00Z |
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | POI-A             |
+| central_account_uid   | CA01              |
+| organization_uid      | ORG01             |
+| center_uid            | C01               |
+| order_uid             | PO-A              |
+| prescription_item_uid | RXI01             |
+| pharmacy_product_uid  | SKU-A             |
+| quantity              | 1                 |
+| unit                  | vial              |
+| sig_snapshot          | —                 |
+| product_snapshot      | —                 |
+| status                | rejected          |
+| created_by            | -                 |
+| created_by_user_type  | system            |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-12T00:00Z |
 
 ### pharmacy_order_submission_attempt
 
 **Usage:** Records each attempt to submit an order to a pharmacy.
 
-| Column               | Example value     |
-| -------------------- | ----------------- |
-| id                   | 1                 |
-| uid                  | ATT01             |
-| central_account_uid  | CA01              |
-| organization_uid     | ORG01             |
-| center_uid           | C01               |
-| order_id             | PO-A              |
-| attempt_no           | 1                 |
-| request_key          | order-send-01     |
-| external_order_id?   | EXT-O1            |
-| status               | rejected          |
-| sent_at?             | —                 |
-| resolved_at?         | —                 |
-| created_by           | -                 |
-| created_by_user_type | system            |
-| created_at           | 2026-12-12T00:00Z |
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | ATT01             |
+| central_account_uid   | CA01              |
+| organization_uid      | ORG01             |
+| center_uid            | C01               |
+| order_uid             | PO-A              |
+| attempt_no            | 1                 |
+| request_key           | order-send-01     |
+| external_order_id?    | EXT-O1            |
+| status                | rejected          |
+| sent_at?              | —                 |
+| resolved_at?          | —                 |
+| created_by            | -                 |
+| created_by_user_type  | system            |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-12T00:00Z |
 
 ### pharmacy_order_event
 
 **Usage:** Stores pharmacy order status updates.
 
-| Column               | Example value     |
-| -------------------- | ----------------- |
-| id                   | 1                 |
-| uid                  | EV01              |
-| central_account_uid  | CA01              |
-| organization_uid     | ORG01             |
-| center_uid           | C01               |
-| order_id             | PO-A              |
-| source               | pharmacy          |
-| external_event_id?   | EXT-E1            |
-| event_type           | rejected          |
-| occurred_at?         | —                 |
-| received_at          | —                 |
-| created_by           | -                 |
-| created_by_user_type | system            |
-| created_at           | 2026-12-12T00:00Z |
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | EV01              |
+| central_account_uid   | CA01              |
+| organization_uid      | ORG01             |
+| center_uid            | C01               |
+| order_uid             | PO-A              |
+| source                | pharmacy          |
+| external_event_id?    | EXT-E1            |
+| event_type            | rejected          |
+| occurred_at?          | —                 |
+| received_at           | —                 |
+| created_by            | -                 |
+| created_by_user_type  | system            |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-12T00:00Z |
 
 ### order_reroute
 
 **Usage:** Records a request or decision to move an order to another pharmacy.
 
-| Column                | Example value     |
-| --------------------- | ----------------- |
-| id                    | 1                 |
-| uid                   | RR01              |
-| central_account_uid   | CA01              |
-| organization_uid      | ORG01             |
-| center_uid            | C01               |
-| original_order_id     | PO-A              |
-| replacement_order_id? | PO-B              |
-| reason                | unavailable       |
-| prior_external_state  | rejected          |
-| status                | reviewed          |
-| requested_by          | —                 |
-| reviewed_by?          | —                 |
-| created_by            | -                 |
-| created_by_user_type  | system            |
-| created_at            | 2026-12-12T00:00Z |
+| Column                 | Example value     |
+| ---------------------- | ----------------- |
+| id                     | 1                 |
+| uid                    | RR01              |
+| central_account_uid    | CA01              |
+| organization_uid       | ORG01             |
+| center_uid             | C01               |
+| original_order_uid     | PO-A              |
+| replacement_order_uid? | PO-B              |
+| reason                 | unavailable       |
+| prior_external_state   | rejected          |
+| status                 | reviewed          |
+| requested_by           | —                 |
+| reviewed_by?           | —                 |
+| created_by             | -                 |
+| created_by_user_type   | system            |
+| updated_by?            | —                 |
+| updated_by_user_type?  | —                 |
+| created_at             | 2026-12-12T00:00Z |
 
 ### order_reroute_item
 
 **Usage:** Links an original pharmacy order item to its proposed replacement.
 
-| Column                | Example value     |
-| --------------------- | ----------------- |
-| id                    | 1                 |
-| uid                   | RRI01             |
-| central_account_uid   | CA01              |
-| organization_uid      | ORG01             |
-| center_uid            | C01               |
-| reroute_id            | RR01              |
-| original_item_id      | POI-A             |
-| replacement_item_id?  | POI-B             |
-| clinical_decision_id? | —                 |
-| old_price             | 150.00            |
-| new_price             | 160.00            |
-| currency              | USD               |
-| created_by            | -                 |
-| created_by_user_type  | system            |
-| created_at            | 2026-12-12T00:00Z |
+| Column                 | Example value     |
+| ---------------------- | ----------------- |
+| id                     | 1                 |
+| uid                    | RRI01             |
+| central_account_uid    | CA01              |
+| organization_uid       | ORG01             |
+| center_uid             | C01               |
+| reroute_uid            | RR01              |
+| original_item_uid      | POI-A             |
+| replacement_item_uid?  | POI-B             |
+| clinical_decision_uid? | —                 |
+| old_price              | 150.00            |
+| new_price              | 160.00            |
+| currency               | USD               |
+| created_by             | -                 |
+| created_by_user_type   | system            |
+| updated_by?            | —                 |
+| updated_by_user_type?  | —                 |
+| created_at             | 2026-12-12T00:00Z |
 
 ### order_cancel_request
 
 **Usage:** Tracks a request to cancel a pharmacy order.
 
-| Column               | Example value     |
-| -------------------- | ----------------- |
-| id                   | 1                 |
-| uid                  | CR01              |
-| central_account_uid  | CA01              |
-| organization_uid     | ORG01             |
-| center_uid           | C01               |
-| order_id             | PO-A              |
-| actor                | U01               |
-| reason               | unavailable       |
-| requested_at         | —                 |
-| pharmacy_status      | requested         |
-| resolved_at?         | —                 |
-| created_by           | -                 |
-| created_by_user_type | system            |
-| created_at           | 2026-12-12T00:00Z |
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | CR01              |
+| central_account_uid   | CA01              |
+| organization_uid      | ORG01             |
+| center_uid            | C01               |
+| order_uid             | PO-A              |
+| actor_type            | ORGANIZATION_USER |
+| actor_uid             | U01               |
+| reason                | unavailable       |
+| requested_at          | —                 |
+| pharmacy_status       | requested         |
+| resolved_at?          | —                 |
+| created_by            | -                 |
+| created_by_user_type  | system            |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-12T00:00Z |
 
 ### shipment
 
 **Usage:** Stores a pharmacy shipment and its tracking details.
 
-| Column               | Example value     |
-| -------------------- | ----------------- |
-| id                   | 1                 |
-| uid                  | SH01              |
-| central_account_uid  | CA01              |
-| organization_uid     | ORG01             |
-| center_uid           | C01               |
-| order_id             | PO-B              |
-| carrier              | Example Carrier   |
-| tracking_ref         | TRACK01           |
-| status               | shipped           |
-| shipped_at?          | —                 |
-| delivered_at?        | —                 |
-| created_by           | -                 |
-| created_by_user_type | system            |
-| created_at           | 2026-12-12T00:00Z |
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | SH01              |
+| central_account_uid   | CA01              |
+| organization_uid      | ORG01             |
+| center_uid            | C01               |
+| order_uid             | PO-B              |
+| carrier               | Example Carrier   |
+| tracking_ref          | TRACK01           |
+| status                | shipped           |
+| shipped_at?           | —                 |
+| delivered_at?         | —                 |
+| created_by            | -                 |
+| created_by_user_type  | system            |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-12T00:00Z |
 
 ### shipment_item
 
 **Usage:** Identifies the order items included in a shipment.
 
-| Column               | Example value     |
-| -------------------- | ----------------- |
-| id                   | 1                 |
-| uid                  | J000000067        |
-| central_account_uid  | CA01              |
-| organization_uid     | ORG01             |
-| center_uid           | C01               |
-| shipment_id          | SH01              |
-| order_item_id        | POI-B             |
-| quantity             | 1                 |
-| unit                 | vial              |
-| created_by           | -                 |
-| created_by_user_type | system            |
-| created_at           | 2026-12-12T00:00Z |
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | J000000067        |
+| central_account_uid   | CA01              |
+| organization_uid      | ORG01             |
+| center_uid            | C01               |
+| shipment_uid          | SH01              |
+| order_item_uid        | POI-B             |
+| quantity              | 1                 |
+| unit                  | vial              |
+| created_by            | -                 |
+| created_by_user_type  | system            |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-12T00:00Z |
 
 ### shipment_event
 
 **Usage:** Stores shipment updates such as in transit or delivered.
 
-| Column               | Example value     |
-| -------------------- | ----------------- |
-| id                   | 1                 |
-| uid                  | SE01              |
-| central_account_uid  | CA01              |
-| organization_uid     | ORG01             |
-| center_uid           | C01               |
-| shipment_id          | SH01              |
-| external_event_id?   | EXT-S1            |
-| event_type           | in_transit        |
-| occurred_at?         | —                 |
-| received_at          | —                 |
-| created_by           | -                 |
-| created_by_user_type | system            |
-| created_at           | 2026-12-12T00:00Z |
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | SE01              |
+| central_account_uid   | CA01              |
+| organization_uid      | ORG01             |
+| center_uid            | C01               |
+| shipment_uid          | SH01              |
+| external_event_id?    | EXT-S1            |
+| event_type            | in_transit        |
+| occurred_at?          | —                 |
+| received_at           | —                 |
+| created_by            | -                 |
+| created_by_user_type  | system            |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-12T00:00Z |
 
 ### billing_party
 
 **Usage:** Identifies a patient, clinic, pharmacy or other billing party.
 
-| Column               | Example value     |
-| -------------------- | ----------------- |
-| id                   | 1                 |
-| uid                  | BP-P01            |
-| central_account_uid? | CA01              |
-| organization_uid?    | ORG01             |
-| center_uid?          | C01               |
-| party_type           | patient           |
-| patient_id?          | P01               |
-| pharmacy_id?         | —                 |
-| lab_partner_id?      | —                 |
-| status               | active            |
-| provider_uid?        | —                 |
-| created_by           | -                 |
-| created_by_user_type | system            |
-| created_at           | 2026-12-12T00:00Z |
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | BP-P01            |
+| central_account_uid?  | CA01              |
+| organization_uid?     | ORG01             |
+| center_uid?           | C01               |
+| party_type            | patient           |
+| patient_uid?          | P01               |
+| pharmacy_uid?         | —                 |
+| lab_partner_uid?      | —                 |
+| status                | active            |
+| provider_uid?         | —                 |
+| created_by            | -                 |
+| created_by_user_type  | system            |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-12T00:00Z |
 
 ### case_charge
 
 **Usage:** Identifies a case charge for medicine, a lab, a consultation or shipping; charge versions preserve its changing details and amount.
 
-| Column                | Example value     |
-| --------------------- | ----------------- |
-| id                    | 1                 |
-| uid                   | CH-L              |
-| central_account_uid   | CA01              |
-| organization_uid      | ORG01             |
-| center_uid            | C01               |
-| case_id               | CASE01            |
-| charge_type           | lab               |
-| payer_party_id?       | BP-P01            |
-| currency              | USD               |
-| state                 | confirmed         |
-| created_by            | U01               |
-| supersedes_charge_id? | —                 |
-| created_by_user_type  | organization_user |
-| created_at            | 2026-12-12T00:00Z |
+| Column                 | Example value     |
+| ---------------------- | ----------------- |
+| id                     | 1                 |
+| uid                    | CH-L              |
+| central_account_uid    | CA01              |
+| organization_uid       | ORG01             |
+| center_uid             | C01               |
+| case_uid               | CASE01            |
+| charge_type            | lab               |
+| payer_party_uid?       | BP-P01            |
+| currency               | USD               |
+| state                  | confirmed         |
+| created_by             | U01               |
+| supersedes_charge_uid? | —                 |
+| created_by_user_type   | organization_user |
+| updated_by?            | —                 |
+| updated_by_user_type?  | —                 |
+| created_at             | 2026-12-12T00:00Z |
 
 ### charge_source
 
 **Usage:** Links a charge to the service, medicine or order that created it.
 
-| Column                        | Example value     |
-| ----------------------------- | ----------------- |
-| id                            | 1                 |
-| uid                           | CS01              |
-| central_account_uid           | CA01              |
-| organization_uid              | ORG01             |
-| center_uid                    | C01               |
-| charge_id                     | CH-L              |
-| proposal_id?                  | —                 |
-| prescription_item_id?         | —                 |
-| lab_order_item_id?            | LI01              |
-| visit_request_id?             | —                 |
-| pharmacy_order_id?            | —                 |
-| pharmacy_order_item_id?       | —                 |
-| order_reroute_item_id?        | —                 |
-| shipping_charge_component_id? | —                 |
-| created_by                    | -                 |
-| created_by_user_type          | system            |
-| created_at                    | 2026-12-12T00:00Z |
+| Column                         | Example value     |
+| ------------------------------ | ----------------- |
+| id                             | 1                 |
+| uid                            | CS01              |
+| central_account_uid            | CA01              |
+| organization_uid               | ORG01             |
+| center_uid                     | C01               |
+| charge_uid                     | CH-L              |
+| proposal_uid?                  | —                 |
+| prescription_item_uid?         | —                 |
+| lab_order_item_uid?            | LI01              |
+| visit_request_uid?             | —                 |
+| pharmacy_order_uid?            | —                 |
+| pharmacy_order_item_uid?       | —                 |
+| order_reroute_item_uid?        | —                 |
+| shipping_charge_component_uid? | —                 |
+| created_by                     | -                 |
+| created_by_user_type           | system            |
+| updated_by?                    | —                 |
+| updated_by_user_type?          | —                 |
+| created_at                     | 2026-12-12T00:00Z |
 
 ### charge_version
 
 **Usage:** Preserves the quantity, price and total of a case charge at a particular version without overwriting earlier versions.
 
-| Column               | Example value     |
-| -------------------- | ----------------- |
-| id                   | 1                 |
-| uid                  | CHV-L1            |
-| central_account_uid  | CA01              |
-| organization_uid     | ORG01             |
-| center_uid           | C01               |
-| charge_id            | CH-L              |
-| version_no           | 1                 |
-| description          | Lab test          |
-| quantity             | 1                 |
-| unit                 | test              |
-| unit_price           | 40.00             |
-| subtotal             | 40.00             |
-| tax                  | 0.00              |
-| discount             | 0.00              |
-| total                | 40.00             |
-| currency             | USD               |
-| price_source_ref?    | —                 |
-| created_by           | -                 |
-| created_by_user_type | system            |
-| created_at           | 2026-12-12T00:00Z |
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | CHV-L1            |
+| central_account_uid   | CA01              |
+| organization_uid      | ORG01             |
+| center_uid            | C01               |
+| charge_uid            | CH-L              |
+| version_no            | 1                 |
+| description           | Lab test          |
+| quantity              | 1                 |
+| unit                  | test              |
+| unit_price            | 40.00             |
+| subtotal              | 40.00             |
+| tax                   | 0.00              |
+| discount              | 0.00              |
+| total                 | 40.00             |
+| currency              | USD               |
+| price_source_ref?     | —                 |
+| created_by            | -                 |
+| created_by_user_type  | system            |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-12T00:00Z |
 
 ### billing_quote
 
 **Usage:** Identifies a proposed price offer for a treatment case; quote versions and lines record the amounts presented to the payer.
 
-| Column               | Example value     |
-| -------------------- | ----------------- |
-| id                   | 1                 |
-| uid                  | Q-L               |
-| central_account_uid  | CA01              |
-| organization_uid     | ORG01             |
-| center_uid           | C01               |
-| case_id              | CASE01            |
-| payer_party_id       | BP-P01            |
-| currency             | USD               |
-| status               | accepted          |
-| issued_at            | —                 |
-| expires_at?          | —                 |
-| created_by           | -                 |
-| created_by_user_type | system            |
-| created_at           | 2026-12-12T00:00Z |
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | Q-L               |
+| central_account_uid   | CA01              |
+| organization_uid      | ORG01             |
+| center_uid            | C01               |
+| case_uid              | CASE01            |
+| payer_party_uid       | BP-P01            |
+| currency              | USD               |
+| status                | accepted          |
+| issued_at             | —                 |
+| expires_at?           | —                 |
+| created_by            | -                 |
+| created_by_user_type  | system            |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-12T00:00Z |
 
 ### billing_quote_version
 
 **Usage:** Preserves a specific version of the quoted total.
 
-| Column               | Example value |
-| -------------------- | ------------- |
-| id                   | 1             |
-| uid                  | QV-L1         |
-| central_account_uid  | CA01          |
-| organization_uid     | ORG01         |
-| center_uid           | C01           |
-| quote_id             | Q-L           |
-| version_no           | 1             |
-| subtotal             | 40.00         |
-| tax                  | 0.00          |
-| discount             | 0.00          |
-| total                | 40.00         |
-| currency             | USD           |
-| created_at           | —             |
-| created_by           | -             |
-| created_by_user_type | system        |
+| Column                | Example value |
+| --------------------- | ------------- |
+| id                    | 1             |
+| uid                   | QV-L1         |
+| central_account_uid   | CA01          |
+| organization_uid      | ORG01         |
+| center_uid            | C01           |
+| quote_uid             | Q-L           |
+| version_no            | 1             |
+| subtotal              | 40.00         |
+| tax                   | 0.00          |
+| discount              | 0.00          |
+| total                 | 40.00         |
+| currency              | USD           |
+| created_at            | —             |
+| created_by            | -             |
+| created_by_user_type  | system        |
+| updated_by?           | —             |
+| updated_by_user_type? | —             |
 
 ### billing_quote_line
 
 **Usage:** Lists each charge included in a quote.
 
-| Column               | Example value     |
-| -------------------- | ----------------- |
-| id                   | 1                 |
-| uid                  | QL-L1             |
-| central_account_uid  | CA01              |
-| organization_uid     | ORG01             |
-| center_uid           | C01               |
-| quote_version_id     | QV-L1             |
-| charge_version_id    | CHV-L1            |
-| description_snapshot | Lab test          |
-| amount               | 40.00             |
-| currency             | USD               |
-| created_by           | -                 |
-| created_by_user_type | system            |
-| created_at           | 2026-12-12T00:00Z |
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | QL-L1             |
+| central_account_uid   | CA01              |
+| organization_uid      | ORG01             |
+| center_uid            | C01               |
+| quote_version_uid     | QV-L1             |
+| charge_version_uid    | CHV-L1            |
+| description_snapshot  | Lab test          |
+| amount                | 40.00             |
+| currency              | USD               |
+| created_by            | -                 |
+| created_by_user_type  | system            |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-12T00:00Z |
 
 ### quote_acceptance
 
 **Usage:** Records the payer’s response to a quote.
 
-| Column                | Example value     |
-| --------------------- | ----------------- |
-| id                    | 1                 |
-| uid                   | QA01              |
-| central_account_uid   | CA01              |
-| organization_uid      | ORG01             |
-| center_uid            | C01               |
-| quote_version_id      | QV-L1             |
-| actor_type            | patient           |
-| actor_id              | P01               |
-| decision              | accepted          |
-| decided_at            | —                 |
-| evidence_document_id? | —                 |
-| created_by            | -                 |
-| created_by_user_type  | system            |
-| created_at            | 2026-12-12T00:00Z |
+| Column                 | Example value     |
+| ---------------------- | ----------------- |
+| id                     | 1                 |
+| uid                    | QA01              |
+| central_account_uid    | CA01              |
+| organization_uid       | ORG01             |
+| center_uid             | C01               |
+| quote_version_uid      | QV-L1             |
+| actor_type             | patient           |
+| actor_uid              | P01               |
+| decision               | accepted          |
+| decided_at             | —                 |
+| evidence_document_uid? | —                 |
+| created_by             | -                 |
+| created_by_user_type   | system            |
+| updated_by?            | —                 |
+| updated_by_user_type?  | —                 |
+| created_at             | 2026-12-12T00:00Z |
 
 ### invoice
 
 **Usage:** Records a bill issued by one billing party to another; it is separate from a proposed quote and from payment.
 
-| Column               | Example value     |
-| -------------------- | ----------------- |
-| id                   | 1                 |
-| uid                  | I-L               |
-| central_account_uid? | CA01              |
-| organization_uid?    | ORG01             |
-| center_uid?          | C01               |
-| issuer_party_id      | BP-ISSUER         |
-| customer_party_id    | BP-P01            |
-| case_id?             | CASE01            |
-| currency             | USD               |
-| invoice_number       | EX-001            |
-| status               | issued            |
-| issued_at?           | —                 |
-| due_at?              | —                 |
-| created_by           | -                 |
-| created_by_user_type | system            |
-| created_at           | 2026-12-12T00:00Z |
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | I-L               |
+| central_account_uid?  | CA01              |
+| organization_uid?     | ORG01             |
+| center_uid?           | C01               |
+| issuer_party_uid      | BP-ISSUER         |
+| customer_party_uid    | BP-P01            |
+| case_uid?             | CASE01            |
+| currency              | USD               |
+| invoice_number        | EX-001            |
+| status                | issued            |
+| issued_at?            | —                 |
+| due_at?               | —                 |
+| created_by            | -                 |
+| created_by_user_type  | system            |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-12T00:00Z |
 
 ### invoice_line
 
 **Usage:** Stores each charge included in an invoice.
 
-| Column                   | Example value     |
-| ------------------------ | ----------------- |
-| id                       | 1                 |
-| uid                      | IL-L1             |
-| central_account_uid?     | CA01              |
-| organization_uid?        | ORG01             |
-| center_uid?              | C01               |
-| invoice_id               | I-L               |
-| charge_version_id?       | CHV-L1            |
-| description              | Lab test          |
-| quantity                 | 1                 |
-| unit_price               | 40.00             |
-| tax                      | 0.00              |
-| total                    | 40.00             |
-| currency                 | USD               |
-| billed_quantity          | 1                 |
-| source_charge_version_id | CHV-L1            |
-| fulfillment_item_id?     | —                 |
-| created_by               | -                 |
-| created_by_user_type     | system            |
-| created_at               | 2026-12-12T00:00Z |
+| Column                    | Example value     |
+| ------------------------- | ----------------- |
+| id                        | 1                 |
+| uid                       | IL-L1             |
+| central_account_uid?      | CA01              |
+| organization_uid?         | ORG01             |
+| center_uid?               | C01               |
+| invoice_uid               | I-L               |
+| charge_version_uid?       | CHV-L1            |
+| description               | Lab test          |
+| quantity                  | 1                 |
+| unit_price                | 40.00             |
+| tax                       | 0.00              |
+| total                     | 40.00             |
+| currency                  | USD               |
+| billed_quantity           | 1                 |
+| source_charge_version_uid | CHV-L1            |
+| fulfillment_item_uid?     | —                 |
+| created_by                | -                 |
+| created_by_user_type      | system            |
+| updated_by?               | —                 |
+| updated_by_user_type?     | —                 |
+| created_at                | 2026-12-12T00:00Z |
 
 ### credit_note
 
 **Usage:** Records an approved reduction to an issued invoice.
 
-| Column               | Example value       |
-| -------------------- | ------------------- |
-| id                   | 1                   |
-| uid                  | CN01                |
-| central_account_uid? | CA01                |
-| organization_uid?    | ORG01               |
-| center_uid?          | C01                 |
-| invoice_id           | I-L                 |
-| currency             | USD                 |
-| reason               | approved_adjustment |
-| status               | issued              |
-| issued_at            | —                   |
-| created_by           | -                   |
-| created_by_user_type | system              |
-| created_at           | 2026-12-12T00:00Z   |
+| Column                | Example value       |
+| --------------------- | ------------------- |
+| id                    | 1                   |
+| uid                   | CN01                |
+| central_account_uid?  | CA01                |
+| organization_uid?     | ORG01               |
+| center_uid?           | C01                 |
+| invoice_uid           | I-L                 |
+| currency              | USD                 |
+| reason                | approved_adjustment |
+| status                | issued              |
+| issued_at             | —                   |
+| created_by            | -                   |
+| created_by_user_type  | system              |
+| updated_by?           | —                   |
+| updated_by_user_type? | —                   |
+| created_at            | 2026-12-12T00:00Z   |
 
 ### credit_note_line
 
 **Usage:** Identifies the invoice line and amount being credited.
 
-| Column                   | Example value     |
-| ------------------------ | ----------------- |
-| id                       | 1                 |
-| uid                      | CNL01             |
-| central_account_uid?     | CA01              |
-| organization_uid?        | ORG01             |
-| center_uid?              | C01               |
-| credit_note_id           | CN01              |
-| original_invoice_line_id | IL-L1             |
-| amount                   | 10.00             |
-| currency                 | USD               |
-| created_by               | -                 |
-| created_by_user_type     | system            |
-| created_at               | 2026-12-12T00:00Z |
+| Column                    | Example value     |
+| ------------------------- | ----------------- |
+| id                        | 1                 |
+| uid                       | CNL01             |
+| central_account_uid?      | CA01              |
+| organization_uid?         | ORG01             |
+| center_uid?               | C01               |
+| credit_note_uid           | CN01              |
+| original_invoice_line_uid | IL-L1             |
+| amount                    | 10.00             |
+| currency                  | USD               |
+| created_by                | -                 |
+| created_by_user_type      | system            |
+| updated_by?               | —                 |
+| updated_by_user_type?     | —                 |
+| created_at                | 2026-12-12T00:00Z |
 
 ### adjustment_reference
 
 **Usage:** Connects an original charge to its revised amount or credit.
 
-| Column                 | Example value     |
-| ---------------------- | ----------------- |
-| id                     | 1                 |
-| uid                    | ADJ01             |
-| central_account_uid?   | CA01              |
-| organization_uid?      | ORG01             |
-| center_uid?            | C01               |
-| old_charge_version_id  | CHV-M1            |
-| new_charge_version_id? | CHV-M2            |
-| credit_note_line_id?   | —                 |
-| reason                 | pharmacy_change   |
-| approved_by?           | —                 |
-| created_by             | -                 |
-| created_by_user_type   | system            |
-| created_at             | 2026-12-12T00:00Z |
+| Column                  | Example value     |
+| ----------------------- | ----------------- |
+| id                      | 1                 |
+| uid                     | ADJ01             |
+| central_account_uid?    | CA01              |
+| organization_uid?       | ORG01             |
+| center_uid?             | C01               |
+| old_charge_version_uid  | CHV-M1            |
+| new_charge_version_uid? | CHV-M2            |
+| credit_note_line_uid?   | —                 |
+| reason                  | pharmacy_change   |
+| approved_by?            | —                 |
+| created_by              | -                 |
+| created_by_user_type    | system            |
+| updated_by?             | —                 |
+| updated_by_user_type?   | —                 |
+| created_at              | 2026-12-12T00:00Z |
 
 ### merchant_account
 
 **Usage:** Identifies the payment gateway account used to receive a payment.
 
-| Column                 | Example value     |
-| ---------------------- | ----------------- |
-| id                     | 1                 |
-| uid                    | MA01              |
-| central_account_uid?   | CA01              |
-| organization_uid?      | ORG01             |
-| center_uid?            | C01               |
-| integration_account_id | INT-PAY           |
-| owning_party_id        | BP-ISSUER         |
-| currency               | USD               |
-| external_merchant_id   | MERCH-EX          |
-| status                 | active            |
-| created_by             | -                 |
-| created_by_user_type   | system            |
-| created_at             | 2026-12-12T00:00Z |
+| Column                  | Example value     |
+| ----------------------- | ----------------- |
+| id                      | 1                 |
+| uid                     | MA01              |
+| central_account_uid?    | CA01              |
+| organization_uid?       | ORG01             |
+| center_uid?             | C01               |
+| integration_account_uid | INT-PAY           |
+| owning_party_uid        | BP-ISSUER         |
+| currency                | USD               |
+| external_merchant_id    | MERCH-EX          |
+| status                  | active            |
+| created_by              | -                 |
+| created_by_user_type    | system            |
+| updated_by?             | —                 |
+| updated_by_user_type?   | —                 |
+| created_at              | 2026-12-12T00:00Z |
 
 ### payment_method
 
 **Usage:** Stores a clinic or patient’s gateway token and payment method details.
 
-| Column               | Example value     |
-| -------------------- | ----------------- |
-| id                   | 1                 |
-| uid                  | PM01              |
-| central_account_uid? | CA01              |
-| organization_uid?    | ORG01             |
-| center_uid?          | C01               |
-| owner_party_id       | BP-P01            |
-| merchant_account_id  | MA01              |
-| vault_token_ref      | token-example     |
-| method_type          | card              |
-| last4?               | 4242              |
-| expiry?              | —                 |
-| status               | active            |
-| created_by           | -                 |
-| created_by_user_type | system            |
-| created_at           | 2026-12-12T00:00Z |
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | PM01              |
+| central_account_uid?  | CA01              |
+| organization_uid?     | ORG01             |
+| center_uid?           | C01               |
+| owner_party_uid       | BP-P01            |
+| merchant_account_uid  | MA01              |
+| vault_token_ref       | token-example     |
+| method_type           | card              |
+| last4?                | 4242              |
+| expiry?               | —                 |
+| status                | active            |
+| created_by            | -                 |
+| created_by_user_type  | system            |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-12T00:00Z |
 
 ### payment_request
 
 **Usage:** Records the amount and purpose for which payment is requested; payment operations separately record gateway actions.
 
-| Column               | Example value     |
-| -------------------- | ----------------- |
-| id                   | 1                 |
-| uid                  | PRQ01             |
-| central_account_uid? | CA01              |
-| organization_uid?    | ORG01             |
-| center_uid?          | C01               |
-| payer_party_id       | BP-P01            |
-| merchant_account_id  | MA01              |
-| amount               | 40.00             |
-| currency             | USD               |
-| intended_use         | invoice           |
-| status               | completed         |
-| idempotency_key      | pay-01            |
-| created_by           | -                 |
-| created_by_user_type | system            |
-| created_at           | 2026-12-12T00:00Z |
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | PRQ01             |
+| central_account_uid?  | CA01              |
+| organization_uid?     | ORG01             |
+| center_uid?           | C01               |
+| payer_party_uid       | BP-P01            |
+| merchant_account_uid  | MA01              |
+| amount                | 40.00             |
+| currency              | USD               |
+| intended_use          | invoice           |
+| status                | completed         |
+| idempotency_key       | pay-01            |
+| created_by            | -                 |
+| created_by_user_type  | system            |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-12T00:00Z |
 
 ### payment_request_allocation
 
 **Usage:** Identifies what a payment request is intended to cover.
 
-| Column                    | Example value     |
-| ------------------------- | ----------------- |
-| id                        | 1                 |
-| uid                       | PRA01             |
-| central_account_uid?      | CA01              |
-| organization_uid?         | ORG01             |
-| center_uid?               | C01               |
-| payment_request_id        | PRQ01             |
-| invoice_line_id?          | IL-L1             |
-| wallet_funding_intent_id? | —                 |
-| amount                    | 40.00             |
-| currency                  | USD               |
-| created_by                | -                 |
-| created_by_user_type      | system            |
-| created_at                | 2026-12-12T00:00Z |
+| Column                     | Example value     |
+| -------------------------- | ----------------- |
+| id                         | 1                 |
+| uid                        | PRA01             |
+| central_account_uid?       | CA01              |
+| organization_uid?          | ORG01             |
+| center_uid?                | C01               |
+| payment_request_uid        | PRQ01             |
+| invoice_line_uid?          | IL-L1             |
+| wallet_funding_intent_uid? | —                 |
+| amount                     | 40.00             |
+| currency                   | USD               |
+| created_by                 | -                 |
+| created_by_user_type       | system            |
+| updated_by?                | —                 |
+| updated_by_user_type?      | —                 |
+| created_at                 | 2026-12-12T00:00Z |
 
 ### payment_operation
 
 **Usage:** Records one gateway action such as a sale, authorization, capture, void or refund, including its own outcome.
 
-| Column               | Example value     |
-| -------------------- | ----------------- |
-| id                   | 1                 |
-| uid                  | OP01              |
-| central_account_uid? | CA01              |
-| organization_uid?    | ORG01             |
-| center_uid?          | C01               |
-| payment_request_id   | PRQ01             |
-| parent_operation_id? | —                 |
-| type                 | sale              |
-| amount               | 40.00             |
-| currency             | USD               |
-| status               | succeeded         |
-| idempotency_key      | sale-01           |
-| gateway_id?          | GW01              |
-| requested_at         | —                 |
-| completed_at?        | —                 |
-| expires_at?          | —                 |
-| error_code?          | —                 |
-| merchant_account_id  | MA01              |
-| created_by           | -                 |
-| created_by_user_type | system            |
-| created_at           | 2026-12-12T00:00Z |
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | OP01              |
+| central_account_uid?  | CA01              |
+| organization_uid?     | ORG01             |
+| center_uid?           | C01               |
+| payment_request_uid   | PRQ01             |
+| parent_operation_uid? | —                 |
+| type                  | sale              |
+| amount                | 40.00             |
+| currency              | USD               |
+| status                | succeeded         |
+| idempotency_key       | sale-01           |
+| gateway_id?           | GW01              |
+| requested_at          | —                 |
+| completed_at?         | —                 |
+| expires_at?           | —                 |
+| error_code?           | —                 |
+| merchant_account_uid  | MA01              |
+| created_by            | -                 |
+| created_by_user_type  | system            |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-12T00:00Z |
 
 ### payment_operation_event
 
 **Usage:** Stores gateway updates for a payment operation.
 
-| Column               | Example value     |
-| -------------------- | ----------------- |
-| id                   | 1                 |
-| uid                  | PE01              |
-| central_account_uid? | CA01              |
-| organization_uid?    | ORG01             |
-| center_uid?          | C01               |
-| operation_id         | OP01              |
-| source               | gateway           |
-| external_event_id?   | GWE01             |
-| state                | succeeded         |
-| occurred_at?         | —                 |
-| received_at          | —                 |
-| merchant_account_id  | MA01              |
-| created_by           | -                 |
-| created_by_user_type | system            |
-| created_at           | 2026-12-12T00:00Z |
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | PE01              |
+| central_account_uid?  | CA01              |
+| organization_uid?     | ORG01             |
+| center_uid?           | C01               |
+| operation_uid         | OP01              |
+| source                | gateway           |
+| external_event_id?    | GWE01             |
+| state                 | succeeded         |
+| occurred_at?          | —                 |
+| received_at           | —                 |
+| merchant_account_uid  | MA01              |
+| created_by            | -                 |
+| created_by_user_type  | system            |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-12T00:00Z |
 
 ### payment_application
 
 **Usage:** Applies a confirmed payment to an invoice line.
 
-| Column               | Example value     |
-| -------------------- | ----------------- |
-| id                   | 1                 |
-| uid                  | APP01             |
-| central_account_uid? | CA01              |
-| organization_uid?    | ORG01             |
-| center_uid?          | C01               |
-| settled_operation_id | OP01              |
-| invoice_line_id      | IL-L1             |
-| amount               | 40.00             |
-| currency             | USD               |
-| status               | applied           |
-| reversal_of_id?      | —                 |
-| created_by           | -                 |
-| created_by_user_type | system            |
-| created_at           | 2026-12-12T00:00Z |
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | APP01             |
+| central_account_uid?  | CA01              |
+| organization_uid?     | ORG01             |
+| center_uid?           | C01               |
+| settled_operation_uid | OP01              |
+| invoice_line_uid      | IL-L1             |
+| amount                | 40.00             |
+| currency              | USD               |
+| status                | applied           |
+| reversal_of_uid?      | —                 |
+| created_by            | -                 |
+| created_by_user_type  | system            |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-12T00:00Z |
 
 ### refund_application
 
 **Usage:** Links a refund to the payment application being reversed.
 
-| Column                 | Example value     |
-| ---------------------- | ----------------- |
-| id                     | 1                 |
-| uid                    | RA01              |
-| central_account_uid?   | CA01              |
-| organization_uid?      | ORG01             |
-| center_uid?            | C01               |
-| refund_operation_id    | OP-REF1           |
-| payment_application_id | APP01             |
-| amount                 | 10.00             |
-| currency               | USD               |
-| created_by             | -                 |
-| created_by_user_type   | system            |
-| created_at             | 2026-12-12T00:00Z |
+| Column                  | Example value     |
+| ----------------------- | ----------------- |
+| id                      | 1                 |
+| uid                     | RA01              |
+| central_account_uid?    | CA01              |
+| organization_uid?       | ORG01             |
+| center_uid?             | C01               |
+| refund_operation_uid    | OP-REF1           |
+| payment_application_uid | APP01             |
+| amount                  | 10.00             |
+| currency                | USD               |
+| created_by              | -                 |
+| created_by_user_type    | system            |
+| updated_by?             | —                 |
+| updated_by_user_type?   | —                 |
+| created_at              | 2026-12-12T00:00Z |
 
 ### reconciliation_batch
 
 **Usage:** Records an imported gateway, bank or pharmacy statement.
 
-| Column               | Example value     |
-| -------------------- | ----------------- |
-| id                   | 1                 |
-| uid                  | RB01              |
-| central_account_uid? | CA01              |
-| organization_uid?    | ORG01             |
-| center_uid?          | C01               |
-| source_type          | gateway           |
-| merchant_account_id? | MA01              |
-| pharmacy_id?         | —                 |
-| external_ref         | BATCH01           |
-| period_from          | —                 |
-| period_to            | —                 |
-| imported_at          | —                 |
-| status               | imported          |
-| created_by           | -                 |
-| created_by_user_type | system            |
-| created_at           | 2026-12-12T00:00Z |
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | RB01              |
+| central_account_uid?  | CA01              |
+| organization_uid?     | ORG01             |
+| center_uid?           | C01               |
+| source_type           | gateway           |
+| merchant_account_uid? | MA01              |
+| pharmacy_uid?         | —                 |
+| external_ref          | BATCH01           |
+| period_from           | —                 |
+| period_to             | —                 |
+| imported_at           | —                 |
+| status                | imported          |
+| created_by            | -                 |
+| created_by_user_type  | system            |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-12T00:00Z |
 
 ### reconciliation_line
 
 **Usage:** Stores an individual transaction from a reconciliation statement.
 
-| Column               | Example value     |
-| -------------------- | ----------------- |
-| id                   | 1                 |
-| uid                  | RL01              |
-| central_account_uid? | CA01              |
-| organization_uid?    | ORG01             |
-| center_uid?          | C01               |
-| batch_id             | RB01              |
-| external_id          | GW01              |
-| transaction_type     | sale              |
-| amount               | 40.00             |
-| currency             | USD               |
-| occurred_at          | —                 |
-| status               | matched           |
-| created_by           | -                 |
-| created_by_user_type | system            |
-| created_at           | 2026-12-12T00:00Z |
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | RL01              |
+| central_account_uid?  | CA01              |
+| organization_uid?     | ORG01             |
+| center_uid?           | C01               |
+| batch_uid             | RB01              |
+| external_id           | GW01              |
+| transaction_type      | sale              |
+| amount                | 40.00             |
+| currency              | USD               |
+| occurred_at           | —                 |
+| status                | matched           |
+| created_by            | -                 |
+| created_by_user_type  | system            |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-12T00:00Z |
 
 ### reconciliation_match
 
 **Usage:** Links external statement amounts to internal financial records.
 
-| Column                 | Example value     |
-| ---------------------- | ----------------- |
-| id                     | 1                 |
-| uid                    | RM01              |
-| central_account_uid?   | CA01              |
-| organization_uid?      | ORG01             |
-| center_uid?            | C01               |
-| reconciliation_line_id | RL01              |
-| payment_operation_id?  | OP01              |
-| invoice_line_id?       | —                 |
-| amount                 | 40.00             |
-| currency               | USD               |
-| status                 | matched           |
-| created_by             | -                 |
-| created_by_user_type   | system            |
-| created_at             | 2026-12-12T00:00Z |
+| Column                  | Example value     |
+| ----------------------- | ----------------- |
+| id                      | 1                 |
+| uid                     | RM01              |
+| central_account_uid?    | CA01              |
+| organization_uid?       | ORG01             |
+| center_uid?             | C01               |
+| reconciliation_line_uid | RL01              |
+| payment_operation_uid?  | OP01              |
+| invoice_line_uid?       | —                 |
+| amount                  | 40.00             |
+| currency                | USD               |
+| status                  | matched           |
+| created_by              | -                 |
+| created_by_user_type    | system            |
+| updated_by?             | —                 |
+| updated_by_user_type?   | —                 |
+| created_at              | 2026-12-12T00:00Z |
 
 ### reconciliation_exception
 
 **Usage:** Tracks unmatched or inconsistent financial records.
 
-| Column               | Example value     |
-| -------------------- | ----------------- |
-| id                   | 1                 |
-| uid                  | RE01              |
-| central_account_uid? | CA01              |
-| organization_uid?    | ORG01             |
-| center_uid?          | C01               |
-| batch_id             | RB01              |
-| line_id?             | —                 |
-| internal_ref?        | —                 |
-| reason               | unmatched_amount  |
-| owner                | finance           |
-| status               | open              |
-| resolution           | —                 |
-| created_by           | -                 |
-| created_by_user_type | system            |
-| created_at           | 2026-12-12T00:00Z |
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | RE01              |
+| central_account_uid?  | CA01              |
+| organization_uid?     | ORG01             |
+| center_uid?           | C01               |
+| batch_uid             | RB01              |
+| line_uid?             | —                 |
+| internal_ref?         | —                 |
+| reason                | unmatched_amount  |
+| owner                 | finance           |
+| status                | open              |
+| resolution            | —                 |
+| created_by            | -                 |
+| created_by_user_type  | system            |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-12T00:00Z |
 
 ### wallet_account
 
 **Usage:** Identifies the owner, currency and type of a wallet.
 
-| Column               | Example value     |
-| -------------------- | ----------------- |
-| id                   | 1                 |
-| uid                  | W01               |
-| central_account_uid? | CA01              |
-| organization_uid?    | ORG01             |
-| center_uid?          | C01               |
-| owner_party_id       | BP-P01            |
-| tenant_scope_id      | CA01              |
-| currency             | USD               |
-| wallet_type          | prepaid           |
-| status               | active            |
-| allow_negative       | false             |
-| created_by           | -                 |
-| created_by_user_type | system            |
-| created_at           | 2026-12-12T00:00Z |
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | W01               |
+| central_account_uid?  | CA01              |
+| organization_uid?     | ORG01             |
+| center_uid?           | C01               |
+| owner_party_uid       | BP-P01            |
+| tenant_scope_type     | CENTRAL_ACCOUNT   |
+| tenant_scope_uid      | CA01              |
+| currency              | USD               |
+| wallet_type           | prepaid           |
+| status                | active            |
+| allow_negative        | false             |
+| created_by            | -                 |
+| created_by_user_type  | system            |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-12T00:00Z |
 
 ### wallet_funding_intent
 
 **Usage:** Tracks a request to add funds or an approved wallet credit.
 
-| Column               | Example value     |
-| -------------------- | ----------------- |
-| id                   | 1                 |
-| uid                  | WF01              |
-| central_account_uid? | CA01              |
-| organization_uid?    | ORG01             |
-| center_uid?          | C01               |
-| wallet_account_id    | W01               |
-| funding_party_id     | BP-P01            |
-| amount               | 200.00            |
-| currency             | USD               |
-| payment_request_id?  | —                 |
-| status               | confirmed         |
-| created_by           | -                 |
-| created_by_user_type | system            |
-| created_at           | 2026-12-12T00:00Z |
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | WF01              |
+| central_account_uid?  | CA01              |
+| organization_uid?     | ORG01             |
+| center_uid?           | C01               |
+| wallet_account_uid    | W01               |
+| funding_party_uid     | BP-P01            |
+| amount                | 200.00            |
+| currency              | USD               |
+| payment_request_uid?  | —                 |
+| status                | confirmed         |
+| created_by            | -                 |
+| created_by_user_type  | system            |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-12T00:00Z |
 
 ### wallet_journal
 
 **Usage:** Groups the entries for a wallet transaction.
 
-| Column               | Example value     |
-| -------------------- | ----------------- |
-| id                   | 1                 |
-| uid                  | J-FUND01          |
-| central_account_uid? | CA01              |
-| organization_uid?    | ORG01             |
-| center_uid?          | C01               |
-| tenant_scope_id      | CA01              |
-| currency             | USD               |
-| type                 | funding           |
-| idempotency_key      | fund-01           |
-| status               | posted            |
-| effective_at         | —                 |
-| posted_at?           | —                 |
-| actor                | —                 |
-| reversal_of_id?      | —                 |
-| created_by           | -                 |
-| created_by_user_type | system            |
-| created_at           | 2026-12-12T00:00Z |
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | J-FUND01          |
+| central_account_uid?  | CA01              |
+| organization_uid?     | ORG01             |
+| center_uid?           | C01               |
+| tenant_scope_type     | CENTRAL_ACCOUNT   |
+| tenant_scope_uid      | CA01              |
+| currency              | USD               |
+| type                  | funding           |
+| idempotency_key       | fund-01           |
+| status                | posted            |
+| effective_at          | —                 |
+| posted_at?            | —                 |
+| actor_type?           | —                 |
+| actor_uid?            | —                 |
+| reversal_of_uid?      | —                 |
+| created_by            | -                 |
+| created_by_user_type  | system            |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-12T00:00Z |
 
 ### ledger_account
 
 **Usage:** Defines an account used for wallet and balancing entries.
 
-| Column               | Example value     |
-| -------------------- | ----------------- |
-| id                   | 1                 |
-| uid                  | LA-W01            |
-| central_account_uid? | CA01              |
-| organization_uid?    | ORG01             |
-| center_uid?          | C01               |
-| tenant_scope_id      | CA01              |
-| currency             | USD               |
-| account_type         | wallet_liability  |
-| wallet_account_id?   | W01               |
-| created_by           | -                 |
-| created_by_user_type | system            |
-| created_at           | 2026-12-12T00:00Z |
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | LA-W01            |
+| central_account_uid?  | CA01              |
+| organization_uid?     | ORG01             |
+| center_uid?           | C01               |
+| tenant_scope_type     | CENTRAL_ACCOUNT   |
+| tenant_scope_uid      | CA01              |
+| currency              | USD               |
+| account_type          | wallet_liability  |
+| wallet_account_uid?   | W01               |
+| created_by            | -                 |
+| created_by_user_type  | system            |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-12T00:00Z |
 
 ### ledger_entry
 
 **Usage:** Records one debit or credit against a ledger account in a wallet journal, including wallet and balancing accounts.
 
-| Column               | Example value     |
-| -------------------- | ----------------- |
-| id                   | 1                 |
-| uid                  | WE01              |
-| central_account_uid? | CA01              |
-| organization_uid?    | ORG01             |
-| center_uid?          | C01               |
-| journal_id           | J-FUND01          |
-| ledger_account_id    | LA-W01            |
-| debit_or_credit      | credit            |
-| positive_amount      | 200.00            |
-| currency             | USD               |
-| created_by           | -                 |
-| created_by_user_type | system            |
-| created_at           | 2026-12-12T00:00Z |
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | WE01              |
+| central_account_uid?  | CA01              |
+| organization_uid?     | ORG01             |
+| center_uid?           | C01               |
+| journal_uid           | J-FUND01          |
+| ledger_account_uid    | LA-W01            |
+| debit_or_credit       | credit            |
+| positive_amount       | 200.00            |
+| currency              | USD               |
+| created_by            | -                 |
+| created_by_user_type  | system            |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-12T00:00Z |
 
 ### wallet_funding_link
 
 **Usage:** Connects confirmed funding to its wallet journal.
 
-| Column                          | Example value     |
-| ------------------------------- | ----------------- |
-| id                              | 1                 |
-| uid                             | J000000099        |
-| central_account_uid?            | CA01              |
-| organization_uid?               | ORG01             |
-| center_uid?                     | C01               |
-| funding_intent_id               | WF01              |
-| confirmed_payment_operation_id? | OP-FUND01         |
-| journal_id                      | J-FUND01          |
-| created_by                      | -                 |
-| created_by_user_type            | system            |
-| created_at                      | 2026-12-12T00:00Z |
+| Column                           | Example value     |
+| -------------------------------- | ----------------- |
+| id                               | 1                 |
+| uid                              | J000000099        |
+| central_account_uid?             | CA01              |
+| organization_uid?                | ORG01             |
+| center_uid?                      | C01               |
+| funding_intent_uid               | WF01              |
+| confirmed_payment_operation_uid? | OP-FUND01         |
+| journal_uid                      | J-FUND01          |
+| created_by                       | -                 |
+| created_by_user_type             | system            |
+| updated_by?                      | —                 |
+| updated_by_user_type?            | —                 |
+| created_at                       | 2026-12-12T00:00Z |
 
 ### wallet_hold
 
 **Usage:** Reserves wallet funds for a pending action.
 
-| Column               | Example value     |
-| -------------------- | ----------------- |
-| id                   | 1                 |
-| uid                  | WH01              |
-| central_account_uid? | CA01              |
-| organization_uid?    | ORG01             |
-| center_uid?          | C01               |
-| wallet_account_id    | W01               |
-| amount               | 40.00             |
-| currency             | USD               |
-| state                | active            |
-| expires_at?          | —                 |
-| source_request_id    | PRQ02             |
-| idempotency_key      | hold-01           |
-| created_by           | -                 |
-| created_by_user_type | system            |
-| created_at           | 2026-12-12T00:00Z |
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | WH01              |
+| central_account_uid?  | CA01              |
+| organization_uid?     | ORG01             |
+| center_uid?           | C01               |
+| wallet_account_uid    | W01               |
+| amount                | 40.00             |
+| currency              | USD               |
+| state                 | active            |
+| expires_at?           | —                 |
+| source_request_uid    | PRQ02             |
+| idempotency_key       | hold-01           |
+| created_by            | -                 |
+| created_by_user_type  | system            |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-12T00:00Z |
 
 ### wallet_application
 
 **Usage:** Applies wallet funds to an invoice line.
 
-| Column               | Example value     |
-| -------------------- | ----------------- |
-| id                   | 1                 |
-| uid                  | WA01              |
-| central_account_uid? | CA01              |
-| organization_uid?    | ORG01             |
-| center_uid?          | C01               |
-| wallet_account_id    | W01               |
-| invoice_line_id      | IL-L1             |
-| journal_id           | J-APPLY01         |
-| amount               | 40.00             |
-| currency             | USD               |
-| reversal_of_id?      | —                 |
-| created_by           | -                 |
-| created_by_user_type | system            |
-| created_at           | 2026-12-12T00:00Z |
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | WA01              |
+| central_account_uid?  | CA01              |
+| organization_uid?     | ORG01             |
+| center_uid?           | C01               |
+| wallet_account_uid    | W01               |
+| invoice_line_uid      | IL-L1             |
+| journal_uid           | J-APPLY01         |
+| amount                | 40.00             |
+| currency              | USD               |
+| reversal_of_uid?      | —                 |
+| created_by            | -                 |
+| created_by_user_type  | system            |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-12T00:00Z |
 
 ### wallet_refund
 
 **Usage:** Tracks an approved request to return wallet funds.
 
-| Column                | Example value     |
-| --------------------- | ----------------- |
-| id                    | 1                 |
-| uid                   | WR01              |
-| central_account_uid?  | CA01              |
-| organization_uid?     | ORG01             |
-| center_uid?           | C01               |
-| wallet_account_id     | W01               |
-| source_journal_id     | J-FUND01          |
-| payment_operation_id? | OP-REF2           |
-| amount                | 10.00             |
-| status                | pending           |
-| reversal_journal_id?  | —                 |
-| created_by            | -                 |
-| created_by_user_type  | system            |
-| created_at            | 2026-12-12T00:00Z |
+| Column                 | Example value     |
+| ---------------------- | ----------------- |
+| id                     | 1                 |
+| uid                    | WR01              |
+| central_account_uid?   | CA01              |
+| organization_uid?      | ORG01             |
+| center_uid?            | C01               |
+| wallet_account_uid     | W01               |
+| source_journal_uid     | J-FUND01          |
+| payment_operation_uid? | OP-REF2           |
+| amount                 | 10.00             |
+| status                 | pending           |
+| reversal_journal_uid?  | —                 |
+| created_by             | -                 |
+| created_by_user_type   | system            |
+| updated_by?            | —                 |
+| updated_by_user_type?  | —                 |
+| created_at             | 2026-12-12T00:00Z |
 
 ### document
 
 **Usage:** Stores private file metadata and ownership.
 
-| Column               | Example value      |
-| -------------------- | ------------------ |
-| id                   | 1                  |
-| uid                  | DOC01              |
-| central_account_uid? | CA01               |
-| organization_uid?    | ORG01              |
-| center_uid?          | C01                |
-| owner_scope          | patient            |
-| patient_id?          | P01                |
-| provider_uid?        | —                  |
-| storage_provider     | private            |
-| opaque_storage_key   | opaque-example     |
-| original_filename    | patient-report.pdf |
-| checksum             | —                  |
-| size                 | 1000               |
-| mime_type            | application/pdf    |
-| status               | ACTIVE             |
-| retention_until?     | —                  |
-| legal_hold           | false              |
-| created_by           | -                  |
-| created_by_user_type | system             |
-| created_at           | 2026-12-12T00:00Z  |
+| Column                | Example value      |
+| --------------------- | ------------------ |
+| id                    | 1                  |
+| uid                   | DOC01              |
+| central_account_uid?  | CA01               |
+| organization_uid?     | ORG01              |
+| center_uid?           | C01                |
+| owner_scope           | patient            |
+| patient_uid?          | P01                |
+| provider_uid?         | —                  |
+| storage_provider      | private            |
+| opaque_storage_key    | opaque-example     |
+| original_filename     | patient-report.pdf |
+| checksum              | —                  |
+| size                  | 1000               |
+| mime_type             | application/pdf    |
+| status                | ACTIVE             |
+| retention_until?      | —                  |
+| legal_hold            | false              |
+| created_by            | -                  |
+| created_by_user_type  | system             |
+| updated_by?           | —                  |
+| updated_by_user_type? | —                  |
+| created_at            | 2026-12-12T00:00Z  |
 
 **Status values:** `PENDING` (upload started), `ACTIVE` (uploaded and ready to use), `FAILED` (upload failed), and `DELETED` (file removed). Add scanning-specific states if scanning is introduced. Files on legal hold must not be deleted.
 
@@ -2661,149 +2958,166 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 
 **Usage:** Records a message to be sent to a patient or another recipient.
 
-| Column               | Example value     |
-| -------------------- | ----------------- |
-| id                   | 1                 |
-| uid                  | N01               |
-| central_account_uid? | CA01              |
-| organization_uid?    | ORG01             |
-| center_uid?          | C01               |
-| case_id?             | CASE01            |
-| patient_id?          | P01               |
-| type                 | intake_invitation |
-| channel              | sms               |
-| template_version     | 1                 |
-| status               | sent              |
-| created_by           | -                 |
-| created_by_user_type | system            |
-| created_at           | 2026-12-12T00:00Z |
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | N01               |
+| central_account_uid?  | CA01              |
+| organization_uid?     | ORG01             |
+| center_uid?           | C01               |
+| case_uid?             | CASE01            |
+| patient_uid?          | P01               |
+| type                  | intake_invitation |
+| channel               | sms               |
+| template_version      | 1                 |
+| status                | sent              |
+| created_by            | -                 |
+| created_by_user_type  | system            |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-12T00:00Z |
 
 ### notification_delivery_attempt
 
 **Usage:** Tracks each attempt to deliver a notification.
 
-| Column               | Example value     |
-| -------------------- | ----------------- |
-| id                   | 1                 |
-| uid                  | NDA01             |
-| central_account_uid? | CA01              |
-| organization_uid?    | ORG01             |
-| center_uid?          | C01               |
-| notification_id      | N01               |
-| attempt_no           | 1                 |
-| provider             | example           |
-| external_id?         | SMS01             |
-| status               | sent              |
-| attempted_at         | —                 |
-| created_by           | -                 |
-| created_by_user_type | system            |
-| created_at           | 2026-12-12T00:00Z |
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | NDA01             |
+| central_account_uid?  | CA01              |
+| organization_uid?     | ORG01             |
+| center_uid?           | C01               |
+| notification_uid      | N01               |
+| attempt_no            | 1                 |
+| provider              | example           |
+| external_id?          | SMS01             |
+| status                | sent              |
+| attempted_at          | —                 |
+| created_by            | -                 |
+| created_by_user_type  | system            |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-12T00:00Z |
 
 ### integration_event
 
 **Usage:** Records an authenticated event received from an external partner.
 
-| Column                 | Example value     |
-| ---------------------- | ----------------- |
-| id                     | 1                 |
-| uid                    | IE01              |
-| central_account_uid?   | CA01              |
-| organization_uid?      | ORG01             |
-| center_uid?            | C01               |
-| integration_account_id | INT01             |
-| external_event_id?     | EXT-E1            |
-| event_type             | order_rejected    |
-| signature_verified_at  | —                 |
-| received_at            | —                 |
-| occurred_at?           | —                 |
-| status                 | processed         |
-| protected_payload_ref? | —                 |
-| created_by             | -                 |
-| created_by_user_type   | system            |
-| created_at             | 2026-12-12T00:00Z |
+| Column                  | Example value     |
+| ----------------------- | ----------------- |
+| id                      | 1                 |
+| uid                     | IE01              |
+| central_account_uid?    | CA01              |
+| organization_uid?       | ORG01             |
+| center_uid?             | C01               |
+| integration_account_uid | INT01             |
+| external_event_id?      | EXT-E1            |
+| event_type              | order_rejected    |
+| signature_verified_at   | —                 |
+| received_at             | —                 |
+| occurred_at?            | —                 |
+| status                  | processed         |
+| protected_payload_ref?  | —                 |
+| created_by              | -                 |
+| created_by_user_type    | system            |
+| updated_by?             | —                 |
+| updated_by_user_type?   | —                 |
+| created_at              | 2026-12-12T00:00Z |
 
 ### outbox_event
 
 **Usage:** Holds an outgoing event for reliable delivery or retry.
 
-| Column               | Example value     |
-| -------------------- | ----------------- |
-| id                   | 1                 |
-| uid                  | OUT01             |
-| central_account_uid? | CA01              |
-| organization_uid?    | ORG01             |
-| center_uid?          | C01               |
-| tenant_scope         | CA01              |
-| aggregate_type/id    | —                 |
-| event_type           | intake_requested  |
-| idempotency_key      | out-01            |
-| status               | pending           |
-| attempts             | 0                 |
-| next_attempt_at      | —                 |
-| created_by           | -                 |
-| created_by_user_type | system            |
-| created_at           | 2026-12-12T00:00Z |
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | OUT01             |
+| central_account_uid?  | CA01              |
+| organization_uid?     | ORG01             |
+| center_uid?           | C01               |
+| tenant_scope_type?    | CENTRAL_ACCOUNT   |
+| tenant_scope_uid?     | CA01              |
+| aggregate_type/id     | —                 |
+| event_type            | intake_requested  |
+| idempotency_key       | out-01            |
+| status                | pending           |
+| attempts              | 0                 |
+| next_attempt_at       | —                 |
+| created_by            | -                 |
+| created_by_user_type  | system            |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-12T00:00Z |
 
 ### audit_event
 
 **Usage:** Records who performed an action and when.
 
-| Column               | Example value     |
-| -------------------- | ----------------- |
-| id                   | 1                 |
-| uid                  | AUD01             |
-| central_account_uid? | CA01              |
-| organization_uid?    | ORG01             |
-| center_uid?          | C01               |
-| tenant_scope         | CA01              |
-| actor_type/id        | —                 |
-| action               | case_created      |
-| resource_type/id     | —                 |
-| occurred_at          | —                 |
-| correlation_id       | CORR01            |
-| created_by           | -                 |
-| created_by_user_type | system            |
-| created_at           | 2026-12-12T00:00Z |
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | AUD01             |
+| central_account_uid?  | CA01              |
+| organization_uid?     | ORG01             |
+| center_uid?           | C01               |
+| tenant_scope          | CA01              |
+| actor_type            | —                 |
+| actor_uid?            | —                 |
+| action                | case_created      |
+| resource_type         | —                 |
+| resource_uid?         | —                 |
+| occurred_at           | —                 |
+| correlation_id        | CORR01            |
+| created_by            | -                 |
+| created_by_user_type  | system            |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-12T00:00Z |
 
 ### medication_catalog — proposed
 
 **Usage:** Stores a global medication definition created independently or after reviewing a pharmacy-specific product.
 
-| Column                      | Example value     |
-| --------------------------- | ----------------- |
-| id                          | 1                 |
-| uid                         | MED01             |
-| name                        | Example medicine  |
-| dosage_form                 | injection         |
-| route                       | subcutaneous      |
-| strength_description        | 1 mg/mL           |
-| source_type                 | manual            |
-| source_pharmacy_product_id? | -                 |
-| review_status               | approved          |
-| status                      | active            |
-| created_by                  | -                 |
-| created_by_user_type        | system            |
-| created_at                  | 2026-12-12T00:00Z |
+| Column                       | Example value     |
+| ---------------------------- | ----------------- |
+| id                           | 1                 |
+| uid                          | MED01             |
+| name                         | Example medicine  |
+| dosage_form                  | injection         |
+| route                        | subcutaneous      |
+| strength_description         | 1 mg/mL           |
+| source_type                  | manual            |
+| source_pharmacy_product_uid? | -                 |
+| review_status                | approved          |
+| status                       | active            |
+| created_by                   | -                 |
+| created_by_user_type         | system            |
+| updated_by?                  | —                 |
+| updated_by_user_type?        | —                 |
+| created_at                   | 2026-12-12T00:00Z |
 
 ### pharmacy_location — proposed
 
 **Usage:** Stores an individual pharmacy dispensing location.
 
-| Column               | Example value          |
-| -------------------- | ---------------------- |
-| id                   | 1                      |
-| uid                  | PHLOC01                |
-| pharmacy_uid         | PH-A                   |
-| name                 | Example Pharmacy Texas |
-| address_line_1       | 10 Sample Street       |
-| city                 | Austin                 |
-| state_uid            | STATE01                |
-| postal_code          | 78701                  |
-| country_uid          | COUNTRY01              |
-| status               | active                 |
-| created_by           | -                      |
-| created_by_user_type | system                 |
-| created_at           | 2026-12-12T00:00Z      |
+| Column                | Example value          |
+| --------------------- | ---------------------- |
+| id                    | 1                      |
+| uid                   | PHLOC01                |
+| pharmacy_uid          | PH-A                   |
+| name                  | Example Pharmacy Texas |
+| address_line_1        | 10 Sample Street       |
+| city                  | Austin                 |
+| state_uid             | STATE01                |
+| postal_code           | 78701                  |
+| country_uid           | COUNTRY01              |
+| status                | active                 |
+| created_by            | -                      |
+| created_by_user_type  | system                 |
+| updated_by?           | —                      |
+| updated_by_user_type? | —                      |
+| created_at            | 2026-12-12T00:00Z      |
 
 **Rules:** `pharmacy_uid`, `state_uid`, and `country_uid` reference the respective tables' `uid` columns. The selected state must belong to the selected country. A pharmacy can have multiple locations; its physical state does not automatically grant service coverage in that state.
 
@@ -2815,8 +3129,8 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | ---------------------- | ----------------- |
 | id                     | 1                 |
 | uid                    | MAP01             |
-| pharmacy_product_id    | SKU-A             |
-| medication_catalog_id  | MED01             |
+| pharmacy_product_uid   | SKU-A             |
+| medication_catalog_uid | MED01             |
 | mapping_status         | pending_review    |
 | mapped_by              | ADM01             |
 | mapped_by_user_type    | platform_admin    |
@@ -2828,23 +3142,27 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | effective_to?          | —                 |
 | created_by             | -                 |
 | created_by_user_type   | system            |
+| updated_by?            | —                 |
+| updated_by_user_type?  | —                 |
 | created_at             | 2026-12-12T00:00Z |
 
 ### pharmacy_location_integration_mapping — proposed
 
 **Usage:** Connects a pharmacy location to an external partner identifier.
 
-| Column                 | Example value       |
-| ---------------------- | ------------------- |
-| id                     | 1                   |
-| uid                    | LOCMAP01            |
-| pharmacy_location_id   | PHLOC01             |
-| integration_account_id | INT01               |
-| external_location_id   | PARTNER-LOCATION-01 |
-| status                 | active              |
-| created_by             | -                   |
-| created_by_user_type   | system              |
-| created_at             | 2026-12-12T00:00Z   |
+| Column                  | Example value       |
+| ----------------------- | ------------------- |
+| id                      | 1                   |
+| uid                     | LOCMAP01            |
+| pharmacy_location_uid   | PHLOC01             |
+| integration_account_uid | INT01               |
+| external_location_id    | PARTNER-LOCATION-01 |
+| status                  | active              |
+| created_by              | -                   |
+| created_by_user_type    | system              |
+| updated_by?             | —                   |
+| updated_by_user_type?   | —                   |
+| created_at              | 2026-12-12T00:00Z   |
 
 ### provider_auth_identity
 
@@ -2862,6 +3180,8 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | status                | active                |
 | created_by            | -                     |
 | created_by_user_type  | system                |
+| updated_by?           | —                     |
+| updated_by_user_type? | —                     |
 | created_at            | 2026-12-12T00:00Z     |
 
 ### organization_user_session
@@ -2882,6 +3202,10 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | replaced_by_session_uid? | —                 |
 | expires_at               | 2026-12-19T10:00Z |
 | revoked_at?              | —                 |
+| created_by               | —                 |
+| created_by_user_type     | —                 |
+| updated_by?              | —                 |
+| updated_by_user_type?    | —                 |
 | created_at               | 2026-12-12T00:00Z |
 
 ### provider_session
@@ -2904,50 +3228,56 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | revoked_at?              | —                 |
 | created_by               | -                 |
 | created_by_user_type     | system            |
+| updated_by?              | —                 |
+| updated_by_user_type?    | —                 |
 | created_at               | 2026-12-12T00:00Z |
 
 ### patient_otp_challenge
 
 **Usage:** Tracks a time-limited patient verification challenge without storing its raw code.
 
-| Column                   | Example value     |
-| ------------------------ | ----------------- |
-| id                       | 1                 |
-| uid                      | POTP01            |
-| central_account_uid      | CA01              |
-| organization_uid         | ORG01             |
-| center_uid               | C01               |
-| patient_auth_identity_id | AUTH01            |
-| purpose                  | login             |
-| challenge_hash           | secure-hash       |
-| expires_at               | 2026-12-12T18:05Z |
-| attempts                 | 0                 |
-| consumed_at?             | —                 |
-| revoked_at?              | —                 |
-| created_by               | -                 |
-| created_by_user_type     | system            |
-| created_at               | 2026-12-12T00:00Z |
+| Column                    | Example value     |
+| ------------------------- | ----------------- |
+| id                        | 1                 |
+| uid                       | POTP01            |
+| central_account_uid       | CA01              |
+| organization_uid          | ORG01             |
+| center_uid                | C01               |
+| patient_auth_identity_uid | AUTH01            |
+| purpose                   | login             |
+| challenge_hash            | secure-hash       |
+| expires_at                | 2026-12-12T18:05Z |
+| attempts                  | 0                 |
+| consumed_at?              | —                 |
+| revoked_at?               | —                 |
+| created_by                | -                 |
+| created_by_user_type      | system            |
+| updated_by?               | —                 |
+| updated_by_user_type?     | —                 |
+| created_at                | 2026-12-12T00:00Z |
 
 ### organization_user_otp_challenge
 
 **Usage:** Tracks an optional clinic staff verification challenge.
 
-| Column               | Example value     |
-| -------------------- | ----------------- |
-| id                   | 1                 |
-| uid                  | UOTP01            |
-| central_account_uid  | CA01              |
-| organization_user_id | U01               |
-| channel              | email             |
-| purpose              | login             |
-| challenge_hash       | secure-hash       |
-| expires_at           | 2026-12-12T18:05Z |
-| attempts             | 0                 |
-| consumed_at?         | —                 |
-| revoked_at?          | —                 |
-| created_by           | -                 |
-| created_by_user_type | system            |
-| created_at           | 2026-12-12T00:00Z |
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | UOTP01            |
+| central_account_uid   | CA01              |
+| organization_user_uid | U01               |
+| channel               | email             |
+| purpose               | login             |
+| challenge_hash        | secure-hash       |
+| expires_at            | 2026-12-12T18:05Z |
+| attempts              | 0                 |
+| consumed_at?          | —                 |
+| revoked_at?           | —                 |
+| created_by            | -                 |
+| created_by_user_type  | system            |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-12T00:00Z |
 
 ### provider_otp_challenge
 
@@ -2966,130 +3296,144 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | revoked_at?                | —                 |
 | created_by                 | -                 |
 | created_by_user_type       | system            |
+| updated_by?                | —                 |
+| updated_by_user_type?      | —                 |
 | created_at                 | 2026-12-12T00:00Z |
 
 ### screening_result_input
 
 **Usage:** Identifies a submitted form and exact version used in one screening evaluation.
 
-| Column               | Example value     |
-| -------------------- | ----------------- |
-| id                   | 1                 |
-| uid                  | SINPUT01          |
-| central_account_uid  | CA01              |
-| organization_uid     | ORG01             |
-| center_uid           | C01               |
-| screening_result_id  | SCR01             |
-| form_submission_id   | SUB01             |
-| form_version_id      | FV01              |
-| answer_digest        | hash-example      |
-| created_by           | -                 |
-| created_by_user_type | system            |
-| created_at           | 2026-12-12T00:00Z |
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | SINPUT01          |
+| central_account_uid   | CA01              |
+| organization_uid      | ORG01             |
+| center_uid            | C01               |
+| screening_result_uid  | SCR01             |
+| form_submission_uid   | SUB01             |
+| form_version_uid      | FV01              |
+| answer_digest         | hash-example      |
+| created_by            | -                 |
+| created_by_user_type  | system            |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-12T00:00Z |
 
 ### screening_disposition
 
 **Usage:** Records the clinic's routing disposition without changing the screening result.
 
-| Column               | Example value           |
-| -------------------- | ----------------------- |
-| id                   | 1                       |
-| uid                  | SDISP01                 |
-| central_account_uid  | CA01                    |
-| organization_uid     | ORG01                   |
-| center_uid           | C01                     |
-| screening_result_id  | SCR01                   |
-| screening_review_id? | SREV01                  |
-| action               | pending_policy_decision |
-| actor_user_id?       | U01                     |
-| created_at           | 2026-12-12T19:00Z       |
-| created_by           | -                       |
-| created_by_user_type | system                  |
+| Column                | Example value           |
+| --------------------- | ----------------------- |
+| id                    | 1                       |
+| uid                   | SDISP01                 |
+| central_account_uid   | CA01                    |
+| organization_uid      | ORG01                   |
+| center_uid            | C01                     |
+| screening_result_uid  | SCR01                   |
+| screening_review_uid? | SREV01                  |
+| action                | pending_policy_decision |
+| actor_user_uid?       | U01                     |
+| created_at            | 2026-12-12T19:00Z       |
+| created_by            | -                       |
+| created_by_user_type  | system                  |
+| updated_by?           | —                       |
+| updated_by_user_type? | —                       |
 
 ### case_proposed_medication_version
 
 **Usage:** Preserves the exact medicine proposal and directions shown to a provider.
 
-| Column                      | Example value            |
-| --------------------------- | ------------------------ |
-| id                          | 1                        |
-| uid                         | PROPVER01                |
-| central_account_uid         | CA01                     |
-| organization_uid            | ORG01                    |
-| center_uid                  | C01                      |
-| case_proposed_medication_id | PROP01                   |
-| version_no                  | 1                        |
-| clinical_snapshot           | {medicine: example}      |
-| quantity                    | 1                        |
-| unit                        | vial                     |
-| sig                         | provider_review_required |
-| days_supply?                | —                        |
-| created_by_user_id          | U01                      |
-| created_at                  | 2026-12-12T18:00Z        |
-| created_by                  | -                        |
-| created_by_user_type        | system                   |
+| Column                       | Example value            |
+| ---------------------------- | ------------------------ |
+| id                           | 1                        |
+| uid                          | PROPVER01                |
+| central_account_uid          | CA01                     |
+| organization_uid             | ORG01                    |
+| center_uid                   | C01                      |
+| case_proposed_medication_uid | PROP01                   |
+| version_no                   | 1                        |
+| clinical_snapshot            | {medicine: example}      |
+| quantity                     | 1                        |
+| unit                         | vial                     |
+| sig                          | provider_review_required |
+| days_supply?                 | —                        |
+| created_by_user_uid          | U01                      |
+| created_at                   | 2026-12-12T18:00Z        |
+| created_by                   | -                        |
+| created_by_user_type         | system                   |
+| updated_by?                  | —                        |
+| updated_by_user_type?        | —                        |
 
 ### clinical_decision_evidence
 
 **Usage:** Links a provider decision to each exact form, lab review, proposal version or document considered.
 
-| Column                    | Example value     |
-| ------------------------- | ----------------- |
-| id                        | 1                 |
-| uid                       | CDE01             |
-| central_account_uid       | CA01              |
-| organization_uid          | ORG01             |
-| center_uid                | C01               |
-| clinical_decision_id      | DEC02             |
-| form_submission_id?       | SUB01             |
-| lab_result_review_id?     | —                 |
-| proposed_item_version_id? | —                 |
-| document_id?              | —                 |
-| evidence_digest?          | hash-example      |
-| created_by                | -                 |
-| created_by_user_type      | system            |
-| created_at                | 2026-12-12T00:00Z |
+| Column                     | Example value     |
+| -------------------------- | ----------------- |
+| id                         | 1                 |
+| uid                        | CDE01             |
+| central_account_uid        | CA01              |
+| organization_uid           | ORG01             |
+| center_uid                 | C01               |
+| clinical_decision_uid      | DEC02             |
+| form_submission_uid?       | SUB01             |
+| lab_result_review_uid?     | —                 |
+| proposed_item_version_uid? | —                 |
+| document_uid?              | —                 |
+| evidence_digest?           | hash-example      |
+| created_by                 | -                 |
+| created_by_user_type       | system            |
+| updated_by?                | —                 |
+| updated_by_user_type?      | —                 |
+| created_at                 | 2026-12-12T00:00Z |
 
 ### case_vital_observation
 
 **Usage:** Records a clinic-measured vital with its source and time.
 
-| Column               | Example value     |
-| -------------------- | ----------------- |
-| id                   | 1                 |
-| uid                  | VITAL01           |
-| central_account_uid  | CA01              |
-| organization_uid     | ORG01             |
-| center_uid           | C01               |
-| case_id              | CASE01            |
-| measured_by_user_id  | U01               |
-| kind                 | weight            |
-| value                | 82.5              |
-| unit                 | kg                |
-| observed_at          | 2026-12-12T17:00Z |
-| created_by           | -                 |
-| created_by_user_type | system            |
-| created_at           | 2026-12-12T00:00Z |
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | VITAL01           |
+| central_account_uid   | CA01              |
+| organization_uid      | ORG01             |
+| center_uid            | C01               |
+| case_uid              | CASE01            |
+| measured_by_user_uid  | U01               |
+| kind                  | weight            |
+| value                 | 82.5              |
+| unit                  | kg                |
+| observed_at           | 2026-12-12T17:00Z |
+| created_by            | -                 |
+| created_by_user_type  | system            |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-12T00:00Z |
 
 ### form_answer_amendment
 
 **Usage:** Adds a staff correction without changing the patient's signed answers.
 
-| Column               | Example value     |
-| -------------------- | ----------------- |
-| id                   | 1                 |
-| uid                  | FAMEND01          |
-| central_account_uid  | CA01              |
-| organization_uid     | ORG01             |
-| center_uid           | C01               |
-| form_submission_id   | SUB01             |
-| question_key         | weight            |
-| corrected_value      | 82.5              |
-| reason               | staff_correction  |
-| actor_user_id        | U01               |
-| created_at           | 2026-12-12T17:00Z |
-| created_by           | -                 |
-| created_by_user_type | system            |
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | FAMEND01          |
+| central_account_uid   | CA01              |
+| organization_uid      | ORG01             |
+| center_uid            | C01               |
+| form_submission_uid   | SUB01             |
+| question_key          | weight            |
+| corrected_value       | 82.5              |
+| reason                | staff_correction  |
+| actor_user_uid        | U01               |
+| created_at            | 2026-12-12T17:00Z |
+| created_by            | -                 |
+| created_by_user_type  | system            |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
 
 ### clinical_note
 
@@ -3102,34 +3446,38 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | central_account_uid   | CA01              |
 | organization_uid      | ORG01             |
 | center_uid            | C01               |
-| case_id               | CASE01            |
+| case_uid              | CASE01            |
 | author_engagement_uid | ENG01             |
 | version_no            | 1                 |
-| content_document_id   | DOC04             |
+| content_document_uid  | DOC04             |
 | signed_at?            | —                 |
-| supersedes_note_id?   | —                 |
+| supersedes_note_uid?  | —                 |
 | created_by            | -                 |
 | created_by_user_type  | system            |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
 | created_at            | 2026-12-12T00:00Z |
 
 ### appointment_event
 
 **Usage:** Preserves consultation booking, rescheduling, completion and no-show history.
 
-| Column               | Example value     |
-| -------------------- | ----------------- |
-| id                   | 1                 |
-| uid                  | AEV01             |
-| central_account_uid  | CA01              |
-| organization_uid     | ORG01             |
-| center_uid           | C01               |
-| appointment_id       | APPT01            |
-| event_type           | rescheduled       |
-| actor_id             | U01               |
-| occurred_at          | 2026-12-12T18:00Z |
-| created_by           | -                 |
-| created_by_user_type | system            |
-| created_at           | 2026-12-12T00:00Z |
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | AEV01             |
+| central_account_uid   | CA01              |
+| organization_uid      | ORG01             |
+| center_uid            | C01               |
+| appointment_uid       | APPT01            |
+| event_type            | rescheduled       |
+| actor_uid             | U01               |
+| occurred_at           | 2026-12-12T18:00Z |
+| created_by            | -                 |
+| created_by_user_type  | system            |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-12T00:00Z |
 
 ### case_document
 
@@ -3142,208 +3490,230 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | central_account_uid    | CA01              |
 | organization_uid       | ORG01             |
 | center_uid             | C01               |
-| case_id                | CASE01            |
-| document_id            | DOC01             |
+| case_uid               | CASE01            |
+| document_uid           | DOC01             |
 | purpose                | intake_attachment |
 | uploaded_by_actor_type | patient           |
-| uploaded_by_actor_id   | P01               |
+| uploaded_by_actor_uid  | P01               |
 | created_by             | -                 |
 | created_by_user_type   | system            |
+| updated_by?            | —                 |
+| updated_by_user_type?  | —                 |
 | created_at             | 2026-12-12T00:00Z |
 
 ### patient_tracking_grant
 
 **Usage:** Grants time-limited access to a specific patient's order when a secure-link model is enabled.
 
-| Column               | Example value     |
-| -------------------- | ----------------- |
-| id                   | 1                 |
-| uid                  | TRACKGR01         |
-| central_account_uid  | CA01              |
-| organization_uid     | ORG01             |
-| center_uid           | C01               |
-| patient_id           | P01               |
-| pharmacy_order_id    | PO-B              |
-| token_hash           | secure-hash       |
-| expires_at           | 2026-12-19T00:00Z |
-| revoked_at?          | —                 |
-| created_by           | -                 |
-| created_by_user_type | system            |
-| created_at           | 2026-12-12T00:00Z |
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | TRACKGR01         |
+| central_account_uid   | CA01              |
+| organization_uid      | ORG01             |
+| center_uid            | C01               |
+| patient_uid           | P01               |
+| pharmacy_order_uid    | PO-B              |
+| token_hash            | secure-hash       |
+| expires_at            | 2026-12-19T00:00Z |
+| revoked_at?           | —                 |
+| created_by            | -                 |
+| created_by_user_type  | system            |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-12T00:00Z |
 
 ### shipping_charge_component
 
 **Usage:** Records shipping price and destination for one pharmacy fulfillment, so a quote can reference it.
 
-| Column               | Example value          |
-| -------------------- | ---------------------- |
-| id                   | 1                      |
-| uid                  | SHC01                  |
-| central_account_uid  | CA01                   |
-| organization_uid     | ORG01                  |
-| center_uid           | C01                    |
-| case_id              | CASE01                 |
-| pharmacy_order_id    | PO-B                   |
-| address_snapshot     | {destination: patient} |
-| cost                 | 20.00                  |
-| currency             | USD                    |
-| pricing_version      | SHIP-V1                |
-| created_by           | -                      |
-| created_by_user_type | system                 |
-| created_at           | 2026-12-12T00:00Z      |
+| Column                | Example value          |
+| --------------------- | ---------------------- |
+| id                    | 1                      |
+| uid                   | SHC01                  |
+| central_account_uid   | CA01                   |
+| organization_uid      | ORG01                  |
+| center_uid            | C01                    |
+| case_uid              | CASE01                 |
+| pharmacy_order_uid    | PO-B                   |
+| address_snapshot      | {destination: patient} |
+| cost                  | 20.00                  |
+| currency              | USD                    |
+| pricing_version       | SHIP-V1                |
+| created_by            | -                      |
+| created_by_user_type  | system                 |
+| updated_by?           | —                      |
+| updated_by_user_type? | —                      |
+| created_at            | 2026-12-12T00:00Z      |
 
 ### charge_component
 
 **Usage:** Records the tax, discount or other pricing component used to calculate a charge version.
 
-| Column               | Example value     |
-| -------------------- | ----------------- |
-| id                   | 1                 |
-| uid                  | CHCOMP01          |
-| central_account_uid  | CA01              |
-| organization_uid     | ORG01             |
-| center_uid           | C01               |
-| charge_version_id    | CHV-M1            |
-| component_type       | tax               |
-| calculation_base     | 150.00            |
-| rate                 | 0.0000            |
-| amount               | 0.00              |
-| currency             | USD               |
-| created_by           | -                 |
-| created_by_user_type | system            |
-| created_at           | 2026-12-12T00:00Z |
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | CHCOMP01          |
+| central_account_uid   | CA01              |
+| organization_uid      | ORG01             |
+| center_uid            | C01               |
+| charge_version_uid    | CHV-M1            |
+| component_type        | tax               |
+| calculation_base      | 150.00            |
+| rate                  | 0.0000            |
+| amount                | 0.00              |
+| currency              | USD               |
+| created_by            | -                 |
+| created_by_user_type  | system            |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-12T00:00Z |
 
 ### reroute_financial_decision
 
 **Usage:** Connects a pharmacy replacement to the prior and revised quote, shipping and financial decision.
 
-| Column                             | Example value     |
-| ---------------------------------- | ----------------- |
-| id                                 | 1                 |
-| uid                                | RFD01             |
-| central_account_uid                | CA01              |
-| organization_uid                   | ORG01             |
-| center_uid                         | C01               |
-| order_reroute_id                   | RR01              |
-| original_quote_version_id          | QV-M1             |
-| replacement_quote_version_id       | QV-M2             |
-| original_shipping_component_id?    | SHC-A             |
-| replacement_shipping_component_id? | SHC-B             |
-| payer_acceptance_id?               | QA02              |
-| approved_adjustment_reference_id?  | ADJ01             |
-| outcome                            | pending           |
-| decided_by_actor_id?               | —                 |
-| created_by                         | -                 |
-| created_by_user_type               | system            |
-| created_at                         | 2026-12-12T00:00Z |
+| Column                              | Example value     |
+| ----------------------------------- | ----------------- |
+| id                                  | 1                 |
+| uid                                 | RFD01             |
+| central_account_uid                 | CA01              |
+| organization_uid                    | ORG01             |
+| center_uid                          | C01               |
+| order_reroute_uid                   | RR01              |
+| original_quote_version_uid          | QV-M1             |
+| replacement_quote_version_uid       | QV-M2             |
+| original_shipping_component_uid?    | SHC-A             |
+| replacement_shipping_component_uid? | SHC-B             |
+| payer_acceptance_uid?               | QA02              |
+| approved_adjustment_reference_uid?  | ADJ01             |
+| outcome                             | pending           |
+| decided_by_actor_uid?               | —                 |
+| created_by                          | -                 |
+| created_by_user_type                | system            |
+| updated_by?                         | —                 |
+| updated_by_user_type?               | —                 |
+| created_at                          | 2026-12-12T00:00Z |
 
 ### pharmacy_external_state_check
 
 **Usage:** Records evidence of a pharmacy's order state before retry, cancellation or rerouting.
 
-| Column                 | Example value     |
-| ---------------------- | ----------------- |
-| id                     | 1                 |
-| uid                    | PSTATE01          |
-| central_account_uid    | CA01              |
-| organization_uid       | ORG01             |
-| center_uid             | C01               |
-| pharmacy_order_id      | PO-A              |
-| submission_attempt_id  | ATT01             |
-| integration_account_id | INT01             |
-| external_order_id      | EXT-O1            |
-| observed_status        | rejected          |
-| verified_at            | 2026-12-12T19:00Z |
-| evidence_document_id?  | —                 |
-| created_by             | -                 |
-| created_by_user_type   | system            |
-| created_at             | 2026-12-12T00:00Z |
+| Column                  | Example value     |
+| ----------------------- | ----------------- |
+| id                      | 1                 |
+| uid                     | PSTATE01          |
+| central_account_uid     | CA01              |
+| organization_uid        | ORG01             |
+| center_uid              | C01               |
+| pharmacy_order_uid      | PO-A              |
+| submission_attempt_uid  | ATT01             |
+| integration_account_uid | INT01             |
+| external_order_id       | EXT-O1            |
+| observed_status         | rejected          |
+| verified_at             | 2026-12-12T19:00Z |
+| evidence_document_uid?  | —                 |
+| created_by              | -                 |
+| created_by_user_type    | system            |
+| updated_by?             | —                 |
+| updated_by_user_type?   | —                 |
+| created_at              | 2026-12-12T00:00Z |
 
 ### fulfillment_allocation
 
 **Usage:** Allocates approved prescription quantity to a pharmacy order item and records whether fulfillment remains active.
 
-| Column                 | Example value     |
-| ---------------------- | ----------------- |
-| id                     | 1                 |
-| uid                    | FALLOC01          |
-| central_account_uid    | CA01              |
-| organization_uid       | ORG01             |
-| center_uid             | C01               |
-| prescription_item_id   | RXI01             |
-| pharmacy_order_item_id | POI-A             |
-| quantity               | 1                 |
-| unit                   | vial              |
-| status                 | closed_rejected   |
-| created_by             | -                 |
-| created_by_user_type   | system            |
-| created_at             | 2026-12-12T00:00Z |
+| Column                  | Example value     |
+| ----------------------- | ----------------- |
+| id                      | 1                 |
+| uid                     | FALLOC01          |
+| central_account_uid     | CA01              |
+| organization_uid        | ORG01             |
+| center_uid              | C01               |
+| prescription_item_uid   | RXI01             |
+| pharmacy_order_item_uid | POI-A             |
+| quantity                | 1                 |
+| unit                    | vial              |
+| status                  | closed_rejected   |
+| created_by              | -                 |
+| created_by_user_type    | system            |
+| updated_by?             | —                 |
+| updated_by_user_type?   | —                 |
+| created_at              | 2026-12-12T00:00Z |
 
 ### wallet_hold_event
 
 **Usage:** Records reservation, release or consumption history for wallet funds.
 
-| Column               | Example value     |
-| -------------------- | ----------------- |
-| id                   | 1                 |
-| uid                  | WHE01             |
-| central_account_uid? | CA01              |
-| organization_uid?    | ORG01             |
-| center_uid?          | C01               |
-| wallet_hold_id       | WH01              |
-| event_type           | released          |
-| amount               | 40.00             |
-| currency             | USD               |
-| occurred_at          | 2026-12-12T19:00Z |
-| created_by           | -                 |
-| created_by_user_type | system            |
-| created_at           | 2026-12-12T00:00Z |
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | WHE01             |
+| central_account_uid?  | CA01              |
+| organization_uid?     | ORG01             |
+| center_uid?           | C01               |
+| wallet_hold_uid       | WH01              |
+| event_type            | released          |
+| amount                | 40.00             |
+| currency              | USD               |
+| occurred_at           | 2026-12-12T19:00Z |
+| created_by            | -                 |
+| created_by_user_type  | system            |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-12T00:00Z |
 
 ### medication_ingredient
 
 **Usage:** Stores an ingredient that may be part of a medication or compounded product.
 
-| Column               | Example value      |
-| -------------------- | ------------------ |
-| id                   | 1                  |
-| uid                  | ING01              |
-| name                 | Example ingredient |
-| status               | active             |
-| created_by           | -                  |
-| created_by_user_type | system             |
-| created_at           | 2026-12-12T00:00Z  |
+| Column                | Example value      |
+| --------------------- | ------------------ |
+| id                    | 1                  |
+| uid                   | ING01              |
+| name                  | Example ingredient |
+| status                | active             |
+| created_by            | -                  |
+| created_by_user_type  | system             |
+| updated_by?           | —                  |
+| updated_by_user_type? | —                  |
+| created_at            | 2026-12-12T00:00Z  |
 
 ### pharmacy_product_ingredient
 
 **Usage:** Records ingredients and strengths for a pharmacy-specific product, including an unmapped compounded product.
 
-| Column                   | Example value     |
-| ------------------------ | ----------------- |
-| id                       | 1                 |
-| uid                      | PING01            |
-| pharmacy_product_id      | SKU-A             |
-| medication_ingredient_id | ING01             |
-| amount                   | 1.00              |
-| unit                     | mg_per_mL         |
-| created_by               | -                 |
-| created_by_user_type     | system            |
-| created_at               | 2026-12-12T00:00Z |
+| Column                    | Example value     |
+| ------------------------- | ----------------- |
+| id                        | 1                 |
+| uid                       | PING01            |
+| pharmacy_product_uid      | SKU-A             |
+| medication_ingredient_uid | ING01             |
+| amount                    | 1.00              |
+| unit                      | mg_per_mL         |
+| created_by                | -                 |
+| created_by_user_type      | system            |
+| updated_by?               | —                 |
+| updated_by_user_type?     | —                 |
+| created_at                | 2026-12-12T00:00Z |
 
 ### medication_composition_item
 
 **Usage:** Records each ingredient and strength in a global medication composition.
 
-| Column                   | Example value     |
-| ------------------------ | ----------------- |
-| id                       | 1                 |
-| uid                      | COMP01            |
-| medication_catalog_id    | MED01             |
-| medication_ingredient_id | ING01             |
-| amount                   | 1.00              |
-| unit                     | mg_per_mL         |
-| created_by               | -                 |
-| created_by_user_type     | system            |
-| created_at               | 2026-12-12T00:00Z |
+| Column                    | Example value     |
+| ------------------------- | ----------------- |
+| id                        | 1                 |
+| uid                       | COMP01            |
+| medication_catalog_uid    | MED01             |
+| medication_ingredient_uid | ING01             |
+| amount                    | 1.00              |
+| unit                      | mg_per_mL         |
+| created_by                | -                 |
+| created_by_user_type      | system            |
+| updated_by?               | —                 |
+| updated_by_user_type?     | —                 |
+| created_at                | 2026-12-12T00:00Z |
 
 ### pharmacy_routing_policy_version
 
@@ -3369,6 +3739,8 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | approved_by_admin_uid? | —                 |
 | created_by             | -                 |
 | created_by_user_type   | system            |
+| updated_by?            | —                 |
+| updated_by_user_type?  | —                 |
 | created_at             | 2026-12-12T00:00Z |
 
 **Rules:** Null program and state identify the clinic-wide default; populated values identify an override. The program must belong to the same center and `state_uid` references `state.uid`. Prevent overlapping published periods for the same center, program and state scope. Preserve prior versions for existing orders. Candidate priority determines default and fallback order.
@@ -3393,6 +3765,8 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | effective_to?              | —                 |
 | created_by                 | -                 |
 | created_by_user_type       | system            |
+| updated_by?                | —                 |
+| updated_by_user_type?      | —                 |
 | created_at                 | 2026-12-12T00:00Z |
 
 **Rules:** Both foreign keys reference the corresponding `uid`; the candidate inherits the policy's tenant. Priority is positive and unique within a policy version: 1 is the default, followed by fallbacks in ascending order. A location occurs at most once per policy version. On routing, verify destination coverage, product availability and provider registration; an entry alone does not establish eligibility. Confirm external order state before retrying or rerouting to avoid duplicate fulfillment.
@@ -3408,37 +3782,41 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | central_account_uid     | CA01              |
 | organization_uid        | ORG01             |
 | center_uid              | C01               |
-| case_id                 | CASE01            |
+| case_uid                | CASE01            |
 | provider_engagement_uid | ENG01             |
-| owing_party_id          | BP-TO-CONFIRM     |
+| owing_party_uid         | BP-TO-CONFIRM     |
 | provider_party_uid      | BP-PROVIDER       |
 | amount                  | 25.00             |
 | currency                | USD               |
 | status                  | pending           |
 | created_by              | -                 |
 | created_by_user_type    | system            |
+| updated_by?             | —                 |
+| updated_by_user_type?   | —                 |
 | created_at              | 2026-12-12T00:00Z |
 
 ### provider_payout
 
 **Usage:** Tracks an actual or pending provider payout independently of patient payment.
 
-| Column               | Example value     |
-| -------------------- | ----------------- |
-| id                   | 1                 |
-| uid                  | POUT01            |
-| central_account_uid? | CA01              |
-| organization_uid?    | ORG01             |
-| center_uid?          | C01               |
-| payer_party_id       | BP-TO-CONFIRM     |
-| provider_party_uid   | BP-PROVIDER       |
-| amount               | 25.00             |
-| currency             | USD               |
-| external_reference?  | —                 |
-| status               | pending           |
-| created_by           | -                 |
-| created_by_user_type | system            |
-| created_at           | 2026-12-12T00:00Z |
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | POUT01            |
+| central_account_uid?  | CA01              |
+| organization_uid?     | ORG01             |
+| center_uid?           | C01               |
+| payer_party_uid       | BP-TO-CONFIRM     |
+| provider_party_uid    | BP-PROVIDER       |
+| amount                | 25.00             |
+| currency              | USD               |
+| external_reference?   | —                 |
+| status                | pending           |
+| created_by            | -                 |
+| created_by_user_type  | system            |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-12T00:00Z |
 
 ### provider_payout_allocation
 
@@ -3457,27 +3835,31 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | currency                    | USD               |
 | created_by                  | -                 |
 | created_by_user_type        | system            |
+| updated_by?                 | —                 |
+| updated_by_user_type?       | —                 |
 | created_at                  | 2026-12-12T00:00Z |
 
 ### refill_request
 
 **Usage:** Tracks a request for another fulfillment of an existing prescribed medicine.
 
-| Column               | Example value     |
-| -------------------- | ----------------- |
-| id                   | 1                 |
-| uid                  | REF01             |
-| central_account_uid  | CA01              |
-| organization_uid     | ORG01             |
-| center_uid           | C01               |
-| patient_id           | P01               |
-| case_id              | CASE01            |
-| prescription_item_id | RXI01             |
-| requested_at         | 2026-12-30T12:00Z |
-| status               | review_pending    |
-| created_by           | -                 |
-| created_by_user_type | system            |
-| created_at           | 2026-12-12T00:00Z |
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | REF01             |
+| central_account_uid   | CA01              |
+| organization_uid      | ORG01             |
+| center_uid            | C01               |
+| patient_uid           | P01               |
+| case_uid              | CASE01            |
+| prescription_item_uid | RXI01             |
+| requested_at          | 2026-12-30T12:00Z |
+| status                | review_pending    |
+| created_by            | -                 |
+| created_by_user_type  | system            |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-12T00:00Z |
 
 ### refill_review
 
@@ -3490,101 +3872,111 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | central_account_uid     | CA01              |
 | organization_uid        | ORG01             |
 | center_uid              | C01               |
-| refill_request_id       | REF01             |
+| refill_request_uid      | REF01             |
 | provider_engagement_uid | ENG01             |
-| clinical_decision_id    | DEC03             |
+| clinical_decision_uid   | DEC03             |
 | reviewed_at             | 2026-12-30T14:00Z |
 | status                  | completed         |
 | created_by              | -                 |
 | created_by_user_type    | system            |
+| updated_by?             | —                 |
+| updated_by_user_type?   | —                 |
 | created_at              | 2026-12-12T00:00Z |
 
 ### onboarding_application
 
 **Usage:** Records a customer or admin onboarding request and its status. Customer submissions create linked tenant entities and an owner in pending status; an administrator approval activates them.
 
-| Column                          | Example value      |
-| ------------------------------- | ------------------ |
-| id                              | 1                  |
-| uid                             | ONB01              |
-| central_account_uid?            | CA01               |
-| organization_uid?               | ORG01              |
-| center_uid?                     | C01                |
-| initiated_by_type               | platform_admin     |
-| initiated_by_platform_admin_id? | ADM01              |
-| initiated_by_customer_contact   | owner@example.test |
-| existing_central_account_id?    | —                  |
-| central_account_name            | Wellness Group     |
-| organization_name               | Wellness Texas     |
-| initial_center_name?            | Hurst Clinic       |
-| owner_name?                     | Alex Morgan        |
-| owner_email                     | owner@example.test |
-| owner_phone?                    | —                  |
-| status                          | draft              |
-| created_at                      | 2026-12-12T10:00Z  |
-| updated_at                      | 2026-12-12T10:00Z  |
-| created_by                      | -                  |
-| created_by_user_type            | system             |
+| Column                           | Example value      |
+| -------------------------------- | ------------------ |
+| id                               | 1                  |
+| uid                              | ONB01              |
+| central_account_uid?             | CA01               |
+| organization_uid?                | ORG01              |
+| center_uid?                      | C01                |
+| initiated_by_type                | platform_admin     |
+| initiated_by_platform_admin_uid? | ADM01              |
+| initiated_by_customer_contact    | owner@example.test |
+| existing_central_account_uid?    | —                  |
+| central_account_name             | Wellness Group     |
+| organization_name                | Wellness Texas     |
+| initial_center_name?             | Hurst Clinic       |
+| owner_name?                      | Alex Morgan        |
+| owner_email                      | owner@example.test |
+| owner_phone?                     | —                  |
+| status                           | draft              |
+| created_at                       | 2026-12-12T10:00Z  |
+| updated_at                       | 2026-12-12T10:00Z  |
+| created_by                       | -                  |
+| created_by_user_type             | system             |
+| updated_by?                      | —                  |
+| updated_by_user_type?            | —                  |
 
 ### onboarding_event
 
 **Usage:** Records each onboarding action or status change, such as application creation or owner invitation.
 
-| Column                    | Example value     |
-| ------------------------- | ----------------- |
-| id                        | 1                 |
-| uid                       | ONEV01            |
-| central_account_uid?      | CA01              |
-| organization_uid?         | ORG01             |
-| center_uid?               | C01               |
-| onboarding_application_id | ONB01             |
-| event_type                | owner_invited     |
-| actor_type                | platform_admin    |
-| actor_id                  | ADM01             |
-| occurred_at               | 2026-12-12T10:05Z |
-| created_by                | -                 |
-| created_by_user_type      | system            |
-| created_at                | 2026-12-12T00:00Z |
+| Column                     | Example value     |
+| -------------------------- | ----------------- |
+| id                         | 1                 |
+| uid                        | ONEV01            |
+| central_account_uid?       | CA01              |
+| organization_uid?          | ORG01             |
+| center_uid?                | C01               |
+| onboarding_application_uid | ONB01             |
+| event_type                 | owner_invited     |
+| actor_type                 | platform_admin    |
+| actor_uid                  | ADM01             |
+| occurred_at                | 2026-12-12T10:05Z |
+| created_by                 | -                 |
+| created_by_user_type       | system            |
+| updated_by?                | —                 |
+| updated_by_user_type?      | —                 |
+| created_at                 | 2026-12-12T00:00Z |
 
 ### organization_user_invitation
 
 **Usage:** Invites a customer owner or staff member to securely establish access to an account.
 
-| Column                     | Example value      |
-| -------------------------- | ------------------ |
-| id                         | 1                  |
-| uid                        | UINV01             |
-| central_account_uid?       | CA01               |
-| organization_uid?          | ORG01              |
-| center_uid?                | C01                |
-| onboarding_application_id? | ONB01              |
-| intended_email             | owner@example.test |
-| role_purpose               | initial_owner      |
-| token_hash                 | secure-token-hash  |
-| expires_at                 | 2026-12-19T10:00Z  |
-| accepted_at?               | —                  |
-| revoked_at?                | —                  |
-| status                     | pending            |
-| created_by                 | -                  |
-| created_by_user_type       | system             |
-| created_at                 | 2026-12-12T00:00Z  |
+| Column                      | Example value      |
+| --------------------------- | ------------------ |
+| id                          | 1                  |
+| uid                         | UINV01             |
+| central_account_uid?        | CA01               |
+| organization_uid?           | ORG01              |
+| center_uid?                 | C01                |
+| onboarding_application_uid? | ONB01              |
+| intended_email              | owner@example.test |
+| role_purpose                | initial_owner      |
+| token_hash                  | secure-token-hash  |
+| expires_at                  | 2026-12-19T10:00Z  |
+| accepted_at?                | —                  |
+| revoked_at?                 | —                  |
+| status                      | pending            |
+| created_by                  | -                  |
+| created_by_user_type        | system             |
+| updated_by?                 | —                  |
+| updated_by_user_type?       | —                  |
+| created_at                  | 2026-12-12T00:00Z  |
 
 ### onboarding_provisioning_attempt
 
 **Usage:** Tracks each attempt to create the account, organization and center for an onboarding application.
 
-| Column                    | Example value     |
-| ------------------------- | ----------------- |
-| id                        | 1                 |
-| uid                       | OPA01             |
-| central_account_uid?      | CA01              |
-| organization_uid?         | ORG01             |
-| center_uid?               | C01               |
-| onboarding_application_id | ONB01             |
-| idempotency_key           | onboarding-01     |
-| owner_user_id?            | U01               |
-| status                    | completed         |
-| completed_at?             | 2026-12-12T10:10Z |
-| created_by                | -                 |
-| created_by_user_type      | system            |
-| created_at                | 2026-12-12T00:00Z |
+| Column                     | Example value     |
+| -------------------------- | ----------------- |
+| id                         | 1                 |
+| uid                        | OPA01             |
+| central_account_uid?       | CA01              |
+| organization_uid?          | ORG01             |
+| center_uid?                | C01               |
+| onboarding_application_uid | ONB01             |
+| idempotency_key            | onboarding-01     |
+| owner_user_uid?            | U01               |
+| status                     | completed         |
+| completed_at?              | 2026-12-12T10:10Z |
+| created_by                 | -                 |
+| created_by_user_type       | system            |
+| updated_by?                | —                 |
+| updated_by_user_type?      | —                 |
+| created_at                 | 2026-12-12T00:00Z |
