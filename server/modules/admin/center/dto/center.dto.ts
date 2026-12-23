@@ -1,5 +1,14 @@
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
-import { IsEnum, IsOptional, IsString, MaxLength } from "class-validator";
+import { Transform } from "class-transformer";
+import {
+  IsEmail,
+  IsEnum,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  MaxLength,
+  Matches,
+} from "class-validator";
 import {
   CreatedByUserType,
   Status,
@@ -8,6 +17,75 @@ import {
   PaginationMetaDto,
   PaginationQueryDto,
 } from "../../../../common/dto/pagination.dto";
+
+const trimString = ({ value }: { value: unknown }) =>
+  typeof value === "string" ? value.trim() : value;
+
+export class CreateCenterDto {
+  @ApiProperty({ maxLength: 64 })
+  @Transform(trimString)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(64)
+  centralAccountUid!: string;
+
+  @ApiProperty({ maxLength: 64 })
+  @Transform(trimString)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(64)
+  organizationUid!: string;
+
+  @ApiProperty({ example: "Coastal Renew MedSpa", maxLength: 200 })
+  @Transform(trimString)
+  @IsString()
+  @IsNotEmpty()
+  @Matches(/\S/, { message: "Clinic name must not be blank" })
+  @MaxLength(200)
+  clinicName!: string;
+
+  @ApiPropertyOptional({ example: "CRM-0059", maxLength: 100 })
+  @Transform(({ value }) =>
+    typeof value === "string" ? value.trim() || undefined : value,
+  )
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  identifier?: string;
+
+  @ApiPropertyOptional({ example: "America/New_York", maxLength: 100 })
+  @Transform(trimString)
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  timezone?: string;
+
+  @ApiPropertyOptional({ maxLength: 1000 })
+  @Transform(({ value }) =>
+    typeof value === "string" ? value.trim() || undefined : value,
+  )
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  address?: string;
+
+  @ApiProperty({ example: "clinic@example.com", maxLength: 254 })
+  @Transform(({ value }) =>
+    typeof value === "string" ? value.trim().toLowerCase() : value,
+  )
+  @IsEmail()
+  @MaxLength(254)
+  email!: string;
+
+  @ApiPropertyOptional({ maxLength: 40 })
+  @Transform(({ value }) =>
+    typeof value === "string" ? value.trim() || undefined : value,
+  )
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  phone?: string;
+}
 
 export class CenterListQueryDto extends PaginationQueryDto {
   @ApiPropertyOptional({
@@ -113,6 +191,17 @@ export class CenterSummaryDto {
 
   @ApiProperty()
   centralAccounts!: number;
+}
+
+export class CenterCreateResponseDto {
+  @ApiProperty({ example: true })
+  success!: boolean;
+
+  @ApiProperty({ type: CenterRecordDto })
+  data!: CenterRecordDto;
+
+  @ApiPropertyOptional({ example: "Clinic created successfully" })
+  message?: string;
 }
 
 export class CenterListDataDto {
