@@ -23,6 +23,7 @@ const api_exception_filter_1 = require("../../../common/api-exception.filter");
 const api_response_1 = require("../../../common/helper/api-response");
 const same_origin_guard_1 = require("./same-origin.guard");
 const auth_response_dto_1 = require("./dto/auth-response.dto");
+const admin_management_dto_1 = require("./dto/admin-management.dto");
 let AuthController = class AuthController {
     constructor(authService) {
         this.authService = authService;
@@ -44,6 +45,15 @@ let AuthController = class AuthController {
     }
     me(request) {
         return (0, api_response_1.apiSuccess)(request.admin);
+    }
+    listAdmin(request) {
+        return this.authService.listAdmins(request.admin);
+    }
+    updateAdmin(params, data, request) {
+        return this.authService.updateAdmin(params.uid, data, request.admin);
+    }
+    deleteAdmin(params, request) {
+        return this.authService.deleteAdmin(params.uid, request.admin);
     }
 };
 exports.AuthController = AuthController;
@@ -147,6 +157,60 @@ __decorate([
     __metadata("design:paramtypes", [Object]),
     __metadata("design:returntype", void 0)
 ], AuthController.prototype, "me", null);
+__decorate([
+    (0, common_1.Get)("list-admin"),
+    (0, common_1.UseGuards)(auth_guard_1.AdminAuthGuard),
+    (0, swagger_1.ApiCookieAuth)("platform_admin_access"),
+    (0, swagger_1.ApiOperation)({ summary: "List all platform admins (super admin only)" }),
+    (0, swagger_1.ApiResponse)({
+        status: 200,
+        description: "All platform admins",
+        type: auth_response_dto_1.AdminsResponseDto,
+    }),
+    (0, swagger_1.ApiResponse)({ status: 403, description: "Super admin required" }),
+    __param(0, (0, common_1.Req)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object]),
+    __metadata("design:returntype", void 0)
+], AuthController.prototype, "listAdmin", null);
+__decorate([
+    (0, common_1.Patch)("admin/:uid"),
+    (0, common_1.UseGuards)(auth_guard_1.AdminAuthGuard),
+    (0, swagger_1.ApiCookieAuth)("platform_admin_access"),
+    (0, swagger_1.ApiOperation)({
+        summary: "Update a normal platform admin (super admin only)",
+    }),
+    (0, swagger_1.ApiResponse)({
+        status: 200,
+        description: "Admin updated",
+        type: auth_response_dto_1.AuthResponseDto,
+    }),
+    __param(0, (0, common_1.Param)()),
+    __param(1, (0, common_1.Body)()),
+    __param(2, (0, common_1.Req)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [admin_management_dto_1.AdminUidParamDto,
+        admin_management_dto_1.UpdateAdminDto, Object]),
+    __metadata("design:returntype", void 0)
+], AuthController.prototype, "updateAdmin", null);
+__decorate([
+    (0, common_1.Delete)("admin/:uid"),
+    (0, common_1.UseGuards)(auth_guard_1.AdminAuthGuard),
+    (0, swagger_1.ApiCookieAuth)("platform_admin_access"),
+    (0, swagger_1.ApiOperation)({
+        summary: "Delete a normal platform admin (super admin only)",
+    }),
+    (0, swagger_1.ApiResponse)({
+        status: 200,
+        description: "Admin deleted",
+        type: auth_response_dto_1.AuthResponseDto,
+    }),
+    __param(0, (0, common_1.Param)()),
+    __param(1, (0, common_1.Req)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [admin_management_dto_1.AdminUidParamDto, Object]),
+    __metadata("design:returntype", void 0)
+], AuthController.prototype, "deleteAdmin", null);
 exports.AuthController = AuthController = __decorate([
     (0, swagger_1.ApiTags)("Platform admin authentication"),
     (0, common_1.Controller)("api/admin/auth"),

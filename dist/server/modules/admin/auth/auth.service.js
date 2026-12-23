@@ -289,6 +289,94 @@ let AuthService = class AuthService {
         });
         return (0, api_response_1.apiSuccess)(attempts);
     }
+    async listAdmins(actor) {
+        if (actor.type !== "SUPER_ADMIN")
+            throw new common_1.ForbiddenException("Super admin access required");
+        const admins = await this.prisma.admin.findMany({
+            orderBy: { created_at: "desc" },
+            select: {
+                uid: true,
+                name: true,
+                email: true,
+                type: true,
+                status: true,
+                created_at: true,
+                deleted_at: true,
+            },
+        });
+        return { success: true, data: admins };
+    }
+    async updateAdmin(uid, dto, actor) {
+        if (actor.type !== "SUPER_ADMIN")
+            throw new common_1.ForbiddenException("Super admin access required");
+        const admin = await this.prisma.admin.findUnique({ where: { uid } });
+        if (!admin || admin.deleted_at || admin.type !== "ADMIN")
+            throw new common_1.NotFoundException("Admin not found");
+        if (dto.password && Buffer.byteLength(dto.password, "utf8") > 72)
+            throw new common_1.HttpException("Password must be at most 72 UTF-8 bytes", 400);
+        const data = {
+            ...(dto.name === undefined ? {} : { name: dto.name }),
+            ...(dto.email === undefined
+                ? {}
+                : { email: dto.email.trim().toLowerCase() }),
+            ...(dto.password === undefined
+                ? {}
+                : { password_hash: await bcryptjs_1.default.hash(dto.password, 10) }),
+            ...(dto.status === undefined ? {} : { status: dto.status }),
+        };
+        try {
+            const updated = await this.prisma.$transaction(async (tx) => {
+                const result = await tx.admin.update({
+                    where: { uid },
+                    data,
+                    select: {
+                        uid: true,
+                        name: true,
+                        email: true,
+                        type: true,
+                        status: true,
+                        created_at: true,
+                        deleted_at: true,
+                    },
+                });
+                if (dto.status === "INACTIVE") {
+                    await tx.admin_session.updateMany({
+                        where: { platform_admin_uid: uid, revoked_at: null },
+                        data: { revoked_at: new Date() },
+                    });
+                }
+                return result;
+            });
+            return { success: true, message: "Admin updated", data: updated };
+        }
+        catch (error) {
+            if (typeof error === "object" &&
+                error !== null &&
+                "code" in error &&
+                error.code === "P2002") {
+                throw new common_1.ConflictException("Email already registered");
+            }
+            throw error;
+        }
+    }
+    async deleteAdmin(uid, actor) {
+        if (actor.type !== "SUPER_ADMIN")
+            throw new common_1.ForbiddenException("Super admin access required");
+        const admin = await this.prisma.admin.findUnique({ where: { uid } });
+        if (!admin || admin.deleted_at || admin.type !== "ADMIN")
+            throw new common_1.NotFoundException("Admin not found");
+        await this.prisma.$transaction(async (tx) => {
+            await tx.admin.update({
+                where: { uid },
+                data: { status: "INACTIVE", deleted_at: new Date() },
+            });
+            await tx.admin_session.updateMany({
+                where: { platform_admin_uid: uid, revoked_at: null },
+                data: { revoked_at: new Date() },
+            });
+        });
+        return { success: true, message: "Admin deleted" };
+    }
 };
 exports.AuthService = AuthService;
 exports.AuthService = AuthService = __decorate([

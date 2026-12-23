@@ -16,6 +16,8 @@ export class ApiError extends Error {
 }
 
 let clinicRefreshInFlight: Promise<Response> | undefined;
+let adminRefreshInFlight: Promise<Response> | undefined;
+let adminRefreshVersion = 0;
 
 function isProtectedClinicRequest(path: string): boolean {
   return /^\/clinic\/(?!onboarding(?:\/|$))/.test(path);
@@ -33,6 +35,28 @@ function refreshClinicAccess(): Promise<Response> {
   return clinicRefreshInFlight;
 }
 
+function refreshAdminAccess(): Promise<Response> {
+  if (!adminRefreshInFlight) {
+    adminRefreshInFlight = fetch("/api/admin/auth/refresh", {
+      method: "POST",
+      credentials: "same-origin",
+    })
+      .then((response) => {
+        if (response.ok) adminRefreshVersion += 1;
+        return response;
+      })
+      .finally(() => {
+        adminRefreshInFlight = undefined;
+      });
+  }
+  return adminRefreshInFlight;
+}
+
+export async function renewAdminSession(): Promise<boolean> {
+  const response = await refreshAdminAccess();
+  return response.ok;
+}
+
 function redirectToClinicLogin(): void {
   if (
     typeof window !== "undefined" &&
@@ -43,18 +67,67 @@ function redirectToClinicLogin(): void {
   }
 }
 
-async function fetchWithClinicRefresh(
+function isProtectedAdminRequest(path: string): boolean {
+  return (
+    path.startsWith("/admin/") &&
+    ![
+      "/admin/auth/login",
+      "/admin/auth/logout",
+      "/admin/auth/refresh",
+    ].includes(path)
+  );
+}
+
+function redirectToAdminLogin(): void {
+  if (
+    typeof window !== "undefined" &&
+    window.location.pathname !== "/super-admin/login"
+  ) {
+    window.location.assign("/super-admin/login");
+  }
+}
+
+async function fetchWithSessionRefresh(
   path: string,
   options: RequestInit,
 ): Promise<Response> {
   const url = `/api${path}`;
+  const adminRequestVersion = adminRefreshVersion;
   const response = await fetch(url, {
     ...options,
     credentials: options.credentials ?? "same-origin",
   });
-  if (response.status !== 401 || !isProtectedClinicRequest(path)) {
+  if (response.status !== 401) {
     return response;
   }
+
+  if (isProtectedAdminRequest(path)) {
+    if (adminRequestVersion !== adminRefreshVersion) {
+      return fetch(url, {
+        ...options,
+        credentials: options.credentials ?? "same-origin",
+      });
+    }
+
+    let refreshed: Response;
+    try {
+      refreshed = await refreshAdminAccess();
+    } catch (error) {
+      redirectToAdminLogin();
+      throw error;
+    }
+    if (refreshed.ok) {
+      return fetch(url, {
+        ...options,
+        credentials: options.credentials ?? "same-origin",
+      });
+    }
+
+    redirectToAdminLogin();
+    return response;
+  }
+
+  if (!isProtectedClinicRequest(path)) return response;
 
   let refreshed: Response;
   try {
@@ -98,7 +171,7 @@ async function request<T>(
     headers.set("Content-Type", "application/json");
   }
 
-  const response = await fetchWithClinicRefresh(path, {
+  const response = await fetchWithSessionRefresh(path, {
     ...options,
     headers,
   });
