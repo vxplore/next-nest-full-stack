@@ -1943,6 +1943,7 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | effective_from        | —                 |
 | effective_to          | —                 |
 | status                | active            |
+| revision              | 1                 |
 | created_by            | ADM01             |
 | updated_by?           | —                 |
 | created_at            | 2026-12-12T00:00Z |
@@ -1950,6 +1951,20 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 **Rules:** `pharmacy_location_uid` references `pharmacy_location.uid`, and `state_uid` references `state.uid`. The pharmacy is identified through the location. Preserve historical coverage periods; prevent overlapping effective periods for the same location and state. When both dates are present, `effective_to` must not be earlier than `effective_from`. Country-level and county-level coverage are outside this state-based design.
 
 **Actor rules:** `created_by` references `admin.uid` (platform admin) and is required; `updated_by` optionally references `admin.uid`. No actor-type columns are needed for these fixed relationships.
+
+**Coverage concurrency plan — not yet implemented:**
+
+- `revision` is a positive integer, initially `1`. Return it with each coverage record. Every successful change to coverage dates or status increments it atomically; unchanged requests need not increment it. This column and the API contract require a future migration and implementation.
+- Require an update request to supply the revision it read. Inside a database transaction, lock the parent pharmacy location row, then read the coverage record by UID and location. If its revision differs, return `409 Conflict`; the caller must reload and decide whether to submit again. Do not silently replay a stale user edit.
+- Validate against the freshly read record: the end cannot precede the start, and an existing end cannot be extended or cleared. A missing end is open-ended and may be closed. Save the change, updater and incremented revision atomically. Validate the pharmacy/location relationship and admin authorization.
+- All coverage creates and updates for the location must acquire the same parent-row lock before reading coverage or writing it. For a create, check overlaps for the same location and state within that transaction before inserting. If a close and a replacement period are submitted as one operation, perform both in the same transaction. Other writers, imports and maintenance jobs must follow the same protocol; otherwise this lock does not protect against them.
+- Existing date semantics remain inclusive at both ends, and null means unbounded. A new period beginning exactly when the previous period ends overlaps it; use a later start. Inactive rows also participate in overlap checks. Confirm whether the business requires calendar dates or timestamps before changing these semantics.
+- As a database-level safeguard against writers that bypass the lock, evaluate a PostgreSQL GiST exclusion constraint over location, state and the inclusive coverage range, including inactive records. The current columns are nullable `timestamp(3)` values; any migration must preserve unbounded and inclusive semantics, check and resolve existing overlaps first, and verify extension privileges and behavior on the target database. This constraint does not by itself prevent extending an end date; the update rule still needs enforcement.
+- Verify with two database connections: competing closes from the same revision allow only one update; a stale status edit cannot overwrite a newer change; concurrent overlapping creates allow only one; a close racing a new period cannot produce overlap; and adjacent non-overlapping periods succeed. Test rejected extensions, null bounds, equal boundaries, authorization and rollback. If serializable transactions are used, handle serialization failures by retrying the entire transaction within a bounded policy or returning a conflict; revalidate the caller's revision and business rules after any retry.
+
+Current implementation uses a serializable overlap check for creation, but the update reads and writes separately and does not use `revision` or the shared location lock. These safeguards are planned, not present in the current API or database.
+
+References: [PostgreSQL transaction isolation](https://www.postgresql.org/docs/current/transaction-iso.html), [serialization failure handling](https://www.postgresql.org/docs/current/mvcc-serialization-failure-handling.html), and [range exclusion constraints](https://www.postgresql.org/docs/current/rangetypes.html#RANGETYPES-CONSTRAINT).
 
 ### pharmacy_product
 
