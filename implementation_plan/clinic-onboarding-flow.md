@@ -34,20 +34,21 @@ The existing handoff describes an NMI sale path, while the prototype proposes au
 | `lab_partner`, `center_lab_partner`                                                                           | Available labs and the clinic's enabled partners.                                                 |
 | `form`, `form_version`, `center_form_version`, `program_form_requirement`                                     | Forms, versions, clinic assignments and program requirements.                                     |
 
-| Table                                                             | Purpose                                                                   |
-| ----------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| `center_service_model`                                            | Defines whether the clinic or patient pays and which service applies.     |
-| `billing_party`                                                   | Identifies the contracted clinic, patient or other payer/payee.           |
-| `center_billing_policy_version`                                   | Stores clinic billing method, invoice terms and authorization preference. |
-| `merchant_account`, `payment_method`                              | Identify the payment provider account and gateway-tokenized card.         |
-| `center_platform_fee_version`, `center_exam_fee`                  | Preserve applicable platform fees and review-only exam price.             |
-| `center_revenue_share_policy_version`                             | Stores the clinic's B2C revenue-share terms.                              |
-| `center_payout_destination`                                       | References a verified gateway-managed clinic payout destination.          |
-| `center_revenue_share_entry`                                      | Records calculated share accruals and subsequent adjustments.             |
-| `center_payout`, `center_payout_allocation`                       | Track clinic payouts and which share entries they settle.                 |
-| `case_charge`, `charge_version`, `invoice`, `invoice_line`        | Record charges and invoices with historical amounts and sources.          |
-| `payment_request`, `payment_operation`, `payment_operation_event` | Track payment intent, gateway actions and externally confirmed outcomes.  |
-| `payment_application`, `refund_application`, `reconciliation_*`   | Allocate payments and refunds and reconcile gateway results.              |
+| Table                                                             | Purpose                                                                    |
+| ----------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `center_service_model`                                            | Defines whether the clinic or patient pays and which service applies.      |
+| `billing_party`                                                   | Identifies the contracted clinic, patient or other payer/payee.            |
+| `center_billing_policy_version`                                   | Stores clinic billing method, invoice terms and authorization preference.  |
+| `merchant_account`, `payment_method`                              | Identify the payment provider account and gateway-tokenized card.          |
+| `payment_method_authorization`                                    | Records permission and evidence for agreed future use of a payment method. |
+| `center_platform_fee_version`, `center_exam_fee`                  | Preserve applicable platform fees and review-only exam price.              |
+| `center_revenue_share_policy_version`                             | Stores the clinic's B2C revenue-share terms.                               |
+| `center_payout_destination`                                       | References a verified gateway-managed clinic payout destination.           |
+| `center_revenue_share_entry`                                      | Records calculated share accruals and subsequent adjustments.              |
+| `center_payout`, `center_payout_allocation`                       | Track clinic payouts and which share entries they settle.                  |
+| `case_charge`, `charge_version`, `invoice`, `invoice_line`        | Record charges and invoices with historical amounts and sources.           |
+| `payment_request`, `payment_operation`, `payment_operation_event` | Track payment intent, gateway actions and externally confirmed outcomes.   |
+| `payment_application`, `refund_application`, `reconciliation_*`   | Allocate payments and refunds and reconcile gateway results.               |
 
 The table list combines existing models and proposed schema. Presence in the schema plan does not establish implementation or a migrated database.
 
@@ -87,17 +88,18 @@ The table list combines existing models and proposed schema. Presence in the sch
 ## Step 5: Billing
 
 1. The admin selects card on file or invoice and supplies the billing contact and agreed invoice terms when applicable. Save an incomplete draft in `center_billing_policy_version`.
-2. For a card, direct the clinic to the approved gateway's secure collection flow. Save only the gateway token and permitted display details in `payment_method`; connect the verified method to the clinic's billing policy. Do not store a raw card number or CVV.
-3. Choose manual or automatic clinic authorization only where the service model and contract allow it. Patient-paid flows use the patient's own authorized payment method.
-4. Configure the agreed platform fee per applicable event. Use `center_exam_fee` for the review-only exam price, and do not add a second fee unless the contract explicitly requires it.
-5. For an eligible patient-paid contract, configure a revenue-share policy and a gateway-managed payout destination. A clinic's payment card and payout destination serve different purposes.
-6. Finance reviews the method and terms as required. Published policies use new effective-dated versions; changes must not rewrite historical charges.
+2. For a card, direct the clinic to the approved gateway's secure collection flow. Save only the token, gateway customer reference if required, and permitted card brand, last four digits and expiry in `payment_method`. Track gateway verification separately from card lifecycle and payment authorization. Do not store a raw card number or CVV.
+3. Record the payer's permission for the intended future use and its terms/evidence in `payment_method_authorization`. Confirm signer authority and the selected gateway's requirements. Connect the usable, verified method to the clinic billing policy.
+4. Choose manual or automatic clinic authorization only where the service model and contract allow it. Patient-paid flows use the patient's own authorized payment method.
+5. Configure the agreed platform fee per applicable event. Use `center_exam_fee` for the review-only exam price, and do not add a second fee unless the contract explicitly requires it.
+6. For an eligible patient-paid contract, configure a revenue-share policy and a gateway-managed payout destination. A clinic's payment card and payout destination serve different purposes.
+7. Finance reviews the method and terms as required. Replacing a card creates a new billing-policy version; revocation or expiry blocks future use without rewriting historical charges.
 
 ## Step 6: Review & go live
 
 - Recheck basics, the service model, provider attachment and verification status, pharmacy coverage or exam fee, and required consent templates. The prototype treats red items as blockers and allows some amber items to be completed later; agree on the real criteria.
 - Validate the matching tenant, clinic billing party, published billing policy and finance approval as required by the chosen method.
-- For card billing, verify the configured gateway method is usable. For invoice billing, verify contact and contractual terms.
+- For card billing, verify the configured gateway method is usable and the required future-use permission is valid. For invoice billing, verify contact and contractual terms.
 - If revenue share and payouts are required for the selected contract, check approved terms and a verified payout destination. These requirements must be confirmed; the current prototype does not prove the complete payout-readiness rule.
 - Report missing or pending items to the admin. Revalidate on the backend when the admin selects Go live, then persist the approval and transition with an audit event. The onboarding status is separate from the payment provider's status.
 - Assign approved consent form versions and invite the clinic admin as required. Define exactly which setup items block activation and which can remain pending.

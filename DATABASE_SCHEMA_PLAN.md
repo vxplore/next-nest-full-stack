@@ -2308,7 +2308,7 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | updated_by_user_type?         | —                    |
 | created_at                    | 2026-12-23T00:00Z    |
 
-**Rules:** The billing party and optional payment method reference their UID columns, belong to the clinic and match the selected merchant account. `billing_method` is `CARD_ON_FILE` or `INVOICE`. Card selection requires a usable, verified gateway method when published; invoice selection requires approved billing contact and terms. Invoice due days, if configured, are nonnegative. Auto-authorization applies only to clinic-paid flows as permitted by the service model, contract and gateway; patient authorization follows separate patient-consent rules. Do not duplicate payer type from `center_service_model`. A draft may be incomplete, but go-live must validate the effective policy and finance review. Payment-method removal must not silently invalidate a published policy.
+**Rules:** The billing party and optional payment method reference their UID columns, belong to the clinic and match the selected merchant account. `billing_method` is `CARD_ON_FILE` or `INVOICE`. For this policy, `payment_method_uid` is the selected clinic card; do not maintain a conflicting default flag on the card. Card selection requires a usable, gateway-verified method and applicable permission for its intended use when published; invoice selection requires approved billing contact and terms. Invoice due days, if configured, are nonnegative. Auto-authorization applies only to clinic-paid flows as permitted by the service model, contract and gateway; patient authorization follows separate patient-consent rules. Do not duplicate payer type from `center_service_model`. A draft may be incomplete, but go-live must validate the effective policy and finance review. Replacing a card creates a new policy version; revocation, expiry or detachment blocks use of the old method even if a historical policy references it. Do not rewrite historical policy or transaction records.
 
 ### center_platform_fee_version — proposed
 
@@ -2793,15 +2793,56 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | owner_party_uid       | BP-P01            |
 | merchant_account_uid  | MA01              |
 | vault_token_ref       | token-example     |
+| external_customer_id? | CUS-EXAMPLE       |
 | method_type           | card              |
+| card_brand?           | visa              |
 | last4?                | 4242              |
-| expiry?               | —                 |
-| status                | active            |
+| expiry_month?         | 9                 |
+| expiry_year?          | 2029              |
+| verification_status   | PENDING           |
+| verified_at?          | —                 |
+| status                | ACTIVE            |
+| detached_at?          | —                 |
 | created_by            | -                 |
 | created_by_user_type  | system            |
 | updated_by?           | —                 |
 | updated_by_user_type? | —                 |
 | created_at            | 2026-12-12T00:00Z |
+| updated_at            | 2026-12-12T00:00Z |
+
+**Rules:** `owner_party_uid` and `merchant_account_uid` reference their UID columns. Check owner, merchant/provider account and applicable tenant scope on every use; a patient card is not a clinic card. Collect card data through the approved gateway's secure flow and store only its token reference and permitted non-sensitive display details. Never store the full card number, CVV, PIN or magnetic-stripe data, including in logs. Protect tokens and customer references and do not return them to unauthorized clients. `external_customer_id` is a provider identifier, not an internal foreign key; its necessity and scope depend on the gateway. Enforce token uniqueness within the provider/merchant scope as supported by that gateway.
+
+**Lifecycle:** `verification_status` describes gateway setup or verification (`PENDING`, `VERIFIED`, `FAILED` or `UNKNOWN`); it is separate from payment authorization and `status` (`ACTIVE` or `INACTIVE`). A verified card is not proof of an authorized charge. Check the gateway outcome, expiry, active status and required usage permission before use; handle asynchronous events idempotently and reconcile uncertain results. Store `last4` as exactly four digits of text, `expiry_month` as 1–12 and `expiry_year` as a four-digit year when supplied. Detach or deactivate rather than deleting records used by prior payments; preserve history and prevent future use. Record provider-specific behavior and any additional statuses after gateway selection.
+
+### payment_method_authorization — proposed
+
+**Usage:** Records the payer's permission and supporting evidence to save or use a specific payment method for agreed future charges; it is not a gateway payment authorization or capture.
+
+| Column                      | Example value          |
+| --------------------------- | ---------------------- |
+| id                          | 1                      |
+| uid                         | PMAUTH01               |
+| central_account_uid?        | CA01                   |
+| organization_uid?           | ORG01                  |
+| center_uid?                 | C01                    |
+| payment_method_uid          | PM01                   |
+| payer_party_uid             | BP-C01                 |
+| usage_scope                 | OFF_SESSION            |
+| purpose                     | CLINIC_PROGRAM_CHARGES |
+| terms_version               | TERMS-V1               |
+| evidence_document_uid?      | DOC01                  |
+| external_consent_reference? | —                      |
+| accepted_by_uid?            | U01                    |
+| accepted_by_user_type       | ORGANIZATION_USER      |
+| accepted_at                 | 2026-12-23T10:00Z      |
+| revoked_at?                 | —                      |
+| created_by                  | U01                    |
+| created_by_user_type        | ORGANIZATION_USER      |
+| updated_by?                 | —                      |
+| updated_by_user_type?       | —                      |
+| created_at                  | 2026-12-23T10:00Z      |
+
+**Rules:** The method, payer and applicable tenant must match. Use `usage_scope` and `purpose` to identify the permitted future use; exact terms, authorized signers and legal basis require business and gateway review. Preserve the accepted terms version, actor, time and sufficient protected evidence or provider reference. Validate the signer's authority and the evidence document's access and ownership. Do not represent a missing permission as accepted. Revocation stops future uses within its scope but does not erase previous evidence or automatically reverse completed payments; retain history and require renewed permission where applicable. Follow the polymorphic actor convention for `accepted_by_uid` and its type.
 
 ### payment_request
 
@@ -2817,6 +2858,8 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | payer_party_uid                    | BP-P01            |
 | merchant_account_uid               | MA01              |
 | center_billing_policy_version_uid? | —                 |
+| payment_method_uid?                | PM01              |
+| payment_method_authorization_uid?  | PMAUTH01          |
 | amount                             | 40.00             |
 | currency                           | USD               |
 | intended_use                       | invoice           |
@@ -2828,7 +2871,7 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | updated_by_user_type?              | —                 |
 | created_at                         | 2026-12-12T00:00Z |
 
-**Rules:** When clinic billing settings govern a request, retain the matching `center_billing_policy_version.uid` and validate the payer and tenant. Patient-paid requests do not implicitly use the clinic card. Capture and refund operations reference the appropriate request and preserve their own outcomes.
+**Rules:** When clinic billing settings govern a request, retain the matching `center_billing_policy_version.uid` and validate the payer and tenant. If a card is used, record its UID and the applicable usage-authorization UID when required; both must match the payer, merchant, tenant and intended use. Invoice or other non-card requests can leave them empty. Check permission and method status when initiating a new charge, but retain the historical references if either is later revoked. Patient-paid requests do not implicitly use the clinic card. Capture and refund operations reference the appropriate request and preserve their own outcomes.
 
 ### payment_request_allocation
 
