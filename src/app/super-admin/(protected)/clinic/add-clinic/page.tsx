@@ -461,8 +461,8 @@ function ChoiceCard({
       style={
         selected
           ? {
-              borderColor: "var(--mantine-color-blue-6)",
-              backgroundColor: "var(--mantine-color-blue-light)",
+              borderColor: "var(--theme-primary)",
+              backgroundColor: "var(--theme-secondary-foreground)",
             }
           : undefined
       }
@@ -474,6 +474,7 @@ function ChoiceCard({
           onChange={onSelect}
           mt={2}
           aria-label={title}
+          color="gray"
         />
         <div className="min-w-0 flex-1">
           <Text size="sm" fw={600}>
@@ -779,6 +780,7 @@ export default function AddClinicPage() {
           }}
           allowNextStepsSelect={false}
           size="sm"
+          color="gray"
         >
           {steps.map((step) => (
             <Stepper.Step key={step} label={step} />
@@ -793,7 +795,7 @@ export default function AddClinicPage() {
         <Stack gap="md" className="min-w-0">
           {notice && (
             <Alert
-              color="blue"
+              color="green"
               variant="light"
               withCloseButton
               onClose={() => setNotice("")}
@@ -963,6 +965,7 @@ export default function AddClinicPage() {
                     onSelect={() =>
                       updateDraft("serviceModel", "REVIEW_PRESCRIBE")
                     }
+                    
                   />
                   <ChoiceCard
                     selected={draft.serviceModel === "REVIEW_ONLY"}
@@ -1522,7 +1525,7 @@ export default function AddClinicPage() {
                   </Button>
                 )}
                 {currentStep < steps.length - 1 && (
-                  <Button type="submit" size="sm" className="flex-1">
+                  <Button type="submit" size="sm" className="btn-primary">
                     Next: {steps[currentStep + 1]}
                   </Button>
                 )}
