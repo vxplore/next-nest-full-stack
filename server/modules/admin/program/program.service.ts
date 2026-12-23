@@ -1,8 +1,14 @@
-import { Injectable, NotFoundException } from "@nestjs/common";
+import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from "@nestjs/common";
+import { Prisma } from "../../../../prisma/generated/prisma/client";
 import { PrismaService } from "../../prisma/prisma.service";
 
 import type { ListProgramsQueryDto } from "./dto/list-programs-query.dto";
 import type { CreateProgramDto } from "./dto/create-program.dto";
+import type { CreateProgramCategoryDto } from "./dto/create-program-category.dto";
 import {
   CreatedByUserType,
   Status,
@@ -18,6 +24,53 @@ export class ProgramService {
       orderBy: [{ name: "asc" }, { uid: "asc" }],
       select: { uid: true, code: true, name: true, status: true },
     });
+  }
+
+  async createCategory(dto: CreateProgramCategoryDto, admin: { uid: string }) {
+    const existing = await this.prisma.program_category.findFirst({
+      where: { OR: [{ code: dto.code }, { name: dto.name }] },
+      select: { code: true, name: true },
+    });
+    if (existing) {
+      throw new ConflictException(
+        existing.code === dto.code
+          ? "A program category with this code already exists"
+          : "A program category with this name already exists",
+      );
+    }
+
+    try {
+      return await this.prisma.program_category.create({
+        data: {
+          code: dto.code,
+          name: dto.name,
+          status: dto.status,
+          created_by: admin.uid,
+          created_by_user_type: CreatedByUserType.SUPER_ADMIN,
+        },
+        select: {
+          uid: true,
+          code: true,
+          name: true,
+          status: true,
+          created_at: true,
+          updated_at: true,
+        },
+      });
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === "P2002"
+      ) {
+        const target = error.meta?.target;
+        throw new ConflictException(
+          Array.isArray(target) && target.includes("name")
+            ? "A program category with this name already exists"
+            : "A program category with this code already exists",
+        );
+      }
+      throw error;
+    }
   }
 
   async createProgram(dto: CreateProgramDto, admin: { uid: string }) {

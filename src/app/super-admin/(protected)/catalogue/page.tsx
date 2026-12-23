@@ -34,7 +34,12 @@ type ProgramListResponse = {
   total: number;
 };
 
-type ProgramCategory = { uid: string; code: string; name: string };
+type ProgramCategory = {
+  uid: string;
+  code: string;
+  name: string;
+  status?: "ACTIVE" | "INACTIVE" | "PENDING" | "SUSPENDED";
+};
 type ProgramCategoriesResponse = ProgramCategory[];
 type CreateProgramResponse = { uid: string; name: string };
 
@@ -82,9 +87,17 @@ export default function CataloguePage() {
   const [error, setError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [createModalOpen, setCreateModalOpen] = useState(false);
+  const [categoryModalOpen, setCategoryModalOpen] = useState(false);
   const [categories, setCategories] = useState<ProgramCategory[]>([]);
   const [categoriesLoaded, setCategoriesLoaded] = useState(false);
   const [categoriesError, setCategoriesError] = useState<string | null>(null);
+  const [categoryCode, setCategoryCode] = useState("");
+  const [categoryName, setCategoryName] = useState("");
+  const [categoryStatus, setCategoryStatus] = useState<string | null>("ACTIVE");
+  const [categoryCreateError, setCategoryCreateError] = useState<string | null>(
+    null,
+  );
+  const [categoryCreating, setCategoryCreating] = useState(false);
   const [programName, setProgramName] = useState("");
   const [categoryUid, setCategoryUid] = useState<string | null>(null);
   const [createError, setCreateError] = useState<string | null>(null);
@@ -150,7 +163,13 @@ export default function CataloguePage() {
           throw new Error("The categories API returned an invalid response.");
         }
         setCategories(response.data);
-        setCategoryUid((current) => current ?? response.data?.[0]?.uid ?? null);
+        setCategoryUid(
+          (current) =>
+            current ??
+            response.data?.find((category) => category.status === "ACTIVE")
+              ?.uid ??
+            null,
+        );
         setCategoriesLoaded(true);
       })
       .catch((requestError: unknown) => {
@@ -167,6 +186,58 @@ export default function CataloguePage() {
 
     return () => controller.abort();
   }, [createModalOpen]);
+
+  async function handleCreateCategory() {
+    const code = categoryCode.trim().toUpperCase();
+    const name = categoryName.trim();
+    if (!code || !name || !categoryStatus) {
+      setCategoryCreateError("Enter a code and name, and choose a status.");
+      return;
+    }
+    if (!/^[A-Z0-9]+(?:_[A-Z0-9]+)*$/.test(code)) {
+      setCategoryCreateError(
+        "Use uppercase letters, numbers, and underscores (for example, WEIGHT_LOSS).",
+      );
+      return;
+    }
+
+    setCategoryCreating(true);
+    setCategoryCreateError(null);
+    try {
+      const response = await api.post<ProgramCategory>(
+        "/admin/programs/categories",
+        {
+          code,
+          name,
+          status: categoryStatus,
+        },
+      );
+      if (!response.success || !response.data?.uid) {
+        throw new Error("The categories API returned an invalid response.");
+      }
+
+      const newCategory = response.data;
+      setCategories((current) =>
+        [...current, newCategory].sort((a, b) => a.name.localeCompare(b.name)),
+      );
+      setCategoryUid(newCategory.status === "ACTIVE" ? newCategory.uid : null);
+      setCategoryCode("");
+      setCategoryName("");
+      setCategoryStatus("ACTIVE");
+      setCategoryModalOpen(false);
+      setCreatedMessage(`Category “${newCategory.name}” created.`);
+    } catch (requestError) {
+      setCategoryCreateError(
+        requestError instanceof ApiError
+          ? requestError.message
+          : requestError instanceof Error
+            ? requestError.message
+            : "Unable to create the category.",
+      );
+    } finally {
+      setCategoryCreating(false);
+    }
+  }
 
   async function handleCreateProgram() {
     const trimmedName = programName.trim();
@@ -235,6 +306,17 @@ export default function CataloguePage() {
         </div>
 
         <div className="flex items-center gap-2.5">
+          <button
+            type="button"
+            className="inline-flex h-9 items-center justify-center gap-1.5 rounded-md border border-slate-200 bg-white px-3.5 text-[12px] font-medium text-slate-800 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
+            onClick={() => {
+              setCategoryCreateError(null);
+              setCategoryModalOpen(true);
+            }}
+          >
+            <IconPlus size={14} stroke={2.2} />
+            Add category
+          </button>
           <Link
             href="/admin/catalogue/medications"
             className="inline-flex h-9 items-center justify-center rounded-md border border-slate-200 bg-white px-3.5 text-[12px] font-medium text-slate-800 transition-colors hover:bg-slate-50"
@@ -257,7 +339,7 @@ export default function CataloguePage() {
       </div>
 
       {createdMessage && (
-        <Alert color="green" title="Program created">
+        <Alert color="green" title="Catalogue updated">
           <Group justify="space-between" align="center">
             <Text size="sm">{createdMessage}</Text>
             <button
@@ -285,6 +367,109 @@ export default function CataloguePage() {
           </Group>
         </Alert>
       )}
+
+      <Modal
+        opened={categoryModalOpen}
+        onClose={() => {
+          if (!categoryCreating) setCategoryModalOpen(false);
+        }}
+        title="Add program category"
+        centered
+        size="md"
+        closeOnClickOutside={!categoryCreating}
+        closeOnEscape={!categoryCreating}
+      >
+        <form
+          className="space-y-5"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void handleCreateCategory();
+          }}
+        >
+          <div>
+            <Text fw={600} size="sm">
+              Category details
+            </Text>
+            <Text c="dimmed" size="xs" mt={4}>
+              Categories organize platform programs and help clinics find the
+              right offering.
+            </Text>
+          </div>
+
+          <TextInput
+            label="Category name"
+            placeholder="e.g. Weight management"
+            description="Use a clear name that administrators and clinics will recognize."
+            value={categoryName}
+            maxLength={150}
+            required
+            disabled={categoryCreating}
+            onChange={(event) => setCategoryName(event.currentTarget.value)}
+          />
+          <TextInput
+            label="Category code"
+            placeholder="e.g. WEIGHT_MANAGEMENT"
+            description="Unique identifier; uppercase letters, numbers and underscores only."
+            value={categoryCode}
+            maxLength={100}
+            required
+            disabled={categoryCreating}
+            onChange={(event) =>
+              setCategoryCode(event.currentTarget.value.toUpperCase())
+            }
+          />
+          <Select
+            label="Status"
+            description="Only active categories can be selected for new programs."
+            data={[
+              { value: "ACTIVE", label: "Active" },
+              { value: "INACTIVE", label: "Inactive" },
+              { value: "PENDING", label: "Pending" },
+              { value: "SUSPENDED", label: "Suspended" },
+            ]}
+            value={categoryStatus}
+            allowDeselect={false}
+            required
+            disabled={categoryCreating}
+            onChange={setCategoryStatus}
+          />
+
+          {categoryCreateError && (
+            <Alert color="red" title="Unable to create category">
+              {categoryCreateError}
+            </Alert>
+          )}
+
+          <Group justify="space-between" pt="xs">
+            <Text c="dimmed" size="xs">
+              Code and name must be unique.
+            </Text>
+            <Group gap="sm">
+              <button
+                type="button"
+                className="inline-flex h-9 items-center justify-center rounded-md border border-slate-200 bg-white px-3.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-60"
+                disabled={categoryCreating}
+                onClick={() => setCategoryModalOpen(false)}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="inline-flex h-9 items-center justify-center gap-2 rounded-md bg-[#0f172a] px-3.5 text-xs font-medium text-white transition-colors hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
+                disabled={
+                  categoryCreating ||
+                  !categoryName.trim() ||
+                  !categoryCode.trim() ||
+                  !categoryStatus
+                }
+              >
+                {categoryCreating && <Loader size="xs" color="white" />}
+                Create category
+              </button>
+            </Group>
+          </Group>
+        </form>
+      </Modal>
 
       <Modal
         opened={createModalOpen}
@@ -407,9 +592,7 @@ export default function CataloguePage() {
             </select>
           </div>
 
-          <span className="text-[11px] text-slate-400">
-            Platform catalogue
-          </span>
+          <span className="text-[11px] text-slate-400">Platform catalogue</span>
         </div>
 
         <div className="overflow-x-auto">
@@ -422,7 +605,9 @@ export default function CataloguePage() {
                 <th className="px-4 py-2.5 text-right font-medium">
                   Active clinics
                 </th>
-                <th className="px-4 py-2.5 font-medium">Intake &middot; check-in</th>
+                <th className="px-4 py-2.5 font-medium">
+                  Intake &middot; check-in
+                </th>
                 <th className="px-4 py-2.5 text-right font-medium">Status</th>
               </tr>
             </thead>
@@ -438,13 +623,19 @@ export default function CataloguePage() {
                 </tr>
               ) : error ? (
                 <tr>
-                  <td colSpan={6} className="px-4 py-10 text-center text-red-600">
+                  <td
+                    colSpan={6}
+                    className="px-4 py-10 text-center text-red-600"
+                  >
                     Programs could not be loaded.
                   </td>
                 </tr>
               ) : programs.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="px-4 py-10 text-center text-slate-500">
+                  <td
+                    colSpan={6}
+                    className="px-4 py-10 text-center text-slate-500"
+                  >
                     {search.trim() || statusFilter !== "ALL"
                       ? "No programs match these filters."
                       : "No programs in the catalogue yet."}
