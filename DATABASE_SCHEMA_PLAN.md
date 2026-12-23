@@ -8,9 +8,13 @@ External system identifiers (such as `external_order_id`), correlation IDs and t
 
 ## Creator and updater convention
 
-`created_by` and `updated_by` contain the actor's UID, never a numeric ID. Their corresponding `created_by_user_type` and `updated_by_user_type` identify the actual actor table (for example, platform admin, organization user, provider, or patient). Select the actor table according to each operation; validate the actor and tenant access in the backend. Do not assume every creator is an admin.
+Actor fields such as `created_by`, `updated_by`, `approved_by`, and `assigned_by` contain the actor's UID, never a numeric ID. Determine the allowed actor table separately for each field and operation, including tenant permissions.
 
-These type-and-UID pairs are polymorphic and cannot be enforced by a conventional foreign key to several tables. Use a database foreign key when a table has one fixed actor type; for multiple types, use a shared actor identity table or explicitly typed foreign keys if database-enforced referential integrity is required. A system action has user type `SYSTEM` and a null actor UID. An update performed by a user records their UID and type; an unchanged or append-only record may leave updater fields null. Backfill legacy records only when the actor is known.
+- **One user table:** Store the UID in the actor field and add a foreign key to that table's `uid`. Do not add a user-type column. For a system-created record, use a nullable UID when system creation is allowed; do not invent a user. An absent updater is null.
+- **Multiple user tables:** Store the UID and a matching `<field>_user_type` that identifies the actor table. Require both values together for a user action. If a system action is allowed, record `SYSTEM` with a null UID; an absent optional action leaves both null. Validate actor existence, permissions, and tenant access in the backend. A polymorphic UID cannot have one conventional foreign key to multiple tables; use a shared actor identity or explicitly typed foreign keys if database-enforced references are required.
+- **Undecided actor scope:** Existing type columns below are provisional unless the table's rules specify its allowed actors. Their presence does not grant access to every user type. Decide allowed actors and replace a provisional pair with a direct foreign key where only one user table is permitted before implementation. Backfill legacy actor UIDs only when known.
+
+The fixed pharmacy relationships below use `admin.uid` in the current Prisma implementation; `platform_admin` is the plan's name for that user table. Other schema examples remain design proposals unless explicitly implemented.
 
 ## Tenant scope convention
 
@@ -36,10 +40,10 @@ When tenant UIDs are present, the organization must belong to the account and th
 | deleted_at?           | —                    |
 | created_at            | 2026-12-12T10:00Z    |
 | updated_at            | 2026-12-12T10:00Z    |
-| created_by            | -                    |
-| created_by_user_type  | system               |
+| created_by?           | ?                    |
 | updated_by?           | —                    |
-| updated_by_user_type? | —                    |
+
+**Actor rules:** `created_by` and `updated_by` optionally reference the platform admin table's `uid`; the initial system bootstrap has no creator. An authorized super admin creates subsequent admins. Creator attribution for signup is planned and is not yet stored by the current implementation.
 
 ### platform_admin_login_attempt
 
@@ -1055,12 +1059,15 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | version               | 1                 |
 | rule_set              | {...}             |
 | approved_by           | U01               |
+| approved_by_user_type | ORGANIZATION_USER |
 | published_at          | —                 |
-| created_by            | -                 |
+| created_by            | ----------------- |
 | created_by_user_type  | system            |
 | updated_by?           | —                 |
 | updated_by_user_type? | —                 |
 | created_at            | 2026-12-12T00:00Z |
+
+**Actor decision pending:** The actor type and UID shown are provisional. Confirm the allowed actor tables and required permissions for this action before implementation; use a direct UID foreign key without a type column if only one user table is allowed.
 
 ### screening_result
 
@@ -1448,14 +1455,17 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | case_uid              | CASE01            |
 | engagement_uid        | ENG01             |
 | assigned_by           | U01               |
+| assigned_by_user_type | ORGANIZATION_USER |
 | assigned_at           | —                 |
 | ended_at?             | —                 |
 | status                | assigned          |
-| created_by            | -                 |
+| created_by            | ----------------- |
 | created_by_user_type  | system            |
 | updated_by?           | —                 |
 | updated_by_user_type? | —                 |
 | created_at            | 2026-12-12T00:00Z |
+
+**Actor decision pending:** The actor type and UID shown are provisional. Confirm the allowed actor tables and required permissions for this action before implementation; use a direct UID foreign key without a type column if only one user table is allowed.
 
 ### case_proposed_medication
 
@@ -1470,16 +1480,19 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | center_uid            | C01               |
 | case_uid              | CASE01            |
 | proposed_by           | U01               |
+| proposed_by_user_type | ORGANIZATION_USER |
 | clinical_snapshot     | —                 |
 | pharmacy_product_uid? | SKU-A             |
 | quantity              | 1                 |
 | unit                  | vial              |
 | status                | proposed          |
-| created_by            | -                 |
+| created_by            | ----------------- |
 | created_by_user_type  | system            |
 | updated_by?           | —                 |
 | updated_by_user_type? | —                 |
 | created_at            | 2026-12-12T00:00Z |
+
+**Actor decision pending:** The actor type and UID shown are provisional. Confirm the allowed actor tables and required permissions for this action before implementation; use a direct UID foreign key without a type column if only one user table is allowed.
 
 ### clinical_decision
 
@@ -1893,11 +1906,11 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | uid                   | PH-A               |
 | legal_name            | Example Pharmacy A |
 | status                | active             |
-| created_by            | -                  |
-| created_by_user_type  | system             |
+| created_by            | ADM01              |
 | updated_by?           | —                  |
-| updated_by_user_type? | —                  |
 | created_at            | 2026-12-12T00:00Z  |
+
+**Actor rules:** `created_by` references `admin.uid` (platform admin) and is required; `updated_by` optionally references `admin.uid`. No actor-type columns are needed for these fixed relationships.
 
 ### pharmacy_integration_mapping
 
@@ -1930,13 +1943,13 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | effective_from        | —                 |
 | effective_to          | —                 |
 | status                | active            |
-| created_by            | -                 |
-| created_by_user_type  | system            |
+| created_by            | ADM01             |
 | updated_by?           | —                 |
-| updated_by_user_type? | —                 |
 | created_at            | 2026-12-12T00:00Z |
 
 **Rules:** `pharmacy_location_uid` references `pharmacy_location.uid`, and `state_uid` references `state.uid`. The pharmacy is identified through the location. Preserve historical coverage periods; prevent overlapping effective periods for the same location and state. When both dates are present, `effective_to` must not be earlier than `effective_from`. Country-level and county-level coverage are outside this state-based design.
+
+**Actor rules:** `created_by` references `admin.uid` (platform admin) and is required; `updated_by` optionally references `admin.uid`. No actor-type columns are needed for these fixed relationships.
 
 ### pharmacy_product
 
@@ -2125,12 +2138,16 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | prior_external_state   | rejected          |
 | status                 | reviewed          |
 | requested_by           | —                 |
+| requested_by_user_type | ?                 |
 | reviewed_by?           | —                 |
-| created_by             | -                 |
+| reviewed_by_user_type? | ?                 |
+| created_by             | ----------------- |
 | created_by_user_type   | system            |
 | updated_by?            | —                 |
 | updated_by_user_type?  | —                 |
 | created_at             | 2026-12-12T00:00Z |
+
+**Actor decision pending:** The actor type and UID shown are provisional. Confirm the allowed actor tables and required permissions for this action before implementation; use a direct UID foreign key without a type column if only one user table is allowed.
 
 ### order_reroute_item
 
@@ -2750,11 +2767,14 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | credit_note_line_uid?   | —                 |
 | reason                  | pharmacy_change   |
 | approved_by?            | —                 |
-| created_by              | -                 |
+| approved_by_user_type?  | ?                 |
+| created_by              | ----------------- |
 | created_by_user_type    | system            |
 | updated_by?             | —                 |
 | updated_by_user_type?   | —                 |
 | created_at              | 2026-12-12T00:00Z |
+
+**Actor decision pending:** The actor type and UID shown are provisional. Confirm the allowed actor tables and required permissions for this action before implementation; use a direct UID foreign key without a type column if only one user table is allowed.
 
 ### merchant_account
 
@@ -3487,13 +3507,13 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | postal_code           | 78701                  |
 | country_uid           | COUNTRY01              |
 | status                | active                 |
-| created_by            | -                      |
-| created_by_user_type  | system                 |
+| created_by            | ADM01                  |
 | updated_by?           | —                      |
-| updated_by_user_type? | —                      |
 | created_at            | 2026-12-12T00:00Z      |
 
 **Rules:** `pharmacy_uid`, `state_uid`, and `country_uid` reference the respective tables' `uid` columns. The selected state must belong to the selected country. A pharmacy can have multiple locations; its physical state does not automatically grant service coverage in that state.
+
+**Actor rules:** `created_by` references `admin.uid` (platform admin) and is required; `updated_by` optionally references `admin.uid`. No actor-type columns are needed for these fixed relationships.
 
 ### pharmacy_product_medication_mapping — proposed
 
@@ -3848,13 +3868,16 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | center_uid            | C01               |
 | appointment_uid       | APPT01            |
 | event_type            | rescheduled       |
+| actor_type            | ORGANIZATION_USER |
 | actor_uid             | U01               |
 | occurred_at           | 2026-12-12T18:00Z |
-| created_by            | -                 |
+| created_by            | ----------------- |
 | created_by_user_type  | system            |
 | updated_by?           | —                 |
 | updated_by_user_type? | —                 |
 | created_at            | 2026-12-12T00:00Z |
+
+**Actor decision pending:** The actor type and UID shown are provisional. Confirm the allowed actor tables and required permissions for this action before implementation; use a direct UID foreign key without a type column if only one user table is allowed.
 
 ### case_document
 
