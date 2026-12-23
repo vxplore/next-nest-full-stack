@@ -38,7 +38,23 @@ function CurrentDate() {
 export default function Header({ onMenuOpen }: { onMenuOpen?: () => void }) {
   const pathname = usePathname();
   const isClinicDirectory = pathname === "/super-admin/clinic";
+  const isClinicSetup = pathname === "/super-admin/clinic/add-clinic";
   const currentPage = pageNames[pathname] || "Dashboard";
+
+  if (isClinicSetup) {
+    return onMenuOpen ? (
+      <header className="flex items-center border-b border-border bg-surface px-4 py-2 md:hidden">
+        <button
+          type="button"
+          onClick={onMenuOpen}
+          aria-label="Open navigation menu"
+          className="grid size-9 place-items-center rounded-md border border-border bg-surface text-primary hover:bg-primary-soft"
+        >
+          <IconMenu2 size={20} stroke={1.8} />
+        </button>
+      </header>
+    ) : null;
+  }
 
   return (
     <header className="flex min-h-16.25 flex-wrap items-center justify-between gap-3 border-b border-border bg-surface px-4 py-3 sm:px-5 md:px-6">
