@@ -430,6 +430,7 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | name                  | Alex Johnson      |
 | dob                   | 1988-04-12        |
 | gender?               | —                 |
+| language?             | en                |
 | phone?                | —                 |
 | email?                | —                 |
 | status                | active            |
@@ -440,6 +441,8 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | created_at            | 2026-12-12T00:00Z |
 
 **Rules:** The tenant UIDs identify the owning center and its parents. This is a center-specific clinical record, not the platform login account. The same person can have separate records at different centers; matching contact details alone never links or merges them.
+
+**Language:** `language` is the patient's preferred language for this center, stored as a language code. A missing value is unknown. The current patient creation API accepts `en` and `es` but does not yet persist the selection; this column is planned, not present in Prisma. A separate platform-wide portal language preference, if needed, requires its own design. Recording a preference does not by itself translate forms or send invitations.
 
 ### patient_address
 
