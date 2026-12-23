@@ -198,7 +198,7 @@ export default function CentralAccountPage() {
 
       {error && (
         <Alert color="red" title="Unable to load central accounts" mb="md">
-          <Group justify="space-between" align="center">
+          <Group justify="space-between" align="center" wrap="wrap">
             <Text size="sm">{error}</Text>
             <Button
               color="red"
@@ -211,8 +211,8 @@ export default function CentralAccountPage() {
         </Alert>
       )}
 
-      <Card withBorder radius="md" p="lg">
-        <Group justify="space-between" align="flex-end" mb="md">
+      <Card withBorder radius="md" p={{ base: "sm", sm: "lg" }}>
+        <Group justify="space-between" align="flex-end" mb="md" wrap="wrap">
           <div>
             <Title order={2} size="h4">
               All central accounts
@@ -227,16 +227,18 @@ export default function CentralAccountPage() {
                     : `${meta.total.toLocaleString()} accounts`}
             </Text>
           </div>
-          <Group align="flex-end">
+          <Group align="flex-end" wrap="wrap" className="w-full sm:w-auto">
             <TextInput
               label="Search"
               placeholder="Name, UID, or owner"
               leftSection={<IconSearch size={16} />}
               value={search}
               onChange={(event) => setSearch(event.currentTarget.value)}
+              className="w-full sm:w-auto"
             />
             <Select
               label="Status"
+              className="w-full sm:w-auto"
               data={[
                 { value: "ALL", label: "All statuses" },
                 { value: "ACTIVE", label: "Active" },

@@ -55,9 +55,9 @@ export default function PatientsToolbar({
         : { ascending: "Oldest first", descending: "Newest first" };
 
   return (
-    <div className="flex flex-wrap items-end justify-between gap-3">
-      <div className="flex flex-wrap items-center gap-2.5">
-        <label className="relative w-[260px]">
+    <div className="flex flex-col gap-3 lg:flex-row lg:flex-wrap lg:items-end lg:justify-between">
+      <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
+        <label className="relative w-full sm:w-[260px]">
           <span className="sr-only">
             Search patients by name, contact details, or address
           </span>
@@ -80,7 +80,7 @@ export default function PatientsToolbar({
           onChange={(event) =>
             onStatusChange(event.target.value as PatientStatus | "")
           }
-          className="h-9 rounded-md border border-border bg-surface px-3 text-xs font-medium text-copy"
+          className="h-9 flex-1 rounded-md border border-border bg-surface px-3 text-xs font-medium text-copy sm:flex-initial"
         >
           <option value="">Status: All</option>
           {statuses.map((item) => (
@@ -94,7 +94,7 @@ export default function PatientsToolbar({
           aria-label="Filter by sex"
           value={sex}
           onChange={(event) => onSexChange(event.target.value)}
-          className="h-9 rounded-md border border-border bg-surface px-3 text-xs font-medium text-copy"
+          className="h-9 flex-1 rounded-md border border-border bg-surface px-3 text-xs font-medium text-copy sm:flex-initial"
         >
           <option value="">Sex: Any</option>
           {sexes.map((item) => (
@@ -108,7 +108,7 @@ export default function PatientsToolbar({
           aria-label="Filter by state"
           value={state}
           onChange={(event) => onStateChange(event.target.value)}
-          className="h-9 rounded-md border border-border bg-surface px-3 text-xs font-medium text-copy"
+          className="h-9 flex-1 rounded-md border border-border bg-surface px-3 text-xs font-medium text-copy sm:flex-initial"
         >
           <option value="">State: Any</option>
           {states.map((item) => (
@@ -129,7 +129,7 @@ export default function PatientsToolbar({
         )}
       </div>
 
-      <div className="flex items-center gap-2 text-xs text-muted">
+      <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
         <label className="inline-flex items-center gap-1.5">
           <span>Sort by</span>
           <select

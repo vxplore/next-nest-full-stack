@@ -40,7 +40,6 @@ type SubmittedApplication = {
 
 const OTP_LENGTH = 6;
 
-
 const steps = [
   { title: "Owner contact", description: "Name, email, and mobile number" },
   { title: "Verify OTP", description: "6-digit email and mobile codes" },
@@ -522,7 +521,7 @@ export default function OnboardingForm() {
 
               {step === 2 && (
                 <div className="grid gap-4">
-                  <div className="flex items-center justify-between rounded-lg border border-primary/25 bg-primary-soft/50 px-3.5 py-2.5 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-primary/25 bg-primary-soft/50 px-3.5 py-2.5 text-xs">
                     <span className="text-copy">
                       Verified: <strong>{details.ownerEmail}</strong> ·{" "}
                       <strong>{details.ownerPhone}</strong>
@@ -820,7 +819,7 @@ function OtpBoxGroup({
           <span className="font-semibold text-primary">Verified ✓</span>
         )}
       </div>
-      <div className="grid grid-cols-6 gap-2 max-w-[340px]">
+      <div className="grid grid-cols-6 gap-1.5 sm:gap-2 max-w-[340px]">
         {values.map((digit, idx) => (
           <input
             key={`${idPrefix}-${idx}`}
@@ -837,7 +836,7 @@ function OtpBoxGroup({
             onChange={(e) => handleDigitChange(idx, e.target.value)}
             onKeyDown={(e) => handleKeyDown(idx, e)}
             onPaste={handlePaste}
-            className="h-12 w-full rounded-md border border-border bg-surface text-center font-mono text-base font-semibold text-ink transition-colors focus:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-link"
+            className="h-11 w-full rounded-md border border-border bg-surface text-center font-mono text-base font-semibold text-ink transition-colors focus:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-link sm:h-12"
           />
         ))}
       </div>
@@ -847,7 +846,7 @@ function OtpBoxGroup({
 
 function Header() {
   return (
-    <header className="flex h-16 items-center justify-between border-b border-border-soft bg-surface px-6 lg:px-[6vw]">
+    <header className="flex h-16 items-center justify-between border-b border-border-soft bg-surface px-4 sm:px-6 lg:px-[6vw]">
       <Link
         href="/"
         aria-label="InspirelyMD home"
@@ -855,8 +854,10 @@ function Header() {
       >
         <BrandLogo />
       </Link>
-      <div className="flex items-center gap-4 text-xs">
-        <span className="font-semibold text-muted">Clinic onboarding</span>
+      <div className="flex items-center gap-3 text-xs sm:gap-4">
+        <span className="hidden font-semibold text-muted sm:inline">
+          Clinic onboarding
+        </span>
         <Link
           href="/clinic/login"
           className="rounded-md border border-border-soft px-3 py-1.5 font-semibold text-copy hover:bg-panel"

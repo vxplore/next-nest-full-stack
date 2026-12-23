@@ -257,7 +257,7 @@ export default function OrganizationUserPage() {
           </Text>
         </div>
         <Select
-          className="min-w-72"
+          className="w-full sm:w-72"
           label="Organization"
           placeholder={
             organizationsLoading
@@ -284,7 +284,7 @@ export default function OrganizationUserPage() {
 
       {organizationsError && (
         <Alert color="red" title="Unable to load organizations" mb="md">
-          <Group justify="space-between" align="center">
+          <Group justify="space-between" align="center" wrap="wrap">
             <Text size="sm">{organizationsError}</Text>
             <Button
               color="red"
@@ -305,7 +305,7 @@ export default function OrganizationUserPage() {
               title="Unable to load organization users"
               mb="md"
             >
-              <Group justify="space-between" align="center">
+              <Group justify="space-between" align="center" wrap="wrap">
                 <Text size="sm">{error}</Text>
                 <Button
                   color="red"
@@ -318,7 +318,7 @@ export default function OrganizationUserPage() {
             </Alert>
           )}
 
-          <Card withBorder radius="md" p="lg">
+          <Card withBorder radius="md" p={{ base: "sm", sm: "lg" }}>
             <Group justify="space-between" align="flex-end" mb="md" wrap="wrap">
               <div>
                 <Title order={3} size="h4">
@@ -339,6 +339,7 @@ export default function OrganizationUserPage() {
                 placeholder="Name or email"
                 leftSection={<IconSearch size={16} />}
                 value={search}
+                className="w-full sm:w-auto"
                 onChange={(event) => {
                   setSearch(event.currentTarget.value);
                   setPage(1);

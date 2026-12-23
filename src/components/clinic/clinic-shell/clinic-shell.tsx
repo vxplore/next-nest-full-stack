@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import { portalTheme } from "../../../styles/portal-theme";
 import { clinicNavItems } from "./nav-config";
@@ -21,6 +21,7 @@ export default function ClinicShell({
   onSearchChange,
 }: ClinicShellProps) {
   const pathname = usePathname();
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const matchedNav = clinicNavItems.find((item) => item.href === pathname);
   const resolvedTitle = pageTitle ?? matchedNav?.label ?? "Clinic";
 
@@ -29,12 +30,16 @@ export default function ClinicShell({
       className={`flex min-h-screen bg-panel/40 text-ink ${portalTheme.clinic}`}
       data-portal="clinic"
     >
-      <Sidebar />
+      <Sidebar
+        mobileOpen={mobileMenuOpen}
+        onClose={() => setMobileMenuOpen(false)}
+      />
       <div className="flex min-w-0 flex-1 flex-col">
         <TopBar
           breadcrumbParent={breadcrumbParent}
           title={resolvedTitle}
           onSearchChange={onSearchChange}
+          onMenuOpen={() => setMobileMenuOpen(true)}
         />
         <main className="min-w-0 flex-1">{children}</main>
       </div>

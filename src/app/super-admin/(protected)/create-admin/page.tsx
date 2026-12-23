@@ -180,7 +180,7 @@ export default function CreateAdminPage() {
           {successMessage}
         </Alert>
       )}
-      <Card withBorder radius="md" mt="xl" p="lg">
+      <Card withBorder radius="md" mt="xl" p={{ base: "sm", sm: "lg" }}>
         {isLoading ? (
           <Group justify="center" py="xl">
             <Loader size="sm" />
