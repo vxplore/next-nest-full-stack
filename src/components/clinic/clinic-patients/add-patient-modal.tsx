@@ -73,6 +73,7 @@ export default function AddPatientModal({
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [dob, setDob] = useState("");
+  const [sex, setSex] = useState("");
   const [state, setState] = useState("TX");
   const [addressLine1, setAddressLine1] = useState("");
   const [city, setCity] = useState("");
@@ -122,6 +123,7 @@ export default function AddPatientModal({
         lastName: lastName.trim(),
         dob,
         state,
+        sex: sex || undefined,
         mobile: mobile.trim(),
         email: email.trim() || undefined,
         program,
@@ -139,6 +141,7 @@ export default function AddPatientModal({
       setFirstName("");
       setLastName("");
       setDob("");
+      setSex("");
       setAddressLine1("");
       setCity("");
       setPostalCode("");
@@ -255,6 +258,28 @@ export default function AddPatientModal({
                     {st}
                   </option>
                 ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3 max-sm:grid-cols-1">
+            <div>
+              <label
+                htmlFor="sex"
+                className="mb-1.5 block text-xs font-semibold text-copy"
+              >
+                Sex
+              </label>
+              <select
+                id="sex"
+                value={sex}
+                onChange={(e) => setSex(e.target.value)}
+                className="h-10 w-full rounded-md border border-border bg-surface px-3 text-xs text-ink"
+              >
+                <option value="">Prefer not to say</option>
+                <option value="FEMALE">Female</option>
+                <option value="MALE">Male</option>
+                <option value="OTHER">Other</option>
               </select>
             </div>
           </div>

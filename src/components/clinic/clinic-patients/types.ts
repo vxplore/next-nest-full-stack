@@ -72,6 +72,7 @@ export type CreatePatientPayload = {
   lastName: string;
   dob: string;
   state: string;
+  sex?: string;
   mobile: string;
   email?: string;
   program: string;
