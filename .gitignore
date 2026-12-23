@@ -9,7 +9,7 @@
 !.yarn/plugins
 !.yarn/releases
 !.yarn/versions
-
+/dist
 # testing
 /coverage
 
@@ -19,7 +19,7 @@
 seed
 # production
 /build
-/dist
+dist
 
 # misc
 .DS_Store
