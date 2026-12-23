@@ -569,6 +569,54 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 
 **Pending:** A patient enrollment or subscription must reference the accepted plan version, and its renewal, price-change notice and billing behavior need a separate design. A version table alone does not establish which terms a patient accepted.
 
+### center_pricing_policy — proposed
+
+**Usage:** Records the clinic's default rule for setting program prices during onboarding. The resulting offered price is stored separately in `center_program_plan_version`.
+
+| Column               | Example value     |
+| -------------------- | ----------------- |
+| id                   | 1                 |
+| uid                  | CPPOL01           |
+| central_account_uid  | CA01              |
+| organization_uid     | ORG01             |
+| center_uid           | C01               |
+| version_no           | 1                 |
+| pricing_mode         | MARKUP_PERCENT    |
+| markup_percent?      | 85.00             |
+| status               | DRAFT             |
+| effective_from?      | —                 |
+| effective_to?        | —                 |
+| created_by           | ADM01             |
+| created_by_user_type | PLATFORM_ADMIN    |
+| created_at           | 2026-12-22T00:00Z |
+
+**Rules:** `pricing_mode` is `CATALOGUE_DEFAULT`, `MARKUP_PERCENT` or `FIXED_PRICE`. A nonnegative `markup_percent` is required only for `MARKUP_PERCENT`. Fixed amounts belong to individual program plan versions, not this clinic-wide rule. Preserve published versions and prevent overlapping effective periods for a center. A rule change does not rewrite previously offered or accepted prices.
+
+**Pending:** Define the authoritative catalogue price, applicable pharmacy cost, rounding, currency, and when suggested prices become published offers. These prototype choices do not themselves establish patient acceptance.
+
+### center_exam_fee — proposed
+
+**Usage:** Records the clinic's per-exam fee for review-only services; actual billed charges are recorded separately in the billing tables.
+
+| Column               | Example value     |
+| -------------------- | ----------------- |
+| id                   | 1                 |
+| uid                  | CEF01             |
+| central_account_uid  | CA01              |
+| organization_uid     | ORG01             |
+| center_uid           | C01               |
+| version_no           | 1                 |
+| amount               | 35.00             |
+| currency             | USD               |
+| status               | DRAFT             |
+| effective_from?      | —                 |
+| effective_to?        | —                 |
+| created_by           | ADM01             |
+| created_by_user_type | PLATFORM_ADMIN    |
+| created_at           | 2026-12-22T00:00Z |
+
+**Rules:** The amount is nonnegative. Preserve published fee versions and prevent overlapping effective periods for a center. Apply this fee only when the relevant service and billing rules permit it; record the actual fee and its source when billing an exam. Confirm fee ownership, applicability and change approval before implementation.
+
 ### form
 
 **Usage:** Defines an intake, consent or follow-up form.
@@ -1251,6 +1299,27 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | created_by_user_type | system            |
 | created_at           | 2026-12-12T00:00Z |
 
+### center_lab_partner — proposed
+
+**Usage:** Enables a lab partner for a clinic during onboarding or later configuration.
+
+| Column               | Example value     |
+| -------------------- | ----------------- |
+| id                   | 1                 |
+| uid                  | CLAB01            |
+| central_account_uid  | CA01              |
+| organization_uid     | ORG01             |
+| center_uid           | C01               |
+| lab_partner_uid      | LAB-P01           |
+| status               | ACTIVE            |
+| effective_from?      | —                 |
+| effective_to?        | —                 |
+| created_by           | ADM01             |
+| created_by_user_type | PLATFORM_ADMIN    |
+| created_at           | 2026-12-22T00:00Z |
+
+**Rules:** `lab_partner_uid` references `lab_partner.uid`. Prevent overlapping active periods for the same center and partner. Enabling a partner does not guarantee test availability, provider eligibility or integration readiness; validate these when ordering.
+
 ### lab_test_catalog
 
 **Usage:** Stores available lab tests and external test codes.
@@ -1580,7 +1649,7 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | central_account_uid  | CA01              |
 | organization_uid     | ORG01             |
 | center_uid           | C01               |
-| pharmacy_product_id  | SKU-A             |
+| pharmacy_product_uid | SKU-A             |
 | status               | active            |
 | effective_from       | —                 |
 | effective_to         | —                 |
@@ -1590,24 +1659,26 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 
 ### pharmacy_product_price
 
-**Usage:** Stores versioned pharmacy costs and clinic prices.
+**Usage:** Stores effective-dated pharmacy acquisition costs and clinic prices for a center pharmacy product. These are separate from a program plan's offered price.
 
-| Column                     | Example value     |
-| -------------------------- | ----------------- |
-| id                         | 1                 |
-| uid                        | PRICE01           |
-| central_account_uid        | CA01              |
-| organization_uid           | ORG01             |
-| center_uid                 | C01               |
-| center_pharmacy_product_id | CSP01             |
-| acquisition_cost           | 100.00            |
-| clinic_price               | 150.00            |
-| currency                   | USD               |
-| valid_from                 | —                 |
-| valid_to                   | —                 |
-| created_by                 | -                 |
-| created_by_user_type       | system            |
-| created_at                 | 2026-12-12T00:00Z |
+| Column                      | Example value     |
+| --------------------------- | ----------------- |
+| id                          | 1                 |
+| uid                         | PRICE01           |
+| central_account_uid         | CA01              |
+| organization_uid            | ORG01             |
+| center_uid                  | C01               |
+| center_pharmacy_product_uid | CSP01             |
+| acquisition_cost            | 100.00            |
+| clinic_price                | 150.00            |
+| currency                    | USD               |
+| valid_from                  | —                 |
+| valid_to                    | —                 |
+| created_by                  | -                 |
+| created_by_user_type        | system            |
+| created_at                  | 2026-12-12T00:00Z |
+
+**Rules:** `center_pharmacy_product_uid` references `center_pharmacy_product.uid` in the same tenant. Amounts are nonnegative and use the stated currency. Preserve historical prices and prevent overlapping effective periods for a product and center. Define whether the clinic price applies to B2B medication charges before using it in billing; it is not automatically the patient program price.
 
 ### pharmacy_order
 
@@ -3276,46 +3347,55 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 
 ### pharmacy_routing_policy_version
 
-**Usage:** Stores a versioned routing policy and its approved cost-tolerance settings for a clinic and program.
+**Usage:** Stores a versioned clinic-wide default routing policy, or an optional override for a clinic program and/or destination state.
 
-| Column                | Example value     |
-| --------------------- | ----------------- |
-| id                    | 1                 |
-| uid                   | ROUTEV01          |
-| central_account_uid   | CA01              |
-| organization_uid      | ORG01             |
-| center_uid            | C01               |
-| program_version_id    | PRV01             |
-| jurisdiction          | TX                |
-| version_no            | 1                 |
-| price_lock_policy     | pending_decision  |
-| tolerance_amount?     | —                 |
-| currency?             | USD               |
-| status                | draft             |
-| approved_by_admin_id? | —                 |
-| created_by            | -                 |
-| created_by_user_type  | system            |
-| created_at            | 2026-12-12T00:00Z |
+| Column                 | Example value     |
+| ---------------------- | ----------------- |
+| id                     | 1                 |
+| uid                    | ROUTEV01          |
+| central_account_uid    | CA01              |
+| organization_uid       | ORG01             |
+| center_uid             | C01               |
+| center_program_uid?    | CP01              |
+| state_uid?             | STATE01           |
+| version_no             | 1                 |
+| price_lock_policy      | PENDING_DECISION  |
+| tolerance_amount?      | —                 |
+| tolerance_percent?     | —                 |
+| currency?              | USD               |
+| status                 | DRAFT             |
+| effective_from?        | —                 |
+| effective_to?          | —                 |
+| approved_by_admin_uid? | —                 |
+| created_by             | -                 |
+| created_by_user_type   | system            |
+| created_at             | 2026-12-12T00:00Z |
+
+**Rules:** Null program and state identify the clinic-wide default; populated values identify an override. The program must belong to the same center and `state_uid` references `state.uid`. Prevent overlapping published periods for the same center, program and state scope. Preserve prior versions for existing orders. Candidate priority determines default and fallback order.
+
+**Pending:** Decide precedence when both program-only and state-only overrides match, the price-lock and tolerance calculation, approvals, and who absorbs a cost difference. Do not assume the prototype's sample tolerance is an agreed contract.
 
 ### pharmacy_routing_candidate
 
 **Usage:** Lists an eligible dispensing location and priority for a routing policy.
 
-| Column                    | Example value     |
-| ------------------------- | ----------------- |
-| id                        | 1                 |
-| uid                       | RCAND01           |
-| central_account_uid       | CA01              |
-| organization_uid          | ORG01             |
-| center_uid                | C01               |
-| routing_policy_version_id | ROUTEV01          |
-| pharmacy_location_id      | PHLOC01           |
-| priority                  | 1                 |
-| effective_from            | 2026-12-12T00:00Z |
-| effective_to?             | —                 |
-| created_by                | -                 |
-| created_by_user_type      | system            |
-| created_at                | 2026-12-12T00:00Z |
+| Column                     | Example value     |
+| -------------------------- | ----------------- |
+| id                         | 1                 |
+| uid                        | RCAND01           |
+| central_account_uid        | CA01              |
+| organization_uid           | ORG01             |
+| center_uid                 | C01               |
+| routing_policy_version_uid | ROUTEV01          |
+| pharmacy_location_uid      | PHLOC01           |
+| priority                   | 1                 |
+| effective_from             | 2026-12-12T00:00Z |
+| effective_to?              | —                 |
+| created_by                 | -                 |
+| created_by_user_type       | system            |
+| created_at                 | 2026-12-12T00:00Z |
+
+**Rules:** Both foreign keys reference the corresponding `uid`; the candidate inherits the policy's tenant. Priority is positive and unique within a policy version: 1 is the default, followed by fallbacks in ascending order. A location occurs at most once per policy version. On routing, verify destination coverage, product availability and provider registration; an entry alone does not establish eligibility. Confirm external order state before retrying or rerouting to avoid duplicate fulfillment.
 
 ### provider_fee_obligation
 
