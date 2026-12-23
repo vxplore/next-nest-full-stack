@@ -56,9 +56,11 @@ For example, a 10-minute video call could have a 5-minute grace period; an agree
 - The contract determines whether the clinic, platform or another party owes the provider fee.
 - Track the provider's earned fee separately from a patient's program payment or clinic charge.
 - A payout can be due to an individual provider or, if agreed and supported, a provider group. Confirm the legal payee and payout destination before payment.
+- Require a provider or group invoice for payment, according to the contract. The invoice should identify the payer, payee, billing period, services, applicable rates, total and currency. Decide whether the provider submits it or the platform generates it for approval.
+- Link the invoice to its provider fees and payout. Track invoice review and payment status; retain the invoice and record any correction or adjustment without replacing its history.
 - Record the fee, payout status and any adjustments. A scheduled payout is not proof that funds were received.
 
-**Pending:** Decide the payee, payout schedule, trigger, fees, refunds, disputes and who bears each cost. The current schema plan describes individual provider obligations and payouts; group payout arrangements and service-type/duration rate configuration need further design.
+**Pending:** Decide the invoice issuer and approval process, payee, payout schedule, trigger, fees, refunds, disputes and who bears each cost. The current schema plan describes individual provider obligations and payouts; group payout arrangements, provider invoice linkage and service-type/duration rate configuration need further design.
 
 ## References
 
