@@ -2,7 +2,6 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
-  Logger,
   NotFoundException,
   ServiceUnavailableException,
 } from "@nestjs/common";
@@ -11,6 +10,7 @@ import bcrypt from "bcryptjs";
 import { PrismaService } from "../../prisma/prisma.service";
 import { createUid, withUidRetry } from "../../../common/uid";
 import { apiSuccess } from "../../../common/helper/api-response";
+import { OtpDeliveryService } from "../../../common/services/otp-delivery.service";
 import {
   SubmitClinicOnboardingDto,
   VerifyOnboardingOtpDto,
@@ -32,11 +32,13 @@ type VerifiedOnboardingOtp = {
 
 @Injectable()
 export class OnboardingService {
-  private readonly logger = new Logger(OnboardingService.name);
   private readonly pendingOtps = new Map<string, PendingOnboardingOtp>();
   private readonly verifiedOtpTokens = new Map<string, VerifiedOnboardingOtp>();
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly otpDeliveryService: OtpDeliveryService,
+  ) {}
 
   private otpKey(email: string, phone: string): string {
     return `${email.trim().toLowerCase()}\u0000${phone.trim()}`;
@@ -69,15 +71,17 @@ export class OnboardingService {
     this.removeExpiredOtpRecords();
     const emailOtp = randomInt(100000, 1000000).toString();
     const phoneOtp = randomInt(100000, 1000000).toString();
+
+    await Promise.all([
+      this.otpDeliveryService.sendEmailOtp(normalizedEmail, emailOtp),
+      this.otpDeliveryService.sendSmsOtp(normalizedPhone, phoneOtp),
+    ]);
+
     this.pendingOtps.set(this.otpKey(normalizedEmail, normalizedPhone), {
       emailOtp,
       phoneOtp,
       expiresAt: Date.now() + OTP_TTL_MS,
     });
-
-    this.logger.log(
-      `Development onboarding OTPs: email=${emailOtp}, phone=${phoneOtp}`,
-    );
 
     return {
       emailSent: true,

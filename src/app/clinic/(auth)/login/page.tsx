@@ -101,7 +101,7 @@ function LoginPage() {
       <main className="flex flex-1 items-center justify-center px-4 py-12">
         <section className="w-full max-w-[440px] rounded-xl border border-border-soft bg-surface shadow-card">
           <div className="border-b border-border-soft px-7 py-6 max-sm:px-5">
-            <div className="mb-3 inline-flex items-center gap-1.5 rounded-full bg-portal-accent-soft px-2.5 py-1 text-[11px] font-bold uppercase tracking-[1.1px] text-portal-accent">
+            <div className="mb-3 inline-flex items-center gap-1.5 rounded-full bg-primary-soft px-2.5 py-1 text-[11px] font-bold uppercase tracking-[1.1px] text-primary">
               <IconLock className="size-3.5" stroke={2} />
               Clinic portal
             </div>
@@ -133,7 +133,7 @@ function LoginPage() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="name@clinic.com"
-                className="h-11 w-full rounded-md border border-border bg-surface px-3.5 text-sm text-ink placeholder:text-subtle transition-colors focus:border-portal-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-link"
+                className="h-11 w-full rounded-md border border-border bg-surface px-3.5 text-sm text-ink placeholder:text-subtle transition-colors focus:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-link"
               />
             </div>
 
@@ -162,7 +162,7 @@ function LoginPage() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Enter your password"
-                  className="h-11 w-full rounded-md border border-border bg-surface pl-3.5 pr-10 text-sm text-ink placeholder:text-subtle transition-colors focus:border-portal-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-link"
+                  className="h-11 w-full rounded-md border border-border bg-surface pl-3.5 pr-10 text-sm text-ink placeholder:text-subtle transition-colors focus:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-link"
                 />
                 <button
                   type="button"
@@ -191,7 +191,7 @@ function LoginPage() {
             <button
               type="submit"
               disabled={isSubmitting}
-              className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-md bg-portal-accent px-5 text-xs font-semibold text-white transition-colors hover:bg-portal-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-link disabled:cursor-wait disabled:opacity-70"
+              className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-md bg-primary px-5 text-xs font-semibold text-white transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-link disabled:cursor-wait disabled:opacity-70"
             >
               {isSubmitting ? "Signing in…" : "Sign in"}
               {!isSubmitting && <span aria-hidden="true">→</span>}
@@ -202,7 +202,7 @@ function LoginPage() {
             Need a clinic account?{" "}
             <Link
               href="/clinic/onboarding"
-              className="font-semibold text-ink underline underline-offset-4 hover:text-portal-accent"
+              className="font-semibold text-ink underline underline-offset-4 hover:text-primary"
             >
               Apply for onboarding
             </Link>

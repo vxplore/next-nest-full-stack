@@ -15,6 +15,7 @@ import {
   verifyClinicOnboardingOtps,
 } from "../../../../lib/api/clinic/onboarding";
 import { portalTheme } from "../../../../styles/portal-theme";
+import { toast } from "@/components/commons/toast-message";
 
 type OnboardingDetails = {
   ownerName: string;
@@ -196,8 +197,14 @@ export default function OnboardingForm() {
       setVerificationToken(response.verificationToken);
       setNotice("Email and mobile number verified.");
       setStep(2);
+      toast.success("Email and mobile number verified.");
     } catch (verifyError) {
       setError(
+        verifyError instanceof Error
+          ? verifyError.message
+          : "Invalid or expired OTP. Please check both codes and try again.",
+      );
+      toast.error(
         verifyError instanceof Error
           ? verifyError.message
           : "Invalid or expired OTP. Please check both codes and try again.",
@@ -275,12 +282,12 @@ export default function OnboardingForm() {
             aria-live="polite"
           >
             <div
-              className="mb-5 grid size-11 place-items-center rounded-full bg-portal-accent text-lg font-semibold text-white"
+              className="mb-5 grid size-11 place-items-center rounded-full bg-primary text-lg font-semibold text-white"
               aria-hidden="true"
             >
               ✓
             </div>
-            <p className="text-[11px] font-bold uppercase tracking-[1.4px] text-portal-accent">
+            <p className="text-[11px] font-bold uppercase tracking-[1.4px] text-primary">
               Application received
             </p>
             <h1 className="mt-1.5 text-2xl font-semibold tracking-tight text-ink">
@@ -293,7 +300,7 @@ export default function OnboardingForm() {
               started.
             </p>
 
-            <div className="mt-6 flex items-center justify-between gap-3 rounded-lg border border-border-soft bg-portal-accent-soft/60 px-4 py-3 text-xs max-sm:flex-col max-sm:items-start">
+            <div className="mt-6 flex items-center justify-between gap-3 rounded-lg border border-border-soft bg-primary-soft/60 px-4 py-3 text-xs max-sm:flex-col max-sm:items-start">
               <span className="text-muted">Application reference</span>
               <strong className="font-mono text-ink">{application.uid}</strong>
             </div>
@@ -307,7 +314,7 @@ export default function OnboardingForm() {
               </span>
               <Link
                 href="/clinic/login"
-                className="font-semibold text-portal-accent hover:underline"
+                className="font-semibold text-primary hover:underline"
               >
                 Go to clinic sign in →
               </Link>
@@ -328,7 +335,7 @@ export default function OnboardingForm() {
       <main className="mx-auto w-full max-w-[1040px] flex-1 px-6 py-10 max-md:px-4 max-md:py-6">
         <div className="mb-8 flex flex-wrap items-end justify-between gap-4 border-b border-border-soft pb-6">
           <div className="max-w-[620px]">
-            <p className="text-[11px] font-bold uppercase tracking-[1.4px] text-portal-accent">
+            <p className="text-[11px] font-bold uppercase tracking-[1.4px] text-primary">
               Clinic network
             </p>
             <h1 className="mt-1.5 text-[clamp(26px,3.2vw,34px)] font-semibold leading-tight tracking-tight text-ink">
@@ -343,7 +350,7 @@ export default function OnboardingForm() {
             Already approved?{" "}
             <Link
               href="/clinic/login"
-              className="font-semibold text-ink underline underline-offset-4 hover:text-portal-accent"
+              className="font-semibold text-ink underline underline-offset-4 hover:text-primary"
             >
               Sign in
             </Link>
@@ -376,7 +383,7 @@ export default function OnboardingForm() {
                     aria-current={isCurrent ? "step" : undefined}
                     className={`flex w-full items-start gap-3 rounded-lg px-3 py-2.5 text-left transition-colors max-md:flex-col max-md:items-center max-md:gap-1.5 max-md:px-2 max-md:text-center ${
                       isCurrent
-                        ? "bg-portal-accent-soft text-ink"
+                        ? "bg-primary-soft text-ink"
                         : canJump
                           ? "text-copy hover:bg-panel/70"
                           : "cursor-default text-subtle"
@@ -385,9 +392,9 @@ export default function OnboardingForm() {
                     <span
                       className={`mt-0.5 grid size-6 shrink-0 place-items-center rounded-full border text-[11px] font-bold ${
                         isCurrent
-                          ? "border-portal-accent bg-portal-accent text-white"
+                          ? "border-primary bg-primary text-white"
                           : isComplete
-                            ? "border-portal-accent/40 bg-surface text-portal-accent"
+                            ? "border-primary/40 bg-surface text-primary"
                             : "border-border bg-surface text-muted"
                       }`}
                     >
@@ -412,7 +419,7 @@ export default function OnboardingForm() {
             className="rounded-xl border border-border-soft bg-surface shadow-card"
           >
             <div className="border-b border-border-soft px-7 py-5 max-sm:px-5">
-              <span className="text-[11px] font-bold uppercase tracking-[1.1px] text-portal-accent">
+              <span className="text-[11px] font-bold uppercase tracking-[1.1px] text-primary">
                 Step {step + 1} of {steps.length}
               </span>
               <h2 className="mt-1 text-lg font-semibold tracking-tight text-ink">
@@ -490,7 +497,7 @@ export default function OnboardingForm() {
                       type="button"
                       disabled={isSendingOtp || isVerifyingOtp}
                       onClick={sendOtps}
-                      className="text-xs font-semibold text-portal-accent hover:underline disabled:opacity-60"
+                      className="text-xs font-semibold text-primary hover:underline disabled:opacity-60"
                     >
                       {isSendingOtp ? "Sending OTPs…" : "Resend both OTPs"}
                     </button>
@@ -498,7 +505,7 @@ export default function OnboardingForm() {
                       type="button"
                       disabled={isVerifyingOtp || isSendingOtp}
                       onClick={verifyOtps}
-                      className="inline-flex h-10 items-center justify-center rounded-md bg-portal-accent px-5 text-xs font-semibold text-white transition-colors hover:bg-portal-accent-hover disabled:opacity-60"
+                      className="inline-flex h-10 items-center justify-center rounded-md bg-primary px-5 text-xs font-semibold text-white transition-colors hover:bg-primary-hover disabled:opacity-60"
                     >
                       {isVerifyingOtp ? "Verifying…" : "Verify & continue"}
                     </button>
@@ -508,7 +515,7 @@ export default function OnboardingForm() {
 
               {step === 2 && (
                 <div className="grid gap-4">
-                  <div className="flex items-center justify-between rounded-lg border border-portal-accent/25 bg-portal-accent-soft/50 px-3.5 py-2.5 text-xs">
+                  <div className="flex items-center justify-between rounded-lg border border-primary/25 bg-primary-soft/50 px-3.5 py-2.5 text-xs">
                     <span className="text-copy">
                       Verified: <strong>{details.ownerEmail}</strong> ·{" "}
                       <strong>{details.ownerPhone}</strong>
@@ -516,7 +523,7 @@ export default function OnboardingForm() {
                     <button
                       type="button"
                       onClick={() => setStep(0)}
-                      className="font-semibold text-portal-accent hover:underline"
+                      className="font-semibold text-primary hover:underline"
                     >
                       Change
                     </button>
@@ -630,7 +637,7 @@ export default function OnboardingForm() {
                     />
                     <ReviewRow label="Initial password" value="Set (hidden)" />
                   </dl>
-                  <p className="mt-4 rounded-lg border border-portal-accent/20 bg-portal-accent-soft/60 px-3.5 py-2.5 text-xs leading-relaxed text-copy">
+                  <p className="mt-4 rounded-lg border border-primary/20 bg-primary-soft/60 px-3.5 py-2.5 text-xs leading-relaxed text-copy">
                     Submitting creates the account, organization, initial
                     center, and owner login in PENDING status. None can be used
                     until an administrator approves the onboarding.
@@ -641,7 +648,7 @@ export default function OnboardingForm() {
               {notice && !error && (
                 <p
                   role="status"
-                  className="mt-4 rounded-lg border border-portal-accent/25 bg-portal-accent-soft/50 px-3.5 py-2.5 text-xs font-medium text-ink"
+                  className="mt-4 rounded-lg border border-primary/25 bg-primary-soft/50 px-3.5 py-2.5 text-xs font-medium text-ink"
                 >
                   {notice}
                 </p>
@@ -682,7 +689,7 @@ export default function OnboardingForm() {
                   type="button"
                   disabled={isSendingOtp}
                   onClick={handleOwnerContinue}
-                  className="inline-flex h-10 items-center justify-center gap-2 rounded-md bg-portal-accent px-5 text-xs font-semibold text-white transition-colors hover:bg-portal-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-link disabled:opacity-70"
+                  className="inline-flex h-10 items-center justify-center gap-2 rounded-md bg-primary px-5 text-xs font-semibold text-white transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-link disabled:opacity-70"
                 >
                   {isSendingOtp ? "Sending OTPs…" : "Send OTP & continue"}
                   {!isSendingOtp && <span aria-hidden="true">→</span>}
@@ -694,7 +701,7 @@ export default function OnboardingForm() {
                   type="button"
                   disabled={isVerifyingOtp || isSendingOtp}
                   onClick={verifyOtps}
-                  className="inline-flex h-10 items-center justify-center gap-2 rounded-md bg-portal-accent px-5 text-xs font-semibold text-white transition-colors hover:bg-portal-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-link disabled:opacity-70"
+                  className="inline-flex h-10 items-center justify-center gap-2 rounded-md bg-primary px-5 text-xs font-semibold text-white transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-link disabled:opacity-70"
                 >
                   {isVerifyingOtp ? "Verifying…" : "Verify OTPs"}
                   {!isVerifyingOtp && <span aria-hidden="true">→</span>}
@@ -705,7 +712,7 @@ export default function OnboardingForm() {
                 <button
                   type="button"
                   onClick={continueFromClinicDetails}
-                  className="inline-flex h-10 items-center justify-center gap-2 rounded-md bg-portal-accent px-5 text-xs font-semibold text-white transition-colors hover:bg-portal-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-link"
+                  className="inline-flex h-10 items-center justify-center gap-2 rounded-md bg-primary px-5 text-xs font-semibold text-white transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-link"
                 >
                   Continue
                   <span aria-hidden="true">→</span>
@@ -716,7 +723,7 @@ export default function OnboardingForm() {
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="inline-flex h-10 items-center justify-center gap-2 rounded-md bg-portal-accent px-5 text-xs font-semibold text-white transition-colors hover:bg-portal-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-link disabled:cursor-wait disabled:opacity-70"
+                  className="inline-flex h-10 items-center justify-center gap-2 rounded-md bg-primary px-5 text-xs font-semibold text-white transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-link disabled:cursor-wait disabled:opacity-70"
                 >
                   {isSubmitting ? "Submitting…" : "Submit application"}
                   {!isSubmitting && <span aria-hidden="true">→</span>}
@@ -803,7 +810,7 @@ function OtpBoxGroup({
           {label} <span className="font-normal text-muted">({target})</span>
         </label>
         {verified && (
-          <span className="font-semibold text-portal-accent">Verified ✓</span>
+          <span className="font-semibold text-primary">Verified ✓</span>
         )}
       </div>
       <div className="grid grid-cols-6 gap-2 max-w-[340px]">
@@ -823,7 +830,7 @@ function OtpBoxGroup({
             onChange={(e) => handleDigitChange(idx, e.target.value)}
             onKeyDown={(e) => handleKeyDown(idx, e)}
             onPaste={handlePaste}
-            className="h-12 w-full rounded-md border border-border bg-surface text-center font-mono text-base font-semibold text-ink transition-colors focus:border-portal-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-link"
+            className="h-12 w-full rounded-md border border-border bg-surface text-center font-mono text-base font-semibold text-ink transition-colors focus:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-link"
           />
         ))}
       </div>
@@ -906,7 +913,7 @@ function Field({
         minLength={id === "password" ? 12 : undefined}
         maxLength={id === "password" ? 72 : undefined}
         onChange={(event) => onChange(event.target.value)}
-        className="h-11 w-full rounded-md border border-border bg-surface px-3.5 text-sm text-ink placeholder:text-subtle transition-colors focus:border-portal-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-link"
+        className="h-11 w-full rounded-md border border-border bg-surface px-3.5 text-sm text-ink placeholder:text-subtle transition-colors focus:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-link"
       />
     </div>
   );

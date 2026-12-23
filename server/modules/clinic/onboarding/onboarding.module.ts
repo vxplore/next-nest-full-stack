@@ -5,11 +5,12 @@ import { OnboardingService } from "./onboarding.service";
 import { PrismaModule } from "../../prisma/prisma.module";
 import { AuthModule as AdminAuthModule } from "../../admin/auth/auth.module";
 import { OnboardingRateLimitGuard } from "./guards/onboarding-rate-limit.guard";
+import { OtpDeliveryService } from "../../../common/services/otp-delivery.service";
 
 @Module({
   imports: [PrismaModule, AdminAuthModule],
   controllers: [OnboardingApprovalController, ClinicOnboardingController],
-  providers: [OnboardingService, OnboardingRateLimitGuard],
+  providers: [OnboardingService, OnboardingRateLimitGuard, OtpDeliveryService],
   exports: [OnboardingService],
 })
 export class OnboardingModule {}
