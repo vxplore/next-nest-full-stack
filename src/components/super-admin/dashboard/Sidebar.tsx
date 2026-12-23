@@ -45,7 +45,7 @@ const menuItems = [
     icon: IconUser,
   },
   {
-    name: "Clinic",
+    name: "Clinics",
     path: "/super-admin/clinic",
     icon: IconMapPinned,
   },
@@ -82,9 +82,9 @@ export default function Sidebar() {
       </div>
 
       {/* Admin Profile */}
-      <div className="m-3 rounded-lg bg-surface-muted p-3">
-        <p className="font-semibold text-sm">InspirelyMD</p>
-        <p className="text-xs text-text-secondary">Super admin</p>
+      <div className="m-3 rounded-lg border border-border bg-background p-3">
+        <p className="font-semibold text-sm text-primary">InspirelyMD</p>
+        <p className="text-xs text-muted">Super admin</p>
       </div>
 
       {/* Navigation */}
@@ -101,8 +101,8 @@ export default function Sidebar() {
               href={item.path}
               className={`mb-1 flex items-center gap-3 rounded-md px-3 py-2 text-sm transition ${
                 active
-                  ? "bg-surface-muted font-semibold text-primary"
-                  : "text-text-body hover:bg-surface-muted"
+                  ? "bg-primary-soft font-semibold text-primary"
+                  : "text-primary hover:bg-primary-soft"
               }`}
             >
               <Icon size={18} stroke={1.8} />
@@ -120,10 +120,10 @@ export default function Sidebar() {
           disabled={isLoggingOut}
           className="flex w-full items-center gap-3 rounded-md text-left disabled:cursor-not-allowed disabled:opacity-60"
         >
-          <p className="text-xs text-text-secondary">
+          <p className="text-xs text-muted">
             <IconLogout2 />
           </p>
-          <p className="text-xs text-text-secondary">
+          <p className="text-xs text-muted">
             {isLoggingOut ? "Logging out..." : "Logout"}
           </p>
         </button>
