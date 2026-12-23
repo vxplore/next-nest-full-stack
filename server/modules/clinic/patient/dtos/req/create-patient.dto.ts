@@ -5,6 +5,7 @@ import {
   IsDefined,
   IsEmail,
   IsEnum,
+  IsNotEmpty,
   IsOptional,
   IsString,
   Length,
@@ -69,6 +70,7 @@ export class CreatePatientAddressDto {
 export class CreatePatientDto {
   @IsString()
   @MaxLength(100)
+  @IsNotEmpty({ message: "First name is required" })
   firstName!: string;
 
   @IsString()
@@ -77,6 +79,7 @@ export class CreatePatientDto {
 
   // Accepts an ISO date (YYYY-MM-DD).
   @IsDateString()
+  @IsNotEmpty({ message: "Date of birth is required" })
   dob!: string;
 
   @IsOptional()
