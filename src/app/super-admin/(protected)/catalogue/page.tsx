@@ -46,10 +46,18 @@ type ProgramListResponse = {
 };
 
 type ProgramCategory = {
+  id?: number;
   uid: string;
   code: string;
   name: string;
-  status?: "ACTIVE" | "INACTIVE" | "PENDING" | "SUSPENDED";
+  status: "ACTIVE" | "INACTIVE" | "PENDING" | "SUSPENDED";
+  createdAt?: string;
+  updatedAt?: string;
+  createdBy?: string | null;
+  createdByUserType?: string | null;
+  updatedBy?: string | null;
+  updatedByUserType?: string | null;
+  programCount?: number;
 };
 type ProgramCategoriesResponse = ProgramCategory[];
 type CreateProgramResponse = { uid: string; name: string };
@@ -99,8 +107,22 @@ export default function CataloguePage() {
   const [reloadKey, setReloadKey] = useState(0);
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [categoryModalOpen, setCategoryModalOpen] = useState(false);
+  const [categoryManagerOpen, setCategoryManagerOpen] = useState(false);
   const [categories, setCategories] = useState<ProgramCategory[]>([]);
   const [categoriesLoaded, setCategoriesLoaded] = useState(false);
+  const [allCategories, setAllCategories] = useState<ProgramCategory[]>([]);
+  const [categoryListLoading, setCategoryListLoading] = useState(false);
+  const [categoryListError, setCategoryListError] = useState<string | null>(
+    null,
+  );
+  const [viewCategory, setViewCategory] = useState<ProgramCategory | null>(
+    null,
+  );
+  const [editingCategory, setEditingCategory] =
+    useState<ProgramCategory | null>(null);
+  const [deletingCategoryUid, setDeletingCategoryUid] = useState<string | null>(
+    null,
+  );
   const [categoriesError, setCategoriesError] = useState<string | null>(null);
   const [categoryCode, setCategoryCode] = useState("");
   const [categoryName, setCategoryName] = useState("");
@@ -198,6 +220,129 @@ export default function CataloguePage() {
     return () => controller.abort();
   }, [createModalOpen]);
 
+  async function loadAllCategories() {
+    setCategoryListLoading(true);
+    setCategoryListError(null);
+    try {
+      const response = await api.get<ProgramCategory[]>(
+        "/admin/programs/categories/all",
+      );
+      if (!response.success || !Array.isArray(response.data)) {
+        throw new Error("The categories API returned an invalid response.");
+      }
+      setAllCategories(response.data);
+    } catch (requestError) {
+      setCategoryListError(
+        requestError instanceof ApiError
+          ? requestError.message
+          : requestError instanceof Error
+            ? requestError.message
+            : "Unable to load categories.",
+      );
+    } finally {
+      setCategoryListLoading(false);
+    }
+  }
+
+  async function handleUpdateCategory() {
+    if (!editingCategory) return;
+    const code = categoryCode.trim().toUpperCase();
+    const name = categoryName.trim();
+    if (!code || !name || !categoryStatus) {
+      setCategoryCreateError("Enter a code and name, and choose a status.");
+      return;
+    }
+    if (!/^[A-Z0-9]+(?:_[A-Z0-9]+)*$/.test(code)) {
+      setCategoryCreateError(
+        "Use uppercase letters, numbers, and underscores (for example, WEIGHT_LOSS).",
+      );
+      return;
+    }
+
+    setCategoryCreating(true);
+    setCategoryCreateError(null);
+    try {
+      const response = await api.patch<ProgramCategory>(
+        `/admin/programs/categories/${encodeURIComponent(editingCategory.uid)}`,
+        { code, name, status: categoryStatus },
+      );
+      if (!response.success || !response.data?.uid) {
+        throw new Error("The categories API returned an invalid response.");
+      }
+      setAllCategories((current) =>
+        current
+          .map((category) =>
+            category.uid === response.data?.uid ? response.data : category,
+          )
+          .sort((a, b) => a.name.localeCompare(b.name)),
+      );
+      setCategories((current) => {
+        const activeCategories = current.filter(
+          (category) => category.uid !== response.data?.uid,
+        );
+        return response.data.status === "ACTIVE"
+          ? [...activeCategories, response.data].sort((a, b) =>
+              a.name.localeCompare(b.name),
+            )
+          : activeCategories;
+      });
+      setEditingCategory(null);
+      setCategoryModalOpen(false);
+      setCreatedMessage(`Category “${response.data.name}” updated.`);
+    } catch (requestError) {
+      setCategoryCreateError(
+        requestError instanceof ApiError
+          ? requestError.message
+          : requestError instanceof Error
+            ? requestError.message
+            : "Unable to update the category.",
+      );
+    } finally {
+      setCategoryCreating(false);
+    }
+  }
+
+  async function handleDeleteCategory(category: ProgramCategory) {
+    const usage = category.programCount ?? 0;
+    const confirmation = window.confirm(
+      usage > 0
+        ? `This category is used by ${usage} program${usage === 1 ? "" : "s"}. Deleting it will deactivate it while preserving existing programs. Continue?`
+        : `Deactivate category “${category.name}”?`,
+    );
+    if (!confirmation) return;
+
+    setDeletingCategoryUid(category.uid);
+    setCategoryListError(null);
+    try {
+      const response = await api.delete<{ uid: string; status: string }>(
+        `/admin/programs/categories/${encodeURIComponent(category.uid)}`,
+      );
+      if (!response.success || !response.data?.uid) {
+        throw new Error("The categories API returned an invalid response.");
+      }
+      setAllCategories((current) =>
+        current.map((item) =>
+          item.uid === category.uid ? { ...item, status: "INACTIVE" } : item,
+        ),
+      );
+      setCategories((current) =>
+        current.filter((item) => item.uid !== category.uid),
+      );
+      setCategoryUid((current) => (current === category.uid ? null : current));
+      setCreatedMessage(`Category “${category.name}” deactivated.`);
+    } catch (requestError) {
+      setCategoryListError(
+        requestError instanceof ApiError
+          ? requestError.message
+          : requestError instanceof Error
+            ? requestError.message
+            : "Unable to deactivate the category.",
+      );
+    } finally {
+      setDeletingCategoryUid(null);
+    }
+  }
+
   async function handleCreateCategory() {
     const code = categoryCode.trim().toUpperCase();
     const name = categoryName.trim();
@@ -229,8 +374,16 @@ export default function CataloguePage() {
 
       const newCategory = response.data;
       setCategories((current) =>
+        newCategory.status === "ACTIVE"
+          ? [...current, newCategory].sort((a, b) =>
+              a.name.localeCompare(b.name),
+            )
+          : current,
+      );
+      setAllCategories((current) =>
         [...current, newCategory].sort((a, b) => a.name.localeCompare(b.name)),
       );
+      setReloadKey((key) => key + 1);
       setCategoryUid(newCategory.status === "ACTIVE" ? newCategory.uid : null);
       setCategoryCode("");
       setCategoryName("");
@@ -321,6 +474,20 @@ export default function CataloguePage() {
             type="button"
             className="inline-flex h-9 items-center justify-center gap-1.5 rounded-md border border-slate-200 bg-white px-3.5 text-[12px] font-medium text-slate-800 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
             onClick={() => {
+              setCategoryManagerOpen(true);
+              void loadAllCategories();
+            }}
+          >
+            Categories
+          </button>
+          <button
+            type="button"
+            className="inline-flex h-9 items-center justify-center gap-1.5 rounded-md border border-slate-200 bg-white px-3.5 text-[12px] font-medium text-slate-800 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
+            onClick={() => {
+              setEditingCategory(null);
+              setCategoryCode("");
+              setCategoryName("");
+              setCategoryStatus("ACTIVE");
               setCategoryCreateError(null);
               setCategoryModalOpen(true);
             }}
@@ -380,11 +547,221 @@ export default function CataloguePage() {
       )}
 
       <Modal
+        opened={categoryManagerOpen}
+        onClose={() => setCategoryManagerOpen(false)}
+        title="Program categories"
+        centered
+        size="xl"
+      >
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <Text fw={600} size="sm">
+                Category directory
+              </Text>
+              <Text c="dimmed" size="xs" mt={4}>
+                View and manage the categories used to organize catalogue
+                programs.
+              </Text>
+            </div>
+            <button
+              type="button"
+              className="inline-flex h-9 items-center justify-center gap-1.5 rounded-md bg-[#0f172a] px-3.5 text-xs font-medium text-white transition-colors hover:bg-slate-800"
+              onClick={() => {
+                setEditingCategory(null);
+                setCategoryCode("");
+                setCategoryName("");
+                setCategoryStatus("ACTIVE");
+                setCategoryCreateError(null);
+                setCategoryModalOpen(true);
+              }}
+            >
+              <IconPlus size={14} />
+              Add category
+            </button>
+          </div>
+
+          {categoryListError && (
+            <Alert color="red" title="Unable to manage categories">
+              {categoryListError}
+            </Alert>
+          )}
+
+          <div className="overflow-x-auto rounded-lg border border-slate-200">
+            <table className="w-full min-w-[720px] border-collapse text-left">
+              <thead>
+                <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-medium text-slate-500">
+                  <th className="px-3 py-2.5">Category</th>
+                  <th className="px-3 py-2.5">Code</th>
+                  <th className="px-3 py-2.5">Programs</th>
+                  <th className="px-3 py-2.5">Status</th>
+                  <th className="px-3 py-2.5 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 text-xs">
+                {categoryListLoading ? (
+                  <tr>
+                    <td colSpan={5} className="px-3 py-8 text-center">
+                      <span className="inline-flex items-center gap-2 text-slate-500">
+                        <Loader size="sm" /> Loading categories...
+                      </span>
+                    </td>
+                  </tr>
+                ) : allCategories.length === 0 ? (
+                  <tr>
+                    <td
+                      colSpan={5}
+                      className="px-3 py-8 text-center text-slate-500"
+                    >
+                      No categories have been created yet.
+                    </td>
+                  </tr>
+                ) : (
+                  allCategories.map((category) => (
+                    <tr key={category.uid} className="hover:bg-slate-50/70">
+                      <td className="px-3 py-3 font-medium text-slate-900">
+                        <div>{category.name}</div>
+                        <div className="mt-0.5 font-mono text-[10px] font-normal text-slate-400">
+                          {category.uid}
+                        </div>
+                      </td>
+                      <td className="px-3 py-3 font-mono text-slate-600">
+                        {category.code}
+                      </td>
+                      <td className="px-3 py-3 tabular-nums text-slate-600">
+                        {category.programCount ?? 0}
+                      </td>
+                      <td className="px-3 py-3">
+                        <span
+                          className={`inline-flex rounded-full border px-2 py-0.5 text-[10px] font-medium ${category.status === "ACTIVE" ? "border-emerald-200 bg-emerald-50 text-emerald-700" : "border-slate-200 bg-slate-100 text-slate-600"}`}
+                        >
+                          {category.status === "ACTIVE"
+                            ? "Active"
+                            : category.status}
+                        </span>
+                      </td>
+                      <td className="px-3 py-3">
+                        <div className="flex justify-end gap-1.5">
+                          <button
+                            type="button"
+                            className="rounded border border-slate-200 px-2 py-1 text-[11px] text-slate-700 hover:bg-slate-50"
+                            onClick={() => setViewCategory(category)}
+                          >
+                            View
+                          </button>
+                          <button
+                            type="button"
+                            className="rounded border border-slate-200 px-2 py-1 text-[11px] text-slate-700 hover:bg-slate-50"
+                            onClick={() => {
+                              setEditingCategory(category);
+                              setCategoryCode(category.code);
+                              setCategoryName(category.name);
+                              setCategoryStatus(category.status ?? "ACTIVE");
+                              setCategoryCreateError(null);
+                              setCategoryModalOpen(true);
+                            }}
+                          >
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            className="rounded border border-rose-200 px-2 py-1 text-[11px] text-rose-700 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-50"
+                            disabled={
+                              category.status !== "ACTIVE" ||
+                              deletingCategoryUid === category.uid
+                            }
+                            onClick={() => void handleDeleteCategory(category)}
+                          >
+                            {deletingCategoryUid === category.uid
+                              ? "Working..."
+                              : "Delete"}
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </Modal>
+
+      <Modal
+        opened={viewCategory !== null}
+        onClose={() => setViewCategory(null)}
+        title="Category details"
+        centered
+        size="md"
+      >
+        {viewCategory && (
+          <div className="space-y-4">
+            <div className="rounded-lg border border-slate-200 bg-slate-50 p-4">
+              <p className="text-sm font-semibold text-slate-900">
+                {viewCategory.name}
+              </p>
+              <p className="mt-1 font-mono text-xs text-slate-500">
+                {viewCategory.code}
+              </p>
+            </div>
+            <dl className="grid grid-cols-2 gap-3 text-xs">
+              <dt className="text-slate-500">Status</dt>
+              <dd className="text-right font-medium text-slate-800">
+                {viewCategory.status}
+              </dd>
+              <dt className="text-slate-500">Programs using category</dt>
+              <dd className="text-right font-medium text-slate-800">
+                {viewCategory.programCount ?? 0}
+              </dd>
+              <dt className="text-slate-500">Category UID</dt>
+              <dd className="break-all text-right font-mono text-[10px] text-slate-600">
+                {viewCategory.uid}
+              </dd>
+              {viewCategory.createdAt && (
+                <>
+                  <dt className="text-slate-500">Created</dt>
+                  <dd className="text-right text-slate-700">
+                    {new Date(viewCategory.createdAt).toLocaleString()}
+                  </dd>
+                </>
+              )}
+              {viewCategory.updatedAt && (
+                <>
+                  <dt className="text-slate-500">Last updated</dt>
+                  <dd className="text-right text-slate-700">
+                    {new Date(viewCategory.updatedAt).toLocaleString()}
+                  </dd>
+                </>
+              )}
+              {viewCategory.createdBy && (
+                <>
+                  <dt className="text-slate-500">Created by</dt>
+                  <dd className="text-right font-mono text-[10px] text-slate-600">
+                    {viewCategory.createdBy} ({viewCategory.createdByUserType})
+                  </dd>
+                </>
+              )}
+              {viewCategory.updatedBy && (
+                <>
+                  <dt className="text-slate-500">Updated by</dt>
+                  <dd className="text-right font-mono text-[10px] text-slate-600">
+                    {viewCategory.updatedBy} ({viewCategory.updatedByUserType})
+                  </dd>
+                </>
+              )}
+            </dl>
+          </div>
+        )}
+      </Modal>
+
+      <Modal
         opened={categoryModalOpen}
         onClose={() => {
           if (!categoryCreating) setCategoryModalOpen(false);
         }}
-        title="Add program category"
+        title={
+          editingCategory ? "Edit program category" : "Add program category"
+        }
         centered
         size="md"
         closeOnClickOutside={!categoryCreating}
@@ -394,12 +771,14 @@ export default function CataloguePage() {
           className="space-y-5"
           onSubmit={(event) => {
             event.preventDefault();
-            void handleCreateCategory();
+            void (editingCategory
+              ? handleUpdateCategory()
+              : handleCreateCategory());
           }}
         >
           <div>
             <Text fw={600} size="sm">
-              Category details
+              {editingCategory ? "Update category details" : "Category details"}
             </Text>
             <Text c="dimmed" size="xs" mt={4}>
               Categories organize platform programs and help clinics find the
@@ -446,7 +825,14 @@ export default function CataloguePage() {
           />
 
           {categoryCreateError && (
-            <Alert color="red" title="Unable to create category">
+            <Alert
+              color="red"
+              title={
+                editingCategory
+                  ? "Unable to update category"
+                  : "Unable to create category"
+              }
+            >
               {categoryCreateError}
             </Alert>
           )}
@@ -475,7 +861,7 @@ export default function CataloguePage() {
                 }
               >
                 {categoryCreating && <Loader size="xs" color="white" />}
-                Create category
+                {editingCategory ? "Save changes" : "Create category"}
               </button>
             </Group>
           </Group>

@@ -1,7 +1,10 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
+  Param,
+  Patch,
   Post,
   Query,
   Req,
@@ -21,9 +24,10 @@ import { AdminAuthGuard, type AdminRequest } from "../auth/auth.guard";
 import { SameOriginGuard } from "../auth/same-origin.guard";
 import { SuperAdminGuard } from "../pharmacy/super-admin.guard";
 import { ListProgramsQueryDto } from "./dto/list-programs-query.dto";
-import { ProgramService } from "./program.service";
-import { CreateProgramDto } from "./dto/create-program.dto";
 import { CreateProgramCategoryDto } from "./dto/create-program-category.dto";
+import { CreateProgramDto } from "./dto/create-program.dto";
+import { UpdateProgramCategoryDto } from "./dto/update-program-category.dto";
+import { ProgramService } from "./program.service";
 
 @ApiTags("Platform admin programs")
 @ApiCookieAuth("platform_admin_access")
@@ -43,6 +47,16 @@ export class ProgramController {
     );
   }
 
+  @Get("categories/all")
+  @ApiOperation({ summary: "List all program categories for management" })
+  @ApiOkResponse({ description: "Program categories retrieved." })
+  async listAllCategories() {
+    return apiSuccess(
+      await this.programService.listAllCategories(),
+      "Program categories retrieved successfully",
+    );
+  }
+
   @Post("categories")
   @ApiOperation({ summary: "Create a program category" })
   @ApiCreatedResponse({ description: "Program category created." })
@@ -53,6 +67,33 @@ export class ProgramController {
     return apiSuccess(
       await this.programService.createCategory(dto, request.admin),
       "Program category created successfully",
+    );
+  }
+
+  @Patch("categories/:uid")
+  @ApiOperation({ summary: "Update a program category" })
+  @ApiOkResponse({ description: "Program category updated." })
+  async updateCategory(
+    @Param("uid") uid: string,
+    @Body() dto: UpdateProgramCategoryDto,
+    @Req() request: AdminRequest,
+  ) {
+    return apiSuccess(
+      await this.programService.updateCategory(uid, dto, request.admin),
+      "Program category updated successfully",
+    );
+  }
+
+  @Delete("categories/:uid")
+  @ApiOperation({ summary: "Deactivate a program category" })
+  @ApiOkResponse({ description: "Program category deactivated." })
+  async deleteCategory(
+    @Param("uid") uid: string,
+    @Req() request: AdminRequest,
+  ) {
+    return apiSuccess(
+      await this.programService.deleteCategory(uid, request.admin),
+      "Program category deactivated successfully",
     );
   }
 

@@ -9,6 +9,7 @@ import { PrismaService } from "../../prisma/prisma.service";
 import type { ListProgramsQueryDto } from "./dto/list-programs-query.dto";
 import type { CreateProgramDto } from "./dto/create-program.dto";
 import type { CreateProgramCategoryDto } from "./dto/create-program-category.dto";
+import type { UpdateProgramCategoryDto } from "./dto/update-program-category.dto";
 import {
   CreatedByUserType,
   Status,
@@ -24,6 +25,108 @@ export class ProgramService {
       orderBy: [{ name: "asc" }, { uid: "asc" }],
       select: { uid: true, code: true, name: true, status: true },
     });
+  }
+
+  async listAllCategories() {
+    const categories = await this.prisma.program_category.findMany({
+      orderBy: [{ name: "asc" }, { uid: "asc" }],
+      select: {
+        id: true,
+        uid: true,
+        code: true,
+        name: true,
+        status: true,
+        created_at: true,
+        updated_at: true,
+        created_by: true,
+        created_by_user_type: true,
+        updated_by: true,
+        updated_by_user_type: true,
+        _count: { select: { programs: true } },
+      },
+    });
+
+    return categories.map((category) => ({
+      id: category.id,
+      uid: category.uid,
+      code: category.code,
+      name: category.name,
+      status: category.status,
+      createdAt: category.created_at,
+      updatedAt: category.updated_at,
+      createdBy: category.created_by,
+      createdByUserType: category.created_by_user_type,
+      updatedBy: category.updated_by,
+      updatedByUserType: category.updated_by_user_type,
+      programCount: category._count.programs,
+    }));
+  }
+
+  async updateCategory(
+    uid: string,
+    dto: UpdateProgramCategoryDto,
+    admin: { uid: string },
+  ) {
+    const category = await this.prisma.program_category.findUnique({
+      where: { uid },
+      select: { uid: true },
+    });
+    if (!category) throw new NotFoundException("Program category not found");
+
+    try {
+      return await this.prisma.program_category.update({
+        where: { uid },
+        data: {
+          ...(dto.code !== undefined ? { code: dto.code } : {}),
+          ...(dto.name !== undefined ? { name: dto.name } : {}),
+          ...(dto.status !== undefined ? { status: dto.status } : {}),
+          updated_by: admin.uid,
+          updated_by_user_type: CreatedByUserType.SUPER_ADMIN,
+        },
+        select: {
+          id: true,
+          uid: true,
+          code: true,
+          name: true,
+          status: true,
+          created_at: true,
+          updated_at: true,
+        },
+      });
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === "P2002"
+      ) {
+        const target = error.meta?.target;
+        throw new ConflictException(
+          Array.isArray(target) && target.includes("name")
+            ? "A program category with this name already exists"
+            : "A program category with this code already exists",
+        );
+      }
+      throw error;
+    }
+  }
+
+  async deleteCategory(uid: string, admin: { uid: string }) {
+    const category = await this.prisma.program_category.findUnique({
+      where: { uid },
+      select: { uid: true, status: true },
+    });
+    if (!category) throw new NotFoundException("Program category not found");
+
+    const updated = await this.prisma.program_category.update({
+      where: { uid },
+      data: {
+        status: Status.INACTIVE,
+        updated_by: admin.uid,
+        updated_by_user_type: CreatedByUserType.SUPER_ADMIN,
+      },
+      select: { uid: true, name: true, status: true },
+    });
+
+    return { ...updated, deleted: true };
   }
 
   async createCategory(dto: CreateProgramCategoryDto, admin: { uid: string }) {
