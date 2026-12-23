@@ -70,6 +70,6 @@ The build creates the Next.js application and compiles the NestJS server. Run th
 - [Clinic onboarding flow](implementation_plan/clinic-onboarding-flow.md)
 - [Admin program flow](implementation_plan/admin-program-flow.md)
 - [Patient flow](implementation_plan/patient-flow.md)
-- [Project flow summary](implementation_plan/project-flow-summary.md)
+- [Project flow](implementation_plan/project-flow.md)
 - [Database schema plan](DATABASE_SCHEMA_PLAN.md)
 - [Portal prototypes](documentation/InspirelyMD%20Prototypes/)
