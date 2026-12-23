@@ -78,3 +78,33 @@ export class LoginAttemptsResponseDto {
   @ApiProperty({ type: [LoginAttemptDto] })
   data!: LoginAttemptDto[];
 }
+
+export class AdminListItemDto {
+  @ApiProperty()
+  uid!: string;
+
+  @ApiProperty()
+  name!: string;
+
+  @ApiProperty({ format: "email" })
+  email!: string;
+
+  @ApiProperty({ enum: ["ADMIN", "SUPER_ADMIN"] })
+  type!: string;
+
+  @ApiProperty({ enum: ["ACTIVE", "INACTIVE"] })
+  status!: string;
+
+  @ApiProperty({ type: String, format: "date-time" })
+  created_at!: Date;
+
+  @ApiProperty({ type: String, format: "date-time", nullable: true })
+  deleted_at!: Date | null;
+}
+export class AdminsResponseDto {
+  @ApiProperty({ example: true })
+  success!: boolean;
+
+  @ApiProperty({ type: [AdminListItemDto] })
+  data!: AdminListItemDto[];
+}
