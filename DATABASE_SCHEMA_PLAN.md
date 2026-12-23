@@ -14,7 +14,7 @@ These type-and-UID pairs are polymorphic and cannot be enforced by a conventiona
 
 ## Tenant scope convention
 
-The tenant columns below describe a proposed design, not proof of implementation. Center-scoped records require `central_account_uid`, `organization_uid`, and `center_uid`. Account- and organization-scoped records carry only applicable levels. Platform-shared providers, pharmacies and reference data do not belong to one center. Organization-owned forms and programs require account and organization UIDs; platform-owned records leave them empty.
+The tenant columns below describe a proposed design, not proof of implementation. Center-scoped records require `central_account_uid`, `organization_uid`, and `center_uid`. Account- and organization-scoped records carry only applicable levels. Platform-shared providers, pharmacies, patient portal accounts and reference data do not belong to one center. Organization-owned forms and programs require account and organization UIDs; platform-owned records leave them empty.
 
 Optional tenant UIDs on onboarding, finance, document, notification and integration records represent context when there is one applicable tenant. A platform-level or cross-tenant record may not have one tenant; related allocations and source records retain their own scope. A null tenant UID must never grant access to every tenant. Authorize access using the authenticated actor and authoritative relationships.
 
@@ -402,6 +402,16 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | updated_by_user_type? | —                 |
 | created_at            | 2026-12-12T00:00Z |
 
+## Patient portal signup and center linking — proposed
+
+1. A clinic creates its center-scoped `patient` and address; it may issue a `patient_invitation` for that specific record. Creating a record does not create portal access.
+2. The patient verifies a phone or email with an OTP. An invitation is validated separately and is not, by itself, proof of record ownership.
+3. Create or authenticate the platform `patient_account` and verified `patient_auth_identity`. After the approved identity checks, create an active `patient_account_link` to the center record, or create a `patient_link_request` for authorized clinic review.
+4. A patient who signs up without an invitation may request linking. Matching phone, email or demographics only identifies candidates; it never grants access or reveals another center's information before verification. No match, an ambiguous match or a rejected request must follow the approved review and support process.
+5. A patient can link records at multiple centers. The portal displays only successfully linked centers and checks the active link on every request. Center records and clinical data remain separate; do not automatically merge records.
+
+**Pending:** Agree on identity-proofing evidence, consent or other applicable authorization, manual review and recovery policies, link revocation and correction, shared or reassigned numbers, and legal guardian/dependent access. Secure delivery of invitations and OTPs is also required. The prototypes illustrate SMS invitations and email or SMS verification; they do not establish these linking decisions.
+
 ### patient
 
 **Usage:** Stores a patient's demographic and contact record within a clinic center; it does not itself grant portal access.
@@ -425,6 +435,8 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | updated_by?           | —                 |
 | updated_by_user_type? | —                 |
 | created_at            | 2026-12-12T00:00Z |
+
+**Rules:** The tenant UIDs identify the owning center and its parents. This is a center-specific clinical record, not the platform login account. The same person can have separate records at different centers; matching contact details alone never links or merges them.
 
 ### patient_address
 
@@ -452,21 +464,35 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | updated_by_user_type? | —                 |
 | created_at            | 2026-12-12T00:00Z |
 
-### patient_auth_identity
+### patient_account — proposed
 
-**Usage:** Stores a patient login identifier, such as an email or phone number, and its verification state; it links access credentials to the patient record.
+**Usage:** Identifies a person who can sign in to the patient portal across centers. It is platform-scoped and contains no clinic-specific medical record.
+
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | PA01              |
+| status                | ACTIVE            |
+| created_by            | —                 |
+| created_by_user_type  | SYSTEM            |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-12T00:00Z |
+| updated_at            | 2026-12-12T00:00Z |
+
+**Rules:** Account creation and verification do not by themselves grant access to any center record. Access requires an active, verified `patient_account_link`. Disabling an account blocks its sessions without deleting the center's clinical records. Proxy or dependent access requires a separate authorization design.
+
+### patient_auth_identity — proposed redesign
+
+**Usage:** Stores a verified email or phone login identifier for a platform patient account.
 
 | Column                | Example value        |
 | --------------------- | -------------------- |
 | id                    | 1                    |
 | uid                   | AUTH01               |
-| central_account_uid   | CA01                 |
-| organization_uid      | ORG01                |
-| center_uid            | C01                  |
-| patient_uid           | P01                  |
-| verification          | verified             |
-| status                | —                    |
-| channel               | email                |
+| patient_account_uid   | PA01                 |
+| status                | ACTIVE               |
+| channel               | EMAIL                |
 | normalized_identifier | patient@example.test |
 | verified_at?          | —                    |
 | created_by            | -                    |
@@ -475,7 +501,89 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | updated_by_user_type? | —                    |
 | created_at            | 2026-12-12T00:00Z    |
 
-### patient_session
+**Rules:** `patient_account_uid` references `patient_account.uid`. Normalize identifiers consistently by channel. An active verified identifier belongs to at most one account; enforce uniqueness on the normalized channel and identifier for active verified identities. New or changed identifiers must be verified before use. Reassignment, replacement, recovery and identity-retirement rules require a reviewed process and must not transfer existing record access automatically. Do not expose whether an identifier exists through public responses.
+
+### patient_account_link — proposed
+
+**Usage:** Grants one patient account access to a specific center patient record after identity checks.
+
+| Column                | Example value         |
+| --------------------- | --------------------- |
+| id                    | 1                     |
+| uid                   | PAL01                 |
+| patient_account_uid   | PA01                  |
+| central_account_uid   | CA01                  |
+| organization_uid      | ORG01                 |
+| center_uid            | C01                   |
+| patient_uid           | P01                   |
+| status                | ACTIVE                |
+| verification_method   | INVITATION_AND_REVIEW |
+| verified_at           | 2026-12-12T10:00Z     |
+| revoked_at?           | —                     |
+| created_by            | —                     |
+| created_by_user_type  | SYSTEM                |
+| updated_by?           | —                     |
+| updated_by_user_type? | —                     |
+| created_at            | 2026-12-12T10:00Z     |
+
+**Rules:** `patient_account_uid` references `patient_account.uid`; the patient UID and tenant UIDs must identify the same center record. Only one active self-access link may exist per center patient record; reject duplicate active account/record links and retain revoked links for history. Only active links to an active account and patient permit access. Verify authorization for the requested center and patient on every request, regardless of hostname or session. Revoke access without deleting the clinic record. Proxy/dependent access is not modeled by this self-access rule.
+
+### patient_link_request — proposed
+
+**Usage:** Tracks a request to link an account to an existing center patient record when additional verification or staff review is needed.
+
+| Column                  | Example value     |
+| ----------------------- | ----------------- |
+| id                      | 1                 |
+| uid                     | PLR01             |
+| patient_account_uid     | PA01              |
+| central_account_uid     | CA01              |
+| organization_uid        | ORG01             |
+| center_uid              | C01               |
+| patient_uid             | P01               |
+| patient_invitation_uid? | PINV01            |
+| status                  | PENDING           |
+| verification_method?    | —                 |
+| review_notes?           | —                 |
+| reviewed_by?            | —                 |
+| reviewed_by_user_type?  | —                 |
+| reviewed_at?            | —                 |
+| created_by              | —                 |
+| created_by_user_type    | SYSTEM            |
+| updated_by?             | —                 |
+| updated_by_user_type?   | —                 |
+| created_at              | 2026-12-12T10:00Z |
+
+**Rules:** The account, patient and optional invitation reference their UID columns; the patient and invitation must match the same tenant and each other. Staff review is restricted to authorized users of that center. A request is not an access grant: create an active link only after the required checks succeed. Log decisions without exposing candidate center names or health data to an unverified requester. Define review evidence, expiration, duplicate-request handling and correction/appeal procedures before implementation.
+
+### patient_invitation — proposed
+
+**Usage:** Invites a patient to claim one center patient record and begin portal access; paperwork invitations remain separate.
+
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | PINV01            |
+| central_account_uid   | CA01              |
+| organization_uid      | ORG01             |
+| center_uid            | C01               |
+| patient_uid           | P01               |
+| channel               | SMS               |
+| destination_snapshot  | +15550000000      |
+| token_hash            | secure-hash       |
+| status                | PENDING           |
+| expires_at            | 2026-12-12T18:00Z |
+| consumed_at?          | —                 |
+| revoked_at?           | —                 |
+| created_by            | U01               |
+| created_by_user_type  | ORGANIZATION_USER |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-12T10:00Z |
+
+**Rules:** The patient and tenant UIDs must identify the same record. Store only a hash of a high-entropy, single-use invitation token; expire and revoke tokens, and consume atomically. Protect the destination snapshot and avoid displaying it or patient details before verification. Possession of an invitation or phone OTP alone does not grant record access: require the approved identity checks before linking. Resending or changing the destination must invalidate prior usable invitations as defined by policy. Log delivery status separately from access approval.
+
+### patient_session — proposed redesign
 
 **Usage:** Tracks an authenticated patient session.
 
@@ -483,10 +591,7 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | ------------------------- | ----------------- |
 | id                        | 1                 |
 | uid                       | SESSION01         |
-| central_account_uid       | CA01              |
-| organization_uid          | ORG01             |
-| center_uid                | C01               |
-| patient_uid               | P01               |
+| patient_account_uid       | PA01              |
 | refresh_token_hash        | hash-example      |
 | expires_at                | 2026-12-12T18:00Z |
 | patient_auth_identity_uid | AUTH01            |
@@ -498,6 +603,8 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | updated_by?               | —                 |
 | updated_by_user_type?     | —                 |
 | created_at                | 2026-12-12T00:00Z |
+
+**Rules:** The account and identity UIDs must reference the same active account. Store only refresh-token hashes, rotate tokens and revoke session families on replay. A session authenticates the account; it does not grant access to every center. Resolve the requested center and check an active account link and patient status for each protected request. Define domain and cookie scope, expiration and recovery before implementation.
 
 ### program_category — proposed
 
@@ -825,6 +932,8 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 ### intake_invitation
 
 **Usage:** Stores an expiring, revocable invitation that lets a patient access assigned paperwork; linked form requests identify the forms.
+
+**Rules:** This invitation is for assigned form requests, not a general patient portal account link. Verify its intended patient and center scope, apply the required identity checks, and do not treat possession of the invitation as consent or as access to all patient records.
 
 | Column                | Example value     |
 | --------------------- | ----------------- |
@@ -3232,29 +3341,32 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | updated_by_user_type?    | —                 |
 | created_at               | 2026-12-12T00:00Z |
 
-### patient_otp_challenge
+### patient_otp_challenge — proposed redesign
 
 **Usage:** Tracks a time-limited patient verification challenge without storing its raw code.
 
-| Column                    | Example value     |
-| ------------------------- | ----------------- |
-| id                        | 1                 |
-| uid                       | POTP01            |
-| central_account_uid       | CA01              |
-| organization_uid          | ORG01             |
-| center_uid                | C01               |
-| patient_auth_identity_uid | AUTH01            |
-| purpose                   | login             |
-| challenge_hash            | secure-hash       |
-| expires_at                | 2026-12-12T18:05Z |
-| attempts                  | 0                 |
-| consumed_at?              | —                 |
-| revoked_at?               | —                 |
-| created_by                | -                 |
-| created_by_user_type      | system            |
-| updated_by?               | —                 |
-| updated_by_user_type?     | —                 |
-| created_at                | 2026-12-12T00:00Z |
+| Column                     | Example value     |
+| -------------------------- | ----------------- |
+| id                         | 1                 |
+| uid                        | POTP01            |
+| patient_auth_identity_uid? | AUTH01            |
+| patient_invitation_uid?    | PINV01            |
+| channel                    | SMS               |
+| destination_snapshot       | +15550000000      |
+| purpose                    | SIGNUP            |
+| challenge_hash             | keyed-hash        |
+| expires_at                 | 2026-12-12T18:05Z |
+| attempts                   | 0                 |
+| max_attempts               | 5                 |
+| consumed_at?               | —                 |
+| revoked_at?                | —                 |
+| created_by                 | -                 |
+| created_by_user_type       | system            |
+| updated_by?                | —                 |
+| updated_by_user_type?      | —                 |
+| created_at                 | 2026-12-12T00:00Z |
+
+**Rules:** A signup challenge can exist before an account or identity; do not create a verified identity or link until verification succeeds. If an identity or invitation is present, validate that the channel and destination match its intended purpose and context. Protect the destination and store only a server-keyed verifier for the low-entropy code; never store or log the raw code. Expire challenges, limit attempts and resends, invalidate prior challenges when appropriate, and consume each successful challenge atomically once. Use generic public responses to avoid account or clinic enumeration. Phone verification proves control of a channel at that time, not ownership of a clinical record. Set expiry, limits, delivery and recovery policies before implementation.
 
 ### organization_user_otp_challenge
 

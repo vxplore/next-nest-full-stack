@@ -25,6 +25,21 @@ const statusStyles: Record<
   },
 };
 
+const sexStyles: Record<string, { label: string; className: string }> = {
+  MALE: {
+    label: "Male",
+    className: "bg-blue-50 text-blue-700 border-blue-200",
+  },
+  FEMALE: {
+    label: "Female",
+    className: "bg-pink-50 text-pink-700 border-pink-200",
+  },
+  OTHER: {
+    label: "Other",
+    className: "bg-purple-50 text-purple-700 border-purple-200",
+  },
+};
+
 type PatientsTableProps = {
   rows: PatientRow[];
   isLoading: boolean;
@@ -92,6 +107,7 @@ export default function PatientsTable({
             ) : (
               rows.map((patient) => {
                 const badge = statusStyles[patient.status];
+                const sexBadge = patient.sex ? sexStyles[patient.sex] : null;
                 return (
                   <tr
                     key={patient.id}
@@ -114,8 +130,16 @@ export default function PatientsTable({
                     <td className="px-4 py-3.5 text-copy">
                       {formatDate(patient.dob)}
                     </td>
-                    <td className="px-4 py-3.5 text-copy">
-                      {patient.sex ?? "—"}
+                    <td className="px-4 py-3.5">
+                      {sexBadge ? (
+                        <span
+                          className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${sexBadge.className}`}
+                        >
+                          {sexBadge.label}
+                        </span>
+                      ) : (
+                        <span className="text-muted">—</span>
+                      )}
                     </td>
                     <td className="px-4 py-3.5 text-copy">
                       {[patient.city, patient.state]
