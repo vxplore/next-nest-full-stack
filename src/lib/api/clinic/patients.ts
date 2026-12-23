@@ -41,6 +41,7 @@ export async function fetchPatientOptions(
   search = "",
   signal?: AbortSignal,
 ): Promise<PatientOption[]> {
+  // todo: Implement GET /clinic/patients/options with tenant-scoped results.
   const qs = new URLSearchParams({ limit: "50" });
   if (search.trim()) qs.set("search", search.trim());
 
@@ -59,6 +60,7 @@ export async function fetchPatientOptions(
 export async function sendPatientMagicLink(
   payload: SendMagicLinkPayload,
 ): Promise<SendMagicLinkResponse> {
+  // todo: Implement an authorized, expiring, one-time magic-link endpoint.
   const res = await api.post<SendMagicLinkResponse>(
     `/clinic/patients/${encodeURIComponent(payload.patientId)}/magic-link`,
     payload,

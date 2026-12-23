@@ -6,6 +6,8 @@ import { AppModule } from "./modules/app.module";
 import { registerNextServices } from "./next-services";
 
 async function bootstrap() {
+  // todo: Validate required configuration at startup and add readiness/shutdown
+  // hooks for the database, Next.js integration, and Nest application.
   const app = await NestFactory.create(AppModule);
   app.useGlobalPipes(
     new ValidationPipe({
