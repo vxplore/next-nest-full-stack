@@ -50,6 +50,11 @@ const menuItems = [
     icon: IconMapPinned,
   },
   {
+    name: "Catalogue & pricing",
+    path: "/super-admin/catalogue",
+    icon: IconTag,
+  },
+  {
     name: "Manage Admin",
     path: "/super-admin/create-admin",
     icon: IconUserShield,
