@@ -1,0 +1,20 @@
+import { ApiProperty } from "@nestjs/swagger";
+import { Transform } from "class-transformer";
+import { IsNotEmpty, IsString, MaxLength, Matches } from "class-validator";
+
+export class CreateProgramDto {
+  @ApiProperty({ example: "GLP-1 Weight Loss — Semaglutide", maxLength: 150 })
+  @IsString()
+  @Transform(({ value }) => (typeof value === "string" ? value.trim() : value))
+  @IsNotEmpty()
+  @Matches(/\S/, { message: "Program name must not be blank" })
+  @MaxLength(150)
+  name!: string;
+
+  @ApiProperty({ example: "category-uid" })
+  @IsString()
+  @Transform(({ value }) => (typeof value === "string" ? value.trim() : value))
+  @IsNotEmpty()
+  @MaxLength(100)
+  programCategoryUid!: string;
+}

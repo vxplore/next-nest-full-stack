@@ -1,11 +1,72 @@
-import { Injectable } from "@nestjs/common";
+import { Injectable, NotFoundException } from "@nestjs/common";
 import { PrismaService } from "../../prisma/prisma.service";
 
 import type { ListProgramsQueryDto } from "./dto/list-programs-query.dto";
+import type { CreateProgramDto } from "./dto/create-program.dto";
+import {
+  CreatedByUserType,
+  Status,
+} from "../../../../prisma/generated/prisma/enums";
 
 @Injectable()
 export class ProgramService {
   constructor(private readonly prisma: PrismaService) {}
+
+  async listCategories() {
+    return this.prisma.program_category.findMany({
+      where: { status: Status.ACTIVE },
+      orderBy: [{ name: "asc" }, { uid: "asc" }],
+      select: { uid: true, code: true, name: true, status: true },
+    });
+  }
+
+  async createProgram(dto: CreateProgramDto, admin: { uid: string }) {
+    const category = await this.prisma.program_category.findFirst({
+      where: { uid: dto.programCategoryUid, status: Status.ACTIVE },
+      select: { uid: true },
+    });
+    if (!category) {
+      throw new NotFoundException("Active program category not found");
+    }
+
+    return this.prisma.$transaction(async (transaction) => {
+      const program = await transaction.program.create({
+        data: {
+          owner_type: "PLATFORM",
+          program_category_uid: category.uid,
+          name: dto.name,
+          status: "DRAFT",
+          created_by: admin.uid,
+          created_by_user_type: CreatedByUserType.SUPER_ADMIN,
+          versions: {
+            create: {
+              version_no: 1,
+              status: "DRAFT",
+              created_by: admin.uid,
+              created_by_user_type: CreatedByUserType.SUPER_ADMIN,
+            },
+          },
+        },
+        select: {
+          uid: true,
+          name: true,
+          status: true,
+          program_category: { select: { uid: true, name: true } },
+          versions: {
+            select: { uid: true, version_no: true, status: true },
+          },
+        },
+      });
+
+      return {
+        uid: program.uid,
+        name: program.name,
+        category: program.program_category,
+        status: program.status,
+        version: program.versions[0],
+      };
+    });
+  }
 
   async listPrograms(query: ListProgramsQueryDto) {
     const where = {
