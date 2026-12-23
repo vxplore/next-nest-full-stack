@@ -23,6 +23,7 @@ import { SuperAdminGuard } from "../pharmacy/super-admin.guard";
 import { ListProgramsQueryDto } from "./dto/list-programs-query.dto";
 import { ProgramService } from "./program.service";
 import { CreateProgramDto } from "./dto/create-program.dto";
+import { CreateProgramCategoryDto } from "./dto/create-program-category.dto";
 
 @ApiTags("Platform admin programs")
 @ApiCookieAuth("platform_admin_access")
@@ -39,6 +40,19 @@ export class ProgramController {
     return apiSuccess(
       await this.programService.listCategories(),
       "Program categories retrieved successfully",
+    );
+  }
+
+  @Post("categories")
+  @ApiOperation({ summary: "Create a program category" })
+  @ApiCreatedResponse({ description: "Program category created." })
+  async createCategory(
+    @Body() dto: CreateProgramCategoryDto,
+    @Req() request: AdminRequest,
+  ) {
+    return apiSuccess(
+      await this.programService.createCategory(dto, request.admin),
+      "Program category created successfully",
     );
   }
 
