@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import "@mantine/core/styles.css";
+import { MantineProvider } from "@mantine/core";
 import { IBM_Plex_Mono, IBM_Plex_Sans } from "next/font/google";
 import "./globals.css";
 
@@ -22,8 +24,8 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${plexSans.variable} ${plexMono.variable}`}>
-      <body className="min-h-screen bg-canvas font-sans text-sm leading-[1.5] text-ink antialiased">
-        {children}
+      <body className="min-h-screen bg-canvas font-sans text-sm leading-normal text-ink antialiased">
+        <MantineProvider>{children}</MantineProvider>
       </body>
     </html>
   );

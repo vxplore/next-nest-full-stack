@@ -10,12 +10,13 @@ exports.ClinicPatientModule = void 0;
 const common_1 = require("@nestjs/common");
 const patient_controller_1 = require("./patient.controller");
 const patient_service_1 = require("./patient.service");
+const prisma_module_1 = require("../../prisma/prisma.module");
 let ClinicPatientModule = class ClinicPatientModule {
 };
 exports.ClinicPatientModule = ClinicPatientModule;
 exports.ClinicPatientModule = ClinicPatientModule = __decorate([
     (0, common_1.Module)({
-        imports: [],
+        imports: [prisma_module_1.PrismaModule],
         controllers: [patient_controller_1.ClinicPatientController],
         providers: [patient_service_1.ClinicPatientService],
         exports: [patient_service_1.ClinicPatientService],

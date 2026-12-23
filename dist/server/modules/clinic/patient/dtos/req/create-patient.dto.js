@@ -140,7 +140,7 @@ __decorate([
     __metadata("design:type", Boolean)
 ], CreatePatientDto.prototype, "sendInvite", void 0);
 __decorate([
-    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsDefined)(),
     (0, class_validator_1.ValidateNested)(),
     (0, class_transformer_1.Type)(() => CreatePatientAddressDto),
     __metadata("design:type", CreatePatientAddressDto)

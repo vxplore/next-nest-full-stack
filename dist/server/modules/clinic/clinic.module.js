@@ -10,11 +10,12 @@ exports.ClinicModule = void 0;
 const common_1 = require("@nestjs/common");
 const clinic_auth_module_1 = require("./auth/clinic-auth.module");
 const onboarding_module_1 = require("./onboarding/onboarding.module");
+const patient_module_1 = require("./patient/patient.module");
 let ClinicModule = class ClinicModule {
 };
 exports.ClinicModule = ClinicModule;
 exports.ClinicModule = ClinicModule = __decorate([
     (0, common_1.Module)({
-        imports: [clinic_auth_module_1.ClinicAuthModule, onboarding_module_1.OnboardingModule],
+        imports: [clinic_auth_module_1.ClinicAuthModule, onboarding_module_1.OnboardingModule, patient_module_1.ClinicPatientModule],
     })
 ], ClinicModule);

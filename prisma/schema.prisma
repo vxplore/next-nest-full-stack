@@ -178,7 +178,7 @@ model platform_admin_login_attempt {
   session_uid String?        @unique
   session     admin_session? @relation("LoginAttemptSession", fields: [session_uid], references: [uid], onDelete: SetNull)
 
-  created_by           Int?
+  created_by           String?
   created_by_user_type CreatedByUserType?
   created_at           DateTime           @default(now())
 
@@ -220,7 +220,7 @@ model onboarding_application {
 
   created_at           DateTime           @default(now())
   updated_at           DateTime           @updatedAt
-  created_by           Int?
+  created_by           String?
   created_by_user_type CreatedByUserType?
 
   events                onboarding_event[]
@@ -247,7 +247,7 @@ model onboarding_event {
   actor_id             Int?
   metadata             Json?
   occurred_at          DateTime            @default(now())
-  created_by           Int?
+  created_by           String?
   created_by_user_type CreatedByUserType?
   created_at           DateTime            @default(now())
 
@@ -281,7 +281,7 @@ model onboarding_provisioning_attempt {
   error_message        String?
   started_at           DateTime?
   completed_at         DateTime?
-  created_by           Int?
+  created_by           String?
   created_by_user_type CreatedByUserType?
   created_at           DateTime                  @default(now())
 
@@ -302,7 +302,7 @@ model central_account {
 
   name                 String?
   status               Status             @default(ACTIVE)
-  created_by           Int?
+  created_by           String?
   created_by_user_type CreatedByUserType?
   created_at           DateTime           @default(now())
   updated_at           DateTime           @updatedAt
@@ -332,7 +332,7 @@ model organization {
 
   name                 String
   status               Status             @default(ACTIVE)
-  created_by           Int?
+  created_by           String?
   created_by_user_type CreatedByUserType?
   created_at           DateTime           @default(now())
   updated_at           DateTime           @updatedAt
@@ -367,7 +367,7 @@ model center {
   email                String
   phone                String?
   status               Status             @default(ACTIVE)
-  created_by           Int?
+  created_by           String?
   created_by_user_type CreatedByUserType?
   created_at           DateTime           @default(now())
   updated_at           DateTime           @updatedAt
@@ -400,7 +400,7 @@ model organization_user {
   last_login_at        DateTime?
   created_at           DateTime             @default(now())
   updated_at           DateTime             @updatedAt
-  created_by           Int?
+  created_by           String?
   created_by_user_type CreatedByUserType?
 
   owned_central_accounts central_account[]                       @relation("CentralAccountOwner")
@@ -437,7 +437,7 @@ model organization_user_access {
   status               Status                 @default(ACTIVE)
   valid_from           DateTime?
   valid_to             DateTime?
-  created_by           Int?
+  created_by           String?
   created_by_user_type CreatedByUserType?
   created_at           DateTime               @default(now())
   updated_at           DateTime               @updatedAt
@@ -467,7 +467,7 @@ model organization_user_organization_access {
   status               Status                 @default(ACTIVE)
   valid_from           DateTime?
   valid_to             DateTime?
-  created_by           Int?
+  created_by           String?
   created_by_user_type CreatedByUserType?
   created_at           DateTime               @default(now())
   updated_at           DateTime               @updatedAt
@@ -529,7 +529,7 @@ model organization_user_invitation {
   accepted_user_uid String?
   accepted_user     organization_user? @relation("InvitationAcceptedUser", fields: [accepted_user_uid], references: [uid], onDelete: SetNull)
 
-  created_by           Int?
+  created_by           String?
   created_by_user_type CreatedByUserType?
   created_at           DateTime           @default(now())
   updated_at           DateTime           @updatedAt
@@ -720,7 +720,7 @@ model patient_address {
   is_default     Boolean            @default(false)
   status         Status             @default(ACTIVE)
 
-  created_by           Int?
+  created_by           String?
   created_by_user_type CreatedByUserType?
   created_at           DateTime           @default(now())
   updated_at           DateTime           @updatedAt

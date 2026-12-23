@@ -361,7 +361,7 @@ let OnboardingService = OnboardingService_1 = class OnboardingService {
                         actor_type: "PLATFORM_ADMIN",
                         actor_id: admin.id,
                         metadata: { centralAccountUid: account.uid },
-                        created_by: admin.id,
+                        created_by: adminUid,
                         created_by_user_type: "PLATFORM_ADMIN",
                     },
                 });

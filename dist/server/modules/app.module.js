@@ -16,6 +16,11 @@ const prisma_module_1 = require("./prisma/prisma.module");
 const auth_module_1 = require("./admin/auth/auth.module");
 const clinic_module_1 = require("./clinic/clinic.module");
 const pharmacy_module_1 = require("./admin/pharmacy/pharmacy.module");
+const centralAccount_module_1 = require("./admin/centralAccount/centralAccount.module");
+const center_module_1 = require("./admin/center/center.module");
+const organization_module_1 = require("./admin/organization/organization.module");
+const organizationUser_module_1 = require("./admin/organizationUser/organizationUser.module");
+const clinic_auth_module_1 = require("./clinic/auth/clinic-auth.module");
 let AppModule = class AppModule {
     configure(consumer) {
         consumer.apply(logger_middleware_1.LoggerMiddleware).forRoutes("api/*");
@@ -32,8 +37,13 @@ exports.AppModule = AppModule = __decorate([
             prisma_module_1.PrismaModule,
             // TasksModule,
             auth_module_1.AuthModule,
+            clinic_auth_module_1.ClinicAuthModule,
             clinic_module_1.ClinicModule,
             pharmacy_module_1.PharmacyModule,
+            centralAccount_module_1.CentralAccountModule,
+            center_module_1.CenterModule,
+            organization_module_1.OrganizationModule,
+            organizationUser_module_1.OrganizationUserModule,
             next_module_1.NextModule,
         ],
     })
