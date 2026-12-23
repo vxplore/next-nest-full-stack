@@ -17,14 +17,25 @@ import { useEffect, useMemo, useState } from "react";
 type ProgramStatus = "DRAFT" | "ACTIVE" | "INACTIVE" | "ARCHIVED";
 type ProgramVersionStatus = "DRAFT" | "PUBLISHED" | "RETIRED" | "ARCHIVED";
 type ProgramListItem = {
+  id: number;
   uid: string;
+  centralAccountUid: string | null;
+  organizationUid: string | null;
+  ownerType: "PLATFORM" | "ORGANIZATION";
+  categoryUid: string;
+  categoryCode: string;
   name: string;
-  category: string;
   status: ProgramStatus;
+  createdBy: string | null;
+  createdByUserType: string | null;
+  updatedBy: string | null;
+  updatedByUserType: string | null;
+  createdAt: string;
+  updatedAt: string;
+  category: string;
   latestVersion: number | null;
   latestVersionStatus: ProgramVersionStatus | null;
   activeCenters: number;
-  createdAt: string;
   coursesLabel?: string | null;
   intakeCheckInLabel?: string | null;
 };
@@ -656,9 +667,13 @@ export default function CataloguePage() {
                     <tr
                       key={program.uid}
                       className="transition-colors hover:bg-slate-50/80"
+                      title={`Program UID: ${program.uid}\nCategory code: ${program.categoryCode}\nCreated: ${new Date(program.createdAt).toLocaleString()}`}
                     >
                       <td className="px-4 py-3 font-semibold text-slate-900">
-                        {program.name}
+                        <div>{program.name}</div>
+                        <div className="mt-0.5 font-mono text-[10px] font-normal text-slate-400">
+                          ID {program.id} · {program.uid}
+                        </div>
                       </td>
                       <td className="px-4 py-3">
                         <span
