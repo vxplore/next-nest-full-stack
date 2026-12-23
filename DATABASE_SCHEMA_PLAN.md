@@ -423,10 +423,9 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | central_account_uid   | CA01              |
 | organization_uid      | ORG01             |
 | center_uid            | C01               |
-| first_name            | Alex              |
-| last_name             | Johnson           |
+| name                  | Alex Johnson      |
 | dob                   | 1988-04-12        |
-| sex?                  | —                 |
+| gender?               | —                 |
 | phone?                | —                 |
 | email?                | —                 |
 | status                | active            |
