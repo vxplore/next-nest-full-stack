@@ -31,27 +31,62 @@ export type NavItem = {
   icon: ComponentType<NavIconProps>;
   badge?: number;
   badgeTone?: "default" | "danger";
+  disabled?: boolean;
 };
 
 export const clinicNavItems: NavItem[] = [
   { label: "Dashboard", href: "/clinic/dashboard", icon: IconLayoutDashboard },
   { label: "Patients", href: "/clinic/patients", icon: IconUsers },
-  { label: "Messages", href: "/clinic/messages", icon: IconMessage, badge: 3 },
-  { label: "Formulary", href: "/clinic/formulary", icon: IconPill },
+  {
+    label: "Messages",
+    href: "/clinic/messages",
+    icon: IconMessage,
+    badge: 3,
+    disabled: true,
+  },
+  {
+    label: "Formulary",
+    href: "/clinic/formulary",
+    icon: IconPill,
+    disabled: true,
+  },
   {
     label: "Visits",
     href: "/clinic/visits",
     icon: IconCalendarEvent,
     badge: 6,
+    disabled: true,
   },
-  { label: "Products", href: "/clinic/products", icon: IconPackage },
-  { label: "Labs", href: "/clinic/labs", icon: IconFlask, badge: 2 },
-  { label: "Forms", href: "/clinic/forms", icon: IconClipboardList },
-  { label: "Prescriptions", href: "/clinic/prescriptions", icon: IconFileText },
+  {
+    label: "Products",
+    href: "/clinic/products",
+    icon: IconPackage,
+    disabled: true,
+  },
+  {
+    label: "Labs",
+    href: "/clinic/labs",
+    icon: IconFlask,
+    badge: 2,
+    disabled: true,
+  },
+  {
+    label: "Forms",
+    href: "/clinic/forms",
+    icon: IconClipboardList,
+    disabled: true,
+  },
+  {
+    label: "Prescriptions",
+    href: "/clinic/prescriptions",
+    icon: IconFileText,
+    disabled: true,
+  },
   {
     label: "Integrations",
     href: "/clinic/integrations",
     icon: IconPlugConnected,
+    disabled: true,
   },
   {
     label: "Orders",
@@ -59,11 +94,42 @@ export const clinicNavItems: NavItem[] = [
     icon: IconBuildingHospital,
     badge: 4,
     badgeTone: "danger",
+    disabled: true,
   },
-  { label: "Subscriptions", href: "/clinic/subscriptions", icon: IconRefresh },
-  { label: "Billing", href: "/clinic/billing", icon: IconCreditCard },
-  { label: "Reports", href: "/clinic/reports", icon: IconReportAnalytics },
-  { label: "Marketing", href: "/clinic/marketing", icon: IconSpeakerphone },
-  { label: "Knowledge base", href: "/clinic/knowledge-base", icon: IconBook },
-  { label: "Settings", href: "/clinic/settings", icon: IconSettings },
+  {
+    label: "Subscriptions",
+    href: "/clinic/subscriptions",
+    icon: IconRefresh,
+    disabled: true,
+  },
+  {
+    label: "Billing",
+    href: "/clinic/billing",
+    icon: IconCreditCard,
+    disabled: true,
+  },
+  {
+    label: "Reports",
+    href: "/clinic/reports",
+    icon: IconReportAnalytics,
+    disabled: true,
+  },
+  {
+    label: "Marketing",
+    href: "/clinic/marketing",
+    icon: IconSpeakerphone,
+    disabled: true,
+  },
+  {
+    label: "Knowledge base",
+    href: "/clinic/knowledge-base",
+    icon: IconBook,
+    disabled: true,
+  },
+  {
+    label: "Settings",
+    href: "/clinic/settings",
+    icon: IconSettings,
+    disabled: true,
+  },
 ];

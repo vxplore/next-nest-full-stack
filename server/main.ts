@@ -6,6 +6,8 @@ import { AppModule } from "./modules/app.module";
 import { registerNextServices } from "./next-services";
 
 async function bootstrap() {
+  // todo: Validate required configuration at startup and add readiness/shutdown
+  // hooks for the database, Next.js integration, and Nest application.
   const app = await NestFactory.create(AppModule);
   app.useGlobalPipes(
     new ValidationPipe({
@@ -40,9 +42,11 @@ async function bootstrap() {
 
   registerNextServices(app);
 
-  await app.listen(3000);
+  const port = process.env.PORT || 3000;
+
+  await app.listen(port);
   console.log(
-    `Single Runtime Ready on http://localhost:3000 | Master PID: ${process.pid}`,
+    `Single Runtime Ready on http://localhost:${port} | Master PID: ${process.pid}`,
   );
 }
 

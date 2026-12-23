@@ -5,6 +5,7 @@ import {
   IsDefined,
   IsEmail,
   IsEnum,
+  IsNotEmpty,
   IsOptional,
   IsString,
   Length,
@@ -32,6 +33,7 @@ export class CreatePatientAddressDto {
 
   @IsString()
   @MaxLength(200)
+  @Matches(/\S/, { message: "addressLine1 must not be blank" })
   addressLine1!: string;
 
   @IsOptional()
@@ -41,6 +43,7 @@ export class CreatePatientAddressDto {
 
   @IsString()
   @MaxLength(100)
+  @Matches(/\S/, { message: "city must not be blank" })
   city!: string;
 
   @IsOptional()
@@ -69,14 +72,18 @@ export class CreatePatientAddressDto {
 export class CreatePatientDto {
   @IsString()
   @MaxLength(100)
+  @IsNotEmpty({ message: "First name is required" })
+  @Matches(/\S/, { message: "First name must not be blank" })
   firstName!: string;
 
   @IsString()
   @MaxLength(100)
+  @Matches(/\S/, { message: "Last name must not be blank" })
   lastName!: string;
 
   // Accepts an ISO date (YYYY-MM-DD).
   @IsDateString()
+  @IsNotEmpty({ message: "Date of birth is required" })
   dob!: string;
 
   @IsOptional()
@@ -86,6 +93,10 @@ export class CreatePatientDto {
 
   @IsString()
   @MaxLength(32)
+  @Matches(/\S/, { message: "mobile must not be blank" })
+  @Matches(/^[0-9+().\s-]{7,32}$/, {
+    message: "mobile must be a valid phone number",
+  })
   mobile!: string;
 
   @IsOptional()

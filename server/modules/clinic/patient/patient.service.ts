@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { BadRequestException, Injectable } from "@nestjs/common";
 import { PrismaService } from "../../prisma/prisma.service";
 import { CreatePatientDto } from "./dtos/req/create-patient.dto";
 import type { ClinicRequest } from "../auth/clinic-access.guard";
@@ -17,6 +17,18 @@ export class ClinicPatientService {
     createPatientDto: CreatePatientDto,
     clinicUser: NonNullable<ClinicRequest["clinicUser"]>,
   ) {
+    const dob = new Date(`${createPatientDto.dob}T00:00:00.000Z`);
+    const today = new Date();
+    const todayUtc = Date.UTC(
+      today.getUTCFullYear(),
+      today.getUTCMonth(),
+      today.getUTCDate(),
+    );
+    if (Number.isNaN(dob.getTime()) || dob.getTime() > todayUtc) {
+      throw new BadRequestException("Date of birth cannot be in the future");
+    }
+    // todo: Persist program and language, and honor sendInvite after the patient
+    // invitation delivery flow is implemented.
     const patient = await this.prisma.patient.create({
       data: {
         central_account_uid: clinicUser.centralAccountUid,
@@ -26,7 +38,7 @@ export class ClinicPatientService {
         last_name: createPatientDto.lastName.trim(),
         email: createPatientDto.email?.trim().toLowerCase() || null,
         phone: createPatientDto.mobile.trim(),
-        dob: new Date(createPatientDto.dob),
+        dob,
         sex: createPatientDto.sex?.trim() || null,
         created_by: clinicUser.uid,
         created_by_user_type: CreatedByUserType.ORGANIZATION_USER,
@@ -43,6 +55,8 @@ export class ClinicPatientService {
             postal_code: createPatientDto.address.postalCode?.trim() || null,
             country_code: createPatientDto.address.countryCode,
             is_default: createPatientDto.address.isDefault,
+            created_by: clinicUser.uid,
+            created_by_user_type: CreatedByUserType.ORGANIZATION_USER,
           },
         },
       },

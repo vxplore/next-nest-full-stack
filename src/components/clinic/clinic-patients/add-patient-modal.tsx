@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { IconX } from "@tabler/icons-react";
 import { createPatient } from "../../../lib/api/clinic/patients";
@@ -83,6 +83,18 @@ export default function AddPatientModal({
   const [language, setLanguage] = useState<PatientLanguage>("en");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    closeButtonRef.current?.focus();
+    const handleKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [open, onClose]);
 
   if (!open || typeof document === "undefined") return null;
 
@@ -146,6 +158,7 @@ export default function AddPatientModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="add-patient-title"
+      ref={dialogRef}
     >
       <div className="w-full max-w-[560px] rounded-xl border border-border-soft bg-surface p-6 shadow-card">
         <div className="flex items-start justify-between gap-4 border-b border-panel pb-4">
@@ -163,6 +176,7 @@ export default function AddPatientModal({
           <button
             type="button"
             onClick={onClose}
+            ref={closeButtonRef}
             aria-label="Close modal"
             className="grid size-8 place-items-center rounded-md text-muted hover:bg-panel hover:text-ink"
           >
@@ -358,9 +372,7 @@ export default function AddPatientModal({
               Language
             </span>
             <div className="grid grid-cols-2 gap-3">
-              <button
-                type="button"
-                onClick={() => setLanguage("en")}
+              <label
                 className={`flex items-center gap-2.5 rounded-lg border px-3 py-2.5 text-left text-xs font-medium ${
                   language === "en"
                     ? "border-ink bg-portal-accent-soft/60 text-ink"
@@ -370,16 +382,15 @@ export default function AddPatientModal({
                 <input
                   type="radio"
                   name="language"
+                  value="en"
                   checked={language === "en"}
                   onChange={() => setLanguage("en")}
                   className="accent-ink"
                 />
                 English
-              </button>
+              </label>
 
-              <button
-                type="button"
-                onClick={() => setLanguage("es")}
+              <label
                 className={`flex items-center gap-2.5 rounded-lg border px-3 py-2.5 text-left text-xs font-medium ${
                   language === "es"
                     ? "border-ink bg-portal-accent-soft/60 text-ink"
@@ -389,12 +400,13 @@ export default function AddPatientModal({
                 <input
                   type="radio"
                   name="language"
+                  value="es"
                   checked={language === "es"}
                   onChange={() => setLanguage("es")}
                   className="accent-ink"
                 />
                 Español
-              </button>
+              </label>
             </div>
           </div>
 

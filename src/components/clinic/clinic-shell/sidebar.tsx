@@ -13,6 +13,7 @@ type SidebarProps = {
 };
 
 export default function Sidebar({
+  // todo: Replace sample defaults with the authenticated clinic and user identity.
   clinicName = "Wellness Spot Weight Lo...",
   payerLabel = "Payer: Patient · Zira network",
   adminName = "Kelly Turner",
@@ -53,6 +54,22 @@ export default function Sidebar({
           {clinicNavItems.map((item) => {
             const isActive = pathname === item.href;
             const Icon = item.icon;
+            if (item.disabled) {
+              return (
+                <li key={item.href}>
+                  <span
+                    aria-disabled="true"
+                    title="This clinic feature is not available yet"
+                    className="flex items-center justify-between rounded-md px-3 py-2 text-[13px] font-medium text-muted opacity-60"
+                  >
+                    <span className="flex min-w-0 items-center gap-2.5">
+                      <Icon className="size-4 shrink-0" stroke={1.75} />
+                      <span className="truncate">{item.label}</span>
+                    </span>
+                  </span>
+                </li>
+              );
+            }
             return (
               <li key={item.href}>
                 <Link

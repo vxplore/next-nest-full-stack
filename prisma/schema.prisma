@@ -8,6 +8,37 @@ datasource db {
   provider = "postgresql"
 }
 
+enum ProgramOwnerType {
+  PLATFORM
+  ORGANIZATION
+}
+
+enum ProgramStatus {
+  DRAFT
+  ACTIVE
+  INACTIVE
+  ARCHIVED
+}
+
+enum ProgramVersionStatus {
+  DRAFT
+  PUBLISHED
+  RETIRED
+  ARCHIVED
+}
+
+enum ProgramPlanBillingType {
+  ONE_TIME
+  RECURRING
+}
+
+enum DurationUnit {
+  DAY
+  WEEK
+  MONTH
+  YEAR
+}
+
 enum Status {
   ACTIVE
   INACTIVE
@@ -307,17 +338,22 @@ model central_account {
   created_at           DateTime           @default(now())
   updated_at           DateTime           @updatedAt
 
-  organizations           organization[]
-  centers                 center[]
-  users                   organization_user[]                     @relation("CentralAccountUsers")
-  user_sessions           organization_user_session[]
-  organization_accesses   organization_user_organization_access[]
-  center_accesses         organization_user_access[]
-  invitations             organization_user_invitation[]
-  onboarding_applications onboarding_application[]                @relation("ExistingCentralAccount")
-  provisioning_attempts   onboarding_provisioning_attempt[]
-  patients                patient[]
-  patientAddresses        patient_address[]
+  organizations             organization[]
+  centers                   center[]
+  users                     organization_user[]                     @relation("CentralAccountUsers")
+  user_sessions             organization_user_session[]
+  organization_accesses     organization_user_organization_access[]
+  center_accesses           organization_user_access[]
+  invitations               organization_user_invitation[]
+  onboarding_applications   onboarding_application[]                @relation("ExistingCentralAccount")
+  provisioning_attempts     onboarding_provisioning_attempt[]
+  patients                  patient[]
+  patientAddresses          patient_address[]
+  programs                  program[]
+  programVersions           program_version[]
+  centerPrograms            center_program[]
+  centerProgramPlans        center_program_plan[]
+  centerProgramPlanVersions center_program_plan_version[]
 
   @@index([owner_user_uid])
   @@index([status])
@@ -337,12 +373,17 @@ model organization {
   created_at           DateTime           @default(now())
   updated_at           DateTime           @updatedAt
 
-  centers               center[]
-  user_accesses         organization_user_access[]
-  organization_accesses organization_user_organization_access[]
-  provisioning_attempts onboarding_provisioning_attempt[]
-  patients              patient[]
-  patientAddresses      patient_address[]
+  centers                   center[]
+  user_accesses             organization_user_access[]
+  organization_accesses     organization_user_organization_access[]
+  provisioning_attempts     onboarding_provisioning_attempt[]
+  patients                  patient[]
+  patientAddresses          patient_address[]
+  programs                  program[]
+  programVersions           program_version[]
+  centerPrograms            center_program[]
+  centerProgramPlans        center_program_plan[]
+  centerProgramPlanVersions center_program_plan_version[]
 
   // Composite key is used by child relations to enforce tenant consistency.
   @@unique([uid, central_account_uid])
@@ -372,11 +413,14 @@ model center {
   created_at           DateTime           @default(now())
   updated_at           DateTime           @updatedAt
 
-  user_accesses         organization_user_access[]
-  provisioning_attempts onboarding_provisioning_attempt[]
-  branding              center_branding?
-  patients              patient[]
-  patientAddresses      patient_address[]
+  user_accesses             organization_user_access[]
+  provisioning_attempts     onboarding_provisioning_attempt[]
+  branding                  center_branding?
+  patients                  patient[]
+  patientAddresses          patient_address[]
+  centerPrograms            center_program[]
+  centerProgramPlans        center_program_plan[]
+  centerProgramPlanVersions center_program_plan_version[]
 
   @@unique([uid, organization_uid, central_account_uid])
   @@index([central_account_uid])
@@ -657,6 +701,10 @@ model center_branding {
   updated_at  DateTime @updatedAt
 }
 
+/**
+ * ************************************** PATIENTS **************************************************************************
+ */
+
 model patient {
   id  Int    @id @default(autoincrement())
   uid String @unique @default(uuid())
@@ -731,4 +779,219 @@ model patient_address {
   @@index([patient_uid])
   @@index([patient_uid, address_type])
   @@index([status])
+}
+
+/**
+ * ************************************** PROGRAMS **************************************************************************
+ */
+
+model program_category {
+  id   Int    @id @default(autoincrement())
+  uid  String @unique @default(uuid())
+  code String @unique
+  name String
+
+  status Status @default(ACTIVE)
+
+  created_by           String?
+  created_by_user_type CreatedByUserType?
+  updated_by           String?
+  updated_by_user_type CreatedByUserType?
+  created_at           DateTime           @default(now())
+  updated_at           DateTime           @updatedAt
+
+  programs program[]
+
+  @@index([status])
+}
+
+model program {
+  id  Int    @id @default(autoincrement())
+  uid String @unique @default(uuid())
+
+  central_account_uid String?
+  central_account     central_account? @relation(fields: [central_account_uid], references: [uid], onDelete: Restrict)
+
+  organization_uid String?
+  organization     organization? @relation(fields: [organization_uid, central_account_uid], references: [uid, central_account_uid], onDelete: Restrict)
+
+  owner_type ProgramOwnerType
+
+  program_category_uid String
+  program_category     program_category @relation(fields: [program_category_uid], references: [uid], onDelete: Restrict)
+
+  name   String
+  status ProgramStatus @default(ACTIVE)
+
+  created_by           String?
+  created_by_user_type CreatedByUserType?
+  updated_by           String?
+  updated_by_user_type CreatedByUserType?
+  created_at           DateTime           @default(now())
+  updated_at           DateTime           @updatedAt
+
+  versions program_version[]
+
+  @@unique([uid, central_account_uid, organization_uid])
+  @@index([central_account_uid])
+  @@index([organization_uid])
+  @@index([program_category_uid])
+  @@index([owner_type, status])
+}
+
+model program_version {
+  id  Int    @id @default(autoincrement())
+  uid String @unique @default(uuid())
+
+  central_account_uid String?
+  central_account     central_account? @relation(fields: [central_account_uid], references: [uid], onDelete: Restrict)
+
+  organization_uid String?
+  organization     organization? @relation(fields: [organization_uid, central_account_uid], references: [uid, central_account_uid], onDelete: Restrict)
+
+  program_uid String
+  program     program @relation(fields: [program_uid], references: [uid], onDelete: Cascade)
+
+  version_no        Int
+  settings_snapshot Json?
+  status            ProgramVersionStatus @default(DRAFT)
+  published_at      DateTime?
+
+  created_by           String?
+  created_by_user_type CreatedByUserType?
+  updated_by           String?
+  updated_by_user_type CreatedByUserType?
+  created_at           DateTime           @default(now())
+  updated_at           DateTime           @updatedAt
+
+  center_programs center_program[]
+
+  @@unique([program_uid, version_no])
+  @@index([central_account_uid])
+  @@index([organization_uid])
+  @@index([program_uid])
+  @@index([status])
+}
+
+model center_program {
+  id  Int    @id @default(autoincrement())
+  uid String @unique @default(uuid())
+
+  central_account_uid String
+  central_account     central_account @relation(fields: [central_account_uid], references: [uid], onDelete: Cascade)
+
+  organization_uid String
+  organization     organization @relation(fields: [organization_uid, central_account_uid], references: [uid, central_account_uid], onDelete: Cascade)
+
+  center_uid String
+  center     center @relation(fields: [center_uid, organization_uid, central_account_uid], references: [uid, organization_uid, central_account_uid], onDelete: Cascade)
+
+  program_version_uid String
+  program_version     program_version @relation(fields: [program_version_uid], references: [uid], onDelete: Restrict)
+
+  effective_from DateTime?
+  effective_to   DateTime?
+  status         Status    @default(ACTIVE)
+
+  created_by           String?
+  created_by_user_type CreatedByUserType?
+  updated_by           String?
+  updated_by_user_type CreatedByUserType?
+  created_at           DateTime           @default(now())
+  updated_at           DateTime           @updatedAt
+
+  plans center_program_plan[]
+
+  @@unique([uid, center_uid, organization_uid, central_account_uid])
+  @@unique([center_uid, program_version_uid])
+  @@index([central_account_uid])
+  @@index([organization_uid])
+  @@index([center_uid])
+  @@index([program_version_uid])
+  @@index([status])
+}
+
+model center_program_plan {
+  id  Int    @id @default(autoincrement())
+  uid String @unique @default(uuid())
+
+  central_account_uid String
+  central_account     central_account @relation(fields: [central_account_uid], references: [uid], onDelete: Cascade)
+
+  organization_uid String
+  organization     organization @relation(fields: [organization_uid, central_account_uid], references: [uid, central_account_uid], onDelete: Cascade)
+
+  center_uid String
+  center     center @relation(fields: [center_uid, organization_uid, central_account_uid], references: [uid, organization_uid, central_account_uid], onDelete: Cascade)
+
+  center_program_uid String
+  center_program     center_program @relation(fields: [center_program_uid, center_uid, organization_uid, central_account_uid], references: [uid, center_uid, organization_uid, central_account_uid], onDelete: Cascade)
+
+  name   String
+  status Status @default(ACTIVE)
+
+  created_by           String?
+  created_by_user_type CreatedByUserType?
+  updated_by           String?
+  updated_by_user_type CreatedByUserType?
+  created_at           DateTime           @default(now())
+  updated_at           DateTime           @updatedAt
+
+  versions center_program_plan_version[]
+
+  @@unique([uid, center_program_uid, center_uid, organization_uid, central_account_uid])
+  @@index([central_account_uid])
+  @@index([organization_uid])
+  @@index([center_uid])
+  @@index([center_program_uid])
+  @@index([status])
+}
+
+model center_program_plan_version {
+  id  Int    @id @default(autoincrement())
+  uid String @unique @default(uuid())
+
+  central_account_uid String
+  central_account     central_account @relation(fields: [central_account_uid], references: [uid], onDelete: Cascade)
+
+  organization_uid String
+  organization     organization @relation(fields: [organization_uid, central_account_uid], references: [uid, central_account_uid], onDelete: Cascade)
+
+  center_uid String
+  center     center @relation(fields: [center_uid, organization_uid, central_account_uid], references: [uid, organization_uid, central_account_uid], onDelete: Cascade)
+
+  center_program_plan_uid String
+  center_program_plan     center_program_plan @relation(fields: [center_program_plan_uid], references: [uid], onDelete: Cascade)
+
+  version_no            Int
+  course_duration_value Int
+  course_duration_unit  DurationUnit
+
+  amount_per_charge Decimal @db.Decimal(12, 2)
+  currency          String  @default("USD") @db.VarChar(3)
+
+  billing_type          ProgramPlanBillingType
+  charge_interval_value Int?
+  charge_interval_unit  DurationUnit?
+
+  visible_on_storefront Boolean              @default(true)
+  status                ProgramVersionStatus @default(DRAFT)
+
+  effective_from DateTime
+  effective_to   DateTime?
+
+  created_by           String?
+  created_by_user_type CreatedByUserType?
+  updated_by           String?
+  updated_by_user_type CreatedByUserType?
+  created_at           DateTime           @default(now())
+  updated_at           DateTime           @updatedAt
+
+  @@unique([center_program_plan_uid, version_no])
+  @@index([central_account_uid])
+  @@index([organization_uid])
+  @@index([center_uid])
+  @@index([center_program_plan_uid])
+  @@index([status, visible_on_storefront])
+  @@index([effective_from, effective_to])
 }

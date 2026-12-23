@@ -13,6 +13,8 @@ const MAX_TRACKED_ADDRESSES = 5000;
 
 @Injectable()
 export class OnboardingRateLimitGuard implements CanActivate {
+  // todo: Separate challenge/resend budgets and use trusted-proxy-aware shared
+  // counters in multi-instance deployments.
   private readonly requests = new Map<
     string,
     { count: number; expiresAt: number }

@@ -40,6 +40,7 @@ type SubmittedApplication = {
 
 const OTP_LENGTH = 6;
 
+
 const steps = [
   { title: "Owner contact", description: "Name, email, and mobile number" },
   { title: "Verify OTP", description: "6-digit email and mobile codes" },
@@ -122,9 +123,15 @@ export default function OnboardingForm() {
       setNotice(
         "Verification codes generated. Check the server terminal for both codes.",
       );
+      toast.success("Verification OTPs sent to email and mobile number.");
       return true;
     } catch (otpError) {
       setError(
+        otpError instanceof Error
+          ? otpError.message
+          : "Couldn't send verification codes. Please try again.",
+      );
+      toast.error(
         otpError instanceof Error
           ? otpError.message
           : "Couldn't send verification codes. Please try again.",

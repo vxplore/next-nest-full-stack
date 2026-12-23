@@ -118,6 +118,8 @@ export class ClinicAuthService {
       throw new UnauthorizedException("Invalid credentials");
     }
 
+    // todo: Resolve and validate the explicitly selected workspace independently
+    // instead of rejecting a login because an unrelated workspace is pending.
     const pending =
       user.status === "PENDING" ||
       user.central_account.status === "PENDING" ||
@@ -146,6 +148,8 @@ export class ClinicAuthService {
       throw new UnauthorizedException("Clinic account is inactive");
     }
 
+    // todo: Apply valid_from and valid_to boundaries to organization and center
+    // access during login and refresh.
     const centerAccess = user.center_accesses.find(
       (access) =>
         access.status === "ACTIVE" &&
@@ -277,6 +281,8 @@ export class ClinicAuthService {
   }
 
   async login(dto: ClinicLoginDto, request: Request, response: Response) {
+    // todo: Apply identifier-and-source login throttling and shared counters for
+    // deployments that run more than one application instance.
     const email = dto.email.trim().toLowerCase();
     const users = await this.prisma.organization_user.findMany({
       where: { email: { equals: email, mode: "insensitive" } },

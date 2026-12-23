@@ -5,6 +5,9 @@
   "scripts": {
     "format": "prettier --write .",
     "format:check": "prettier --check .",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit -p tsconfig.server.json && tsc --noEmit -p tsconfig.json",
+    "test": "node --require ./tests/register.cjs --test tests/*.test.cjs",
     "bootstrap:admin": "ts-node -P tsconfig.server.json scripts/bootstrap-platform-admin.ts",
     "seed:geography": "ts-node -P tsconfig.server.json scripts/seed-geography.ts",
     "dev": "prisma generate && ts-node -P tsconfig.server.json server/main.ts",

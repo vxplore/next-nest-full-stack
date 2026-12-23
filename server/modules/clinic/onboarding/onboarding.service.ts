@@ -32,6 +32,8 @@ type VerifiedOnboardingOtp = {
 
 @Injectable()
 export class OnboardingService {
+  // todo: Replace process-local OTP and verification maps with shared expiring
+  // storage and implement real production email/mobile delivery.
   private readonly pendingOtps = new Map<string, PendingOnboardingOtp>();
   private readonly verifiedOtpTokens = new Map<string, VerifiedOnboardingOtp>();
 
@@ -175,6 +177,8 @@ export class OnboardingService {
   }
 
   async submitOnboardingApplication(dto: SubmitClinicOnboardingDto) {
+    // todo: Reserve email and phone atomically and consume the verified OTP token
+    // as part of one idempotent onboarding transaction.
     if (Buffer.byteLength(dto.password, "utf8") > 72) {
       throw new BadRequestException("Password must be at most 72 UTF-8 bytes");
     }

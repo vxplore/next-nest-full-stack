@@ -5,6 +5,7 @@ import {
   Post,
   Query,
   Req,
+  ForbiddenException,
   UnauthorizedException,
   UseFilters,
 } from "@nestjs/common";
@@ -38,6 +39,18 @@ export class ClinicPatientController {
   ) {
     if (!request.clinicUser) {
       throw new UnauthorizedException("Authentication required");
+    }
+    const permittedRoles = new Set([
+      "ORG_ADMIN",
+      "CENTER_MANAGER",
+      "PATHOLOGIST",
+      "LAB_TECHNICIAN",
+      "RECEPTIONIST",
+      "ACCOUNTANT",
+      "STAFF",
+    ]);
+    if (!permittedRoles.has(request.clinicUser.role)) {
+      throw new ForbiddenException("Patient creation is not permitted");
     }
 
     const patient = await this.clinicPatientService.createPatient(

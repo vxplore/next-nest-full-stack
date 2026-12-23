@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
 import { IconPlus, IconSend, IconUpload } from "@tabler/icons-react";
 import PatientsTable from "../../../../components/clinic/clinic-patients/patients-table";
 import PatientsToolbar from "../../../../components/clinic/clinic-patients/patients-toolbar";
@@ -21,8 +20,6 @@ const EMPTY_RESPONSE: PaginatedPatientsResponse = {
 };
 
 export default function ClinicPatientsPage() {
-  const router = useRouter();
-
   const [searchInput, setSearchInput] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [status, setStatus] = useState<PatientStatus | "">("");
@@ -115,6 +112,8 @@ export default function ClinicPatientsPage() {
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
+            disabled
+            title="Bulk import is not available yet"
             className="inline-flex h-9 items-center gap-1.5 rounded-md border border-border bg-surface px-3 text-xs font-semibold text-copy hover:bg-panel"
           >
             <IconUpload className="size-4" stroke={1.75} />
@@ -122,6 +121,8 @@ export default function ClinicPatientsPage() {
           </button>
           <button
             type="button"
+            disabled
+            title="Magic-link delivery is not available yet"
             className="inline-flex h-9 items-center gap-1.5 rounded-md border border-border bg-surface px-3 text-xs font-semibold text-copy hover:bg-panel"
             onClick={() => setMagicLinkOpen(true)}
           >
@@ -189,6 +190,7 @@ export default function ClinicPatientsPage() {
         </div>
       )}
 
+      {/* todo: Connect patient rows to a detail page once the route and API exist. */}
       <PatientsTable
         rows={payload.data}
         isLoading={isLoading}
@@ -201,7 +203,6 @@ export default function ClinicPatientsPage() {
           setPage(1);
           setLimit(nextLimit);
         }}
-        onRowClick={(patient) => router.push(`/clinic/patients/${patient.id}`)}
       />
 
       <SendMagicLinkModal
