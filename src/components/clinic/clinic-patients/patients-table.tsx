@@ -75,7 +75,7 @@ export default function PatientsTable({
   return (
     <div className="overflow-hidden rounded-lg border border-border-soft bg-surface">
       <div className="overflow-x-auto">
-        <table className="w-full border-collapse text-left text-xs">
+        <table className="w-full min-w-170 border-collapse text-left text-xs">
           <thead>
             <tr className="border-b border-border-soft bg-panel/60 text-muted">
               <th className="px-4 py-3 font-semibold">Patient</th>

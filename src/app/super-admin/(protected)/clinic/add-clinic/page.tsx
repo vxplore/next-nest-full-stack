@@ -3,7 +3,36 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { IconCheck, IconUpload } from "@tabler/icons-react";
+import {
+  Alert,
+  Anchor,
+  Badge,
+  Breadcrumbs,
+  Button,
+  Card,
+  Divider,
+  FileButton,
+  Group,
+  NumberInput,
+  Paper,
+  Radio,
+  SegmentedControl,
+  Select,
+  SimpleGrid,
+  Stack,
+  Stepper,
+  Switch,
+  Table,
+  Text,
+  TextInput,
+  Title,
+} from "@mantine/core";
+import {
+  IconArrowLeft,
+  IconCircleCheck,
+  IconCircleX,
+  IconUpload,
+} from "@tabler/icons-react";
 
 const steps = [
   "Basics",
@@ -12,9 +41,36 @@ const steps = [
   "Pricing & pharmacies",
   "Billing",
   "Review & go live",
-];
+] as const;
 
 const draftStorageKey = "super-admin:add-clinic:draft";
+const consentOptions = ["HIPAA", "Telehealth", "Program", "Membership"];
+
+const timezoneOptions = [
+  { value: "America/New_York", label: "America/New_York (Eastern)" },
+  { value: "America/Chicago", label: "America/Chicago (Central)" },
+  { value: "America/Denver", label: "America/Denver (Mountain)" },
+  { value: "America/Los_Angeles", label: "America/Los_Angeles (Pacific)" },
+  { value: "Asia/Kolkata", label: "Asia/Kolkata" },
+  { value: "UTC", label: "UTC" },
+];
+
+type ProviderInvite = {
+  name: string;
+  npi: string;
+  specialty: string;
+  location: string;
+  status: string;
+};
+
+type LabPartner = {
+  id: string;
+  name: string;
+  description: string;
+  enabled: boolean;
+};
+
+type SavedLabState = Pick<LabPartner, "id" | "enabled">;
 
 type ClinicDraft = {
   clinicName: string;
@@ -30,98 +86,224 @@ type ClinicDraft = {
   contactName: string;
   contactEmail: string;
   contactPhone: string;
-  careModel: string;
-  providerName: string;
+  serviceModel: "REVIEW_PRESCRIBE" | "REVIEW_ONLY";
+  payer: "B2B" | "B2C";
+  reviewer: "OWN_PROVIDERS" | "INSPIRELYMD_NETWORK";
+  autoDecline: boolean;
+  attachNetworkProviders: boolean;
+  providerNpi: string;
   providerEmail: string;
-  pharmacy: string;
-  pharmacyLocation: string;
-  pricingPlan: string;
-  billingContact: string;
-  billingEmail: string;
-  billingCycle: string;
+  invitedProviders: ProviderInvite[];
+  examFee: string;
+  pharmacies: Record<string, boolean>;
+  labs: LabPartner[];
+  billingMethod: "CARD" | "INVOICE";
+  autoAuthorise: boolean;
+  cardOnFile: boolean;
+  cardEnding: string;
+  sendCardLinkNotice: boolean;
+  revenueShare: boolean;
+  consentTemplates: string[];
 };
 
 const initialDraft: ClinicDraft = {
-  clinicName: "",
-  identifier: "",
-  website: "",
+  clinicName: "Coastal Renew MedSpa",
+  identifier: "CRM-0059",
+  website: "https://coastalrenew.example",
   timezone: "America/New_York",
   logoName: "",
   iconName: "",
-  street: "",
-  city: "",
-  state: "",
-  zip: "",
-  contactName: "",
-  contactEmail: "",
-  contactPhone: "",
-  careModel: "",
-  providerName: "",
-  providerEmail: "",
-  pharmacy: "",
-  pharmacyLocation: "",
-  pricingPlan: "",
-  billingContact: "",
-  billingEmail: "",
-  billingCycle: "Monthly",
+  street: "4410 W Kennedy Blvd",
+  city: "Tampa",
+  state: "FL",
+  zip: "33609",
+  contactName: "Dana Whitfield",
+  contactEmail: "name@clinic.com",
+  contactPhone: "(555) 381-2204",
+  serviceModel: "REVIEW_ONLY",
+  payer: "B2B",
+  reviewer: "INSPIRELYMD_NETWORK",
+  autoDecline: true,
+  attachNetworkProviders: true,
+  providerNpi: "1457389021",
+  providerEmail: "alicia.moreno@coastalrenew.example",
+  invitedProviders: [
+    {
+      name: "Kevin Brooks, NP",
+      npi: "1659204837",
+      specialty: "Nurse Practitioner",
+      location: "Tampa, FL",
+      status: "Awaiting InspirelyMD verification",
+    },
+  ],
+  examFee: "35",
+  pharmacies: {},
+  labs: [
+    {
+      id: "inspire-lab",
+      name: "Inspire Lab",
+      description: "In-house · results in 24–48 h",
+      enabled: true,
+    },
+    {
+      id: "quest",
+      name: "Quest Diagnostics",
+      description: "Patient service centres nationwide",
+      enabled: true,
+    },
+    {
+      id: "labcorp",
+      name: "Labcorp",
+      description: "Draw sites nationwide",
+      enabled: false,
+    },
+    {
+      id: "at-home",
+      name: "At-home kits",
+      description: "Finger-prick kits mailed to the patient",
+      enabled: false,
+    },
+  ],
+  billingMethod: "CARD",
+  autoAuthorise: true,
+  cardOnFile: false,
+  cardEnding: "",
+  sendCardLinkNotice: false,
+  revenueShare: false,
+  consentTemplates: [...consentOptions],
 };
 
-function readDraft(raw: string): Partial<ClinicDraft> {
-  const parsed: unknown = JSON.parse(raw);
-  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-    return {};
-  }
+const stringKeys = [
+  "clinicName",
+  "identifier",
+  "website",
+  "timezone",
+  "logoName",
+  "iconName",
+  "street",
+  "city",
+  "state",
+  "zip",
+  "contactName",
+  "contactEmail",
+  "contactPhone",
+  "providerNpi",
+  "providerEmail",
+  "examFee",
+  "cardEnding",
+] as const;
 
-  const stored = parsed as Record<string, unknown>;
-  const draft: Partial<ClinicDraft> = {};
-  for (const key of Object.keys(initialDraft) as (keyof ClinicDraft)[]) {
-    if (typeof stored[key] === "string") {
-      draft[key] = stored[key];
+type StringDraftKey = (typeof stringKeys)[number];
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function readDraft(raw: string): {
+  draft: ClinicDraft;
+  currentStep: number;
+} {
+  const parsed: unknown = JSON.parse(raw);
+  if (!isRecord(parsed)) return { draft: initialDraft, currentStep: 0 };
+
+  const savedDraft = isRecord(parsed.draft) ? parsed.draft : parsed;
+  const draft: ClinicDraft = { ...initialDraft };
+  for (const key of stringKeys) {
+    if (typeof savedDraft[key] === "string") {
+      draft[key] = savedDraft[key] as ClinicDraft[StringDraftKey];
     }
   }
-  return draft;
+
+  if (
+    savedDraft.serviceModel === "REVIEW_PRESCRIBE" ||
+    savedDraft.serviceModel === "REVIEW_ONLY"
+  ) {
+    draft.serviceModel = savedDraft.serviceModel;
+  }
+  if (savedDraft.payer === "B2B" || savedDraft.payer === "B2C") {
+    draft.payer = savedDraft.payer;
+  }
+  if (
+    savedDraft.reviewer === "OWN_PROVIDERS" ||
+    savedDraft.reviewer === "INSPIRELYMD_NETWORK"
+  ) {
+    draft.reviewer = savedDraft.reviewer;
+  }
+  if (
+    savedDraft.billingMethod === "CARD" ||
+    savedDraft.billingMethod === "INVOICE"
+  ) {
+    draft.billingMethod = savedDraft.billingMethod;
+  }
+
+  if (draft.serviceModel === "REVIEW_ONLY" && draft.payer === "B2C") {
+    draft.payer = "B2B";
+  }
+
+  for (const key of [
+    "autoDecline",
+    "attachNetworkProviders",
+    "autoAuthorise",
+    "cardOnFile",
+    "sendCardLinkNotice",
+    "revenueShare",
+  ] as const) {
+    if (typeof savedDraft[key] === "boolean") draft[key] = savedDraft[key];
+  }
+
+  if (Array.isArray(savedDraft.invitedProviders)) {
+    draft.invitedProviders = savedDraft.invitedProviders.filter(
+      (provider): provider is ProviderInvite =>
+        isRecord(provider) &&
+        typeof provider.name === "string" &&
+        typeof provider.npi === "string" &&
+        typeof provider.specialty === "string" &&
+        typeof provider.location === "string" &&
+        typeof provider.status === "string",
+    );
+  }
+  if (Array.isArray(savedDraft.labs)) {
+    const savedLabs = new Map(
+      savedDraft.labs
+        .filter(
+          (lab): lab is SavedLabState =>
+            isRecord(lab) &&
+            typeof lab.id === "string" &&
+            typeof lab.enabled === "boolean",
+        )
+        .map((lab) => [lab.id, lab.enabled]),
+    );
+    draft.labs = draft.labs.map((lab) => ({
+      ...lab,
+      enabled: savedLabs.get(lab.id) ?? lab.enabled,
+    }));
+  }
+  if (isRecord(savedDraft.pharmacies)) {
+    draft.pharmacies = Object.fromEntries(
+      Object.entries(savedDraft.pharmacies).filter(
+        (entry): entry is [string, boolean] => typeof entry[1] === "boolean",
+      ),
+    );
+  }
+  if (Array.isArray(savedDraft.consentTemplates)) {
+    draft.consentTemplates = savedDraft.consentTemplates.filter(
+      (template): template is string =>
+        typeof template === "string" && consentOptions.includes(template),
+    );
+  }
+
+  const currentStep =
+    typeof parsed.currentStep === "number" &&
+    Number.isInteger(parsed.currentStep) &&
+    parsed.currentStep >= 0 &&
+    parsed.currentStep < steps.length
+      ? parsed.currentStep
+      : 0;
+
+  return { draft, currentStep };
 }
 
-function Field({
-  label,
-  name,
-  value,
-  onChange,
-  required = false,
-  placeholder,
-  type = "text",
-  hint,
-}: {
-  label: string;
-  name: keyof ClinicDraft;
-  value: string;
-  onChange: (name: keyof ClinicDraft, value: string) => void;
-  required?: boolean;
-  placeholder?: string;
-  type?: string;
-  hint?: string;
-}) {
-  return (
-    <label className="block min-w-0 text-xs font-medium text-copy">
-      {label}
-      {required && <span className="ml-1 text-danger">*</span>}
-      <input
-        className="mt-1 h-9 w-full rounded-md border border-border bg-surface px-3 text-sm font-normal text-foreground outline-none transition placeholder:text-subtle focus:border-primary focus:ring-2 focus:ring-primary/15"
-        name={name}
-        type={type}
-        value={value}
-        onChange={(event) => onChange(name, event.currentTarget.value)}
-        placeholder={placeholder}
-        required={required}
-      />
-      {hint && (
-        <span className="mt-1 block text-[11px] text-muted">{hint}</span>
-      )}
-    </label>
-  );
-}
-
-function Section({
+function SectionCard({
   title,
   description,
   children,
@@ -131,15 +313,22 @@ function Section({
   children: ReactNode;
 }) {
   return (
-    <section className="overflow-hidden rounded-lg border border-border bg-surface">
-      <div className="border-b border-border px-4 py-3">
-        <h2 className="text-sm font-semibold text-primary">{title}</h2>
-        {description && (
-          <p className="mt-1 text-xs text-muted">{description}</p>
-        )}
-      </div>
-      <div className="grid gap-4 p-4">{children}</div>
-    </section>
+    <Card withBorder radius="md" p={{ base: "sm", sm: "lg" }}>
+      <Stack gap="md">
+        <div>
+          <Title order={3} size="h5">
+            {title}
+          </Title>
+          {description && (
+            <Text c="dimmed" size="xs" mt={2}>
+              {description}
+            </Text>
+          )}
+        </div>
+        <Divider />
+        {children}
+      </Stack>
+    </Card>
   );
 }
 
@@ -158,581 +347,1218 @@ function UploadField({
 }) {
   return (
     <div>
-      <p className="mb-1 text-xs font-medium text-copy">{label}</p>
-      <div className="flex min-h-16.5 items-center gap-3 rounded-md border border-dashed border-border bg-background p-2">
-        <span className="flex h-10 w-16 shrink-0 items-center justify-center rounded border border-border bg-surface text-xs font-semibold text-primary">
-          {value ? value.slice(0, 10) : "+"}
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-xs font-semibold text-foreground">
-            {value || "No file yet"}
-          </span>
-          <span className="mt-0.5 block text-[11px] text-muted">
-            {description}
-          </span>
-        </span>
-        <label className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1 rounded-md border border-border bg-surface px-3 text-xs font-medium text-primary hover:bg-background">
-          <IconUpload size={14} aria-hidden="true" />
-          Upload
-          <input
-            type="file"
+      <Text size="sm" fw={500} mb={6}>
+        {label}
+      </Text>
+      <Paper withBorder radius="md" p="xs">
+        <Group justify="space-between" align="center" wrap="nowrap" gap="sm">
+          <Group gap="sm" wrap="nowrap" className="min-w-0 flex-1">
+            <Paper
+              withBorder
+              radius="sm"
+              px="xs"
+              py={6}
+              className="flex h-10 w-14 shrink-0 items-center justify-center"
+            >
+              <Text size="xs" fw={600} truncate>
+                {value ? value.slice(0, 8) : "+"}
+              </Text>
+            </Paper>
+            <div className="min-w-0 flex-1">
+              <Text size="xs" fw={600} truncate>
+                {value || "No file yet"}
+              </Text>
+              <Text size="xs" c="dimmed" lineClamp={2}>
+                {description}
+              </Text>
+            </div>
+          </Group>
+          <FileButton
             accept={accept}
-            className="sr-only"
-            onChange={(event) =>
-              onChange(event.currentTarget.files?.[0]?.name ?? "")
-            }
-          />
-        </label>
-      </div>
+            onChange={(file) => onChange(file?.name ?? "")}
+          >
+            {(props) => (
+              <Button
+                {...props}
+                variant="default"
+                size="xs"
+                leftSection={<IconUpload size={14} />}
+                className="shrink-0"
+              >
+                Upload
+              </Button>
+            )}
+          </FileButton>
+        </Group>
+      </Paper>
     </div>
+  );
+}
+
+function ToggleRow({
+  label,
+  description,
+  checked,
+  onChange,
+  disabled = false,
+}: {
+  label: string;
+  description?: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  disabled?: boolean;
+}) {
+  return (
+    <Group justify="space-between" align="flex-start" wrap="nowrap" gap="md">
+      <div className="min-w-0 flex-1">
+        <Text size="sm" fw={500} c={disabled ? "dimmed" : undefined}>
+          {label}
+        </Text>
+        {description && (
+          <Text size="xs" c="dimmed" mt={2}>
+            {description}
+          </Text>
+        )}
+      </div>
+      <Switch
+        checked={checked}
+        disabled={disabled}
+        onChange={(event) => onChange(event.currentTarget.checked)}
+        aria-label={label}
+      />
+    </Group>
+  );
+}
+
+function ChoiceCard({
+  selected,
+  title,
+  description,
+  footnote,
+  disabled = false,
+  onSelect,
+}: {
+  selected: boolean;
+  title: string;
+  description: string;
+  footnote?: string;
+  disabled?: boolean;
+  onSelect: () => void;
+}) {
+  return (
+    <Paper
+      withBorder
+      radius="md"
+      p="sm"
+      onClick={() => {
+        if (!disabled) onSelect();
+      }}
+      className={`transition ${
+        disabled
+          ? "cursor-not-allowed opacity-55"
+          : "cursor-pointer hover:border-blue-500"
+      }`}
+      style={
+        selected
+          ? {
+              borderColor: "var(--theme-primary)",
+              backgroundColor: "var(--theme-secondary-foreground)",
+            }
+          : undefined
+      }
+    >
+      <Group align="flex-start" wrap="nowrap" gap="sm">
+        <Radio
+          checked={selected}
+          disabled={disabled}
+          onChange={onSelect}
+          mt={2}
+          aria-label={title}
+          color="gray"
+        />
+        <div className="min-w-0 flex-1">
+          <Text size="sm" fw={600}>
+            {title}
+          </Text>
+          <Text size="xs" c="dimmed" mt={4}>
+            {description}
+          </Text>
+          {footnote && (
+            <Text size="xs" c="dimmed" mt={6} fw={500}>
+              {footnote}
+            </Text>
+          )}
+        </div>
+      </Group>
+    </Paper>
+  );
+}
+
+function ReviewRow({
+  title,
+  detail,
+  complete,
+  action,
+  onAction,
+}: {
+  title: string;
+  detail: string;
+  complete: boolean;
+  action?: string;
+  onAction?: () => void;
+}) {
+  const StatusIcon = complete ? IconCircleCheck : IconCircleX;
+
+  return (
+    <Group justify="space-between" align="center" wrap="wrap" gap="sm" py="xs">
+      <Group
+        align="flex-start"
+        wrap="nowrap"
+        gap="sm"
+        className="min-w-0 flex-1"
+      >
+        <StatusIcon
+          size={18}
+          className={`mt-0.5 shrink-0 ${
+            complete ? "text-green-600" : "text-red-600"
+          }`}
+          aria-label={complete ? "Complete" : "Action required"}
+        />
+        <div className="min-w-0 flex-1">
+          <Text size="sm" fw={600}>
+            {title}
+          </Text>
+          <Text size="xs" c="dimmed" mt={2}>
+            {detail}
+          </Text>
+        </div>
+      </Group>
+      {action && onAction && (
+        <Button variant="default" size="xs" onClick={onAction}>
+          {action}
+        </Button>
+      )}
+    </Group>
   );
 }
 
 export default function AddClinicPage() {
   const router = useRouter();
   const [draft, setDraft] = useState<ClinicDraft>(initialDraft);
-  const [currentStep, setCurrentStep] = useState(1);
+  const [currentStep, setCurrentStep] = useState(0);
   const [draftLoaded, setDraftLoaded] = useState(false);
   const [draftStatus, setDraftStatus] = useState("Loading saved draft...");
-  const [isPreviewComplete, setIsPreviewComplete] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [goLivePreviewComplete, setGoLivePreviewComplete] = useState(false);
 
   useEffect(() => {
-    try {
-      const saved = window.sessionStorage.getItem(draftStorageKey);
-      if (saved) setDraft({ ...initialDraft, ...readDraft(saved) });
-      setDraftStatus(saved ? "Draft saved in this browser" : "Draft is ready");
-    } catch {
-      setDraftStatus("Draft storage is unavailable in this browser");
-    } finally {
-      setDraftLoaded(true);
-    }
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled) return;
+      try {
+        const saved = window.localStorage.getItem(draftStorageKey);
+        if (saved) {
+          const restored = readDraft(saved);
+          setDraft(restored.draft);
+          setCurrentStep(restored.currentStep);
+        }
+        setDraftStatus(saved ? "Draft saved automatically" : "Draft is ready");
+      } catch {
+        setDraftStatus("Draft storage is unavailable in this browser");
+      } finally {
+        setDraftLoaded(true);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {
     if (!draftLoaded) return;
 
     try {
-      window.sessionStorage.setItem(draftStorageKey, JSON.stringify(draft));
-      setDraftStatus("Draft saved in this browser");
+      window.localStorage.setItem(
+        draftStorageKey,
+        JSON.stringify({ draft, currentStep }),
+      );
     } catch {
-      setDraftStatus("Draft storage is unavailable in this browser");
+      queueMicrotask(() => {
+        setDraftStatus("Draft storage is unavailable in this browser");
+      });
     }
-  }, [draft, draftLoaded]);
+  }, [draft, currentStep, draftLoaded]);
 
-  function updateField(name: keyof ClinicDraft, value: string) {
+  function updateField(name: StringDraftKey, value: string) {
     setDraft((current) => ({ ...current, [name]: value }));
+    setGoLivePreviewComplete(false);
+  }
+
+  function updateDraft<K extends keyof ClinicDraft>(
+    key: K,
+    value: ClinicDraft[K],
+  ) {
+    setDraft((current) => {
+      const next = { ...current, [key]: value };
+      if (
+        key === "serviceModel" &&
+        value === "REVIEW_ONLY" &&
+        next.payer === "B2C"
+      ) {
+        next.payer = "B2B";
+      }
+      return next;
+    });
+    setGoLivePreviewComplete(false);
   }
 
   function handleNext(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setCurrentStep((step) => Math.min(step + 1, steps.length - 1));
-    setIsPreviewComplete(false);
+    setNotice("");
+    setGoLivePreviewComplete(false);
   }
 
-  function handleBack() {
-    setCurrentStep((step) => Math.max(step - 1, 0));
-    setIsPreviewComplete(false);
+  function goToStep(step: number) {
+    setCurrentStep(step);
+    setNotice("");
+    setGoLivePreviewComplete(false);
   }
 
-  const selectClass =
-    "mt-1 h-9 w-full rounded-md border border-border bg-surface px-3 text-sm text-foreground outline-none focus:border-primary focus:ring-2 focus:ring-primary/15";
+  function handleSaveAndExit() {
+    try {
+      window.localStorage.setItem(
+        draftStorageKey,
+        JSON.stringify({ draft, currentStep }),
+      );
+    } catch {
+      setDraftStatus("Could not save this draft in the browser");
+    }
+    router.push("/super-admin/clinic");
+  }
+
+  function addProviderPreview() {
+    if (!/^\d{10}$/.test(draft.providerNpi.trim())) {
+      setNotice("Enter a valid 10-digit NPI to preview a provider lookup.");
+      return;
+    }
+    if (!draft.providerEmail.trim()) {
+      setNotice("Enter an invite email before adding this provider.");
+      return;
+    }
+    if (
+      draft.invitedProviders.some(
+        (provider) => provider.npi === draft.providerNpi,
+      )
+    ) {
+      setNotice("This NPI is already in the provider list.");
+      return;
+    }
+
+    setDraft((current) => ({
+      ...current,
+      invitedProviders: [
+        ...current.invitedProviders,
+        {
+          name: "NPPES preview provider",
+          npi: current.providerNpi,
+          specialty: "Provider details from preview",
+          location: `${current.city}, ${current.state}`,
+          status: "Awaiting InspirelyMD verification",
+        },
+      ],
+    }));
+    setNotice(
+      "Provider added to this local preview. No NPPES request was sent.",
+    );
+  }
+
+  function togglePharmacy(id: string) {
+    setDraft((current) => ({
+      ...current,
+      pharmacies: {
+        ...current.pharmacies,
+        [id]: !(current.pharmacies[id] ?? true),
+      },
+    }));
+  }
+
+  function toggleLab(id: string) {
+    setDraft((current) => ({
+      ...current,
+      labs: current.labs.map((lab) =>
+        lab.id === id ? { ...lab, enabled: !lab.enabled } : lab,
+      ),
+    }));
+  }
+
+  function attachDemoCard() {
+    setDraft((current) => ({
+      ...current,
+      cardOnFile: true,
+      cardEnding: "4242",
+    }));
+    setNotice("Demo card attached locally. No payment details were collected.");
+  }
+
+  const clinicBasicsComplete = Boolean(
+    draft.clinicName.trim() &&
+    draft.identifier.trim() &&
+    draft.street.trim() &&
+    draft.city.trim() &&
+    draft.state.trim() &&
+    draft.zip.trim() &&
+    draft.contactName.trim() &&
+    draft.contactEmail.trim(),
+  );
+  const paymentComplete = draft.billingMethod === "INVOICE" || draft.cardOnFile;
+  const providerSetupComplete =
+    draft.reviewer !== "INSPIRELYMD_NETWORK" || draft.attachNetworkProviders;
+  const pricingComplete = Number(draft.examFee) > 0;
+  const consentComplete = draft.consentTemplates.length > 0;
+  const canGoLive =
+    clinicBasicsComplete &&
+    providerSetupComplete &&
+    pricingComplete &&
+    paymentComplete &&
+    consentComplete;
+  const activeLabs = draft.labs.filter((lab) => lab.enabled);
+  const activePharmacies = Object.entries(draft.pharmacies)
+    .filter(([, enabled]) => enabled)
+    .map(([id]) => id);
+  const modelSummary = [
+    draft.serviceModel === "REVIEW_ONLY"
+      ? "Review only (GFE)"
+      : "Review + Prescribe",
+    draft.payer,
+    draft.reviewer === "INSPIRELYMD_NETWORK"
+      ? "InspirelyMD network"
+      : "Own providers",
+    `auto-decline ${draft.autoDecline ? "on" : "off"}`,
+  ].join(" · ");
 
   return (
-    <div className="mx-auto w-full max-w-375 pb-5">
-      {/* <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+    <div className="mx-auto w-full max-w-9xl pb-6">
+      <Group justify="space-between" align="flex-end" mb="lg" wrap="wrap">
         <div>
-          <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
-            <Link
-              href="/super-admin/center"
-              className="font-semibold text-link hover:underline"
+          <Breadcrumbs mb={6} separator="·">
+            <Anchor
+              component={Link}
+              href="/super-admin/clinic"
+              size="xs"
+              fw={600}
             >
-              ‹ Clinics
-            </Link>
-            <span aria-hidden="true">·</span>
-            <span>Platform admin › Network › Clinics</span>
-          </div>
-          <div className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-            <h1 className="text-xl font-bold text-primary">Add clinic</h1>
-            <p className="text-sm text-muted">
-              Set up a new InspirelyMD clinic
-            </p>
-          </div>
+              <Group gap={4} wrap="nowrap">
+                <IconArrowLeft size={14} />
+                <span>Clinics</span>
+              </Group>
+            </Anchor>
+            <Text size="xs" c="dimmed">
+              Platform admin › Network › Clinics
+            </Text>
+          </Breadcrumbs>
+          <Group align="baseline" gap="sm" wrap="wrap">
+            <Title order={2} size="h3">
+              Add clinic
+            </Title>
+            <Text c="dimmed" size="sm">
+              {draft.clinicName || "New clinic"}
+            </Text>
+          </Group>
         </div>
-        <button
-          type="button"
-          onClick={() => router.push("/super-admin/center")}
-          className="h-9 rounded-md border border-border bg-surface px-4 text-xs font-semibold text-primary transition hover:bg-background"
-        >
+
+        <Button variant="default" onClick={handleSaveAndExit}>
           Save &amp; exit
-        </button>
-      </div> */}
+        </Button>
+      </Group>
 
-      <nav
-        aria-label="Clinic setup steps"
-        className="mb-4 overflow-x-auto rounded-lg border border-border bg-surface p-3"
-      >
-        <ol className="grid min-w-190 grid-cols-6 gap-2">
-          {steps.map((step, index) => {
-            const isCurrent = currentStep === index;
-            const isComplete = currentStep > index;
-
-            return (
-              <li key={step}>
-                <button
-                  type="button"
-                  disabled={index > currentStep}
-                  onClick={() => setCurrentStep(index)}
-                  aria-current={isCurrent ? "step" : undefined}
-                  className="flex w-full items-center gap-2 text-left disabled:cursor-not-allowed"
-                >
-                  <span
-                    className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-xs font-semibold ${
-                      isCurrent
-                        ? "border-primary bg-primary text-primary-foreground"
-                        : isComplete
-                          ? "border-success bg-success text-white"
-                          : "border-border bg-surface text-muted"
-                    }`}
-                  >
-                    {isComplete ? <IconCheck size={14} /> : index + 1}
-                  </span>
-                  <span className="min-w-0">
-                    <span
-                      className={`block truncate text-xs font-semibold ${
-                        isCurrent ? "text-primary" : "text-copy"
-                      }`}
-                    >
-                      {step}
-                    </span>
-                    <span className="block text-[10px] text-muted">
-                      {isCurrent
-                        ? "In progress"
-                        : isComplete
-                          ? "Complete"
-                          : "To do"}
-                    </span>
-                  </span>
-                </button>
-              </li>
-            );
-          })}
-        </ol>
-      </nav>
+      <Card withBorder radius="md" p="md" mb="lg">
+        <Stepper
+          active={currentStep}
+          onStepClick={(step) => {
+            if (step <= currentStep) goToStep(step);
+          }}
+          allowNextStepsSelect={false}
+          size="sm"
+          color="gray"
+        >
+          {steps.map((step) => (
+            <Stepper.Step key={step} label={step} />
+          ))}
+        </Stepper>
+      </Card>
 
       <form
         onSubmit={handleNext}
-        className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_294px]"
+        className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_320px]"
       >
-        <div className="grid min-w-0 gap-4">
+        <Stack gap="md" className="min-w-0">
+          {notice && (
+            <Alert
+              color="green"
+              variant="light"
+              withCloseButton
+              onClose={() => setNotice("")}
+            >
+              <Text size="sm">{notice}</Text>
+            </Alert>
+          )}
+
           {currentStep === 0 && (
             <>
-              <Section title="Clinic">
-                <div className="grid gap-4 md:grid-cols-2">
-                  <Field
+              <SectionCard title="Clinic">
+                <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">
+                  <TextInput
                     label="Clinic name"
-                    name="clinicName"
                     value={draft.clinicName}
-                    onChange={updateField}
-                    placeholder="e.g. Coastal Renew MedSpa"
+                    onChange={(event) =>
+                      updateField("clinicName", event.currentTarget.value)
+                    }
+                    placeholder="Clinic name"
                     required
                   />
-                  <Field
+                  <TextInput
                     label="Identifier"
-                    name="identifier"
+                    description="Used in order IDs, URLs and reports. Suggested from the name."
                     value={draft.identifier}
-                    onChange={updateField}
-                    placeholder="e.g. CRM-0059"
+                    onChange={(event) =>
+                      updateField("identifier", event.currentTarget.value)
+                    }
+                    placeholder="CRM-0059"
                     required
-                    hint="Used in order IDs, URLs and reports. Choose a unique identifier."
                   />
-                  <Field
+                  <TextInput
                     label="Website"
-                    name="website"
-                    value={draft.website}
-                    onChange={updateField}
-                    placeholder="clinic.example"
                     type="url"
+                    value={draft.website}
+                    onChange={(event) =>
+                      updateField("website", event.currentTarget.value)
+                    }
+                    placeholder="https://clinic.example"
                   />
-                  <label className="block text-xs font-medium text-copy">
-                    Time zone <span className="ml-1 text-danger">*</span>
-                    <select
-                      className={selectClass}
-                      value={draft.timezone}
-                      onChange={(event) =>
-                        updateField("timezone", event.currentTarget.value)
-                      }
-                    >
-                      <option value="America/New_York">
-                        America/New_York (Eastern)
-                      </option>
-                      <option value="America/Chicago">
-                        America/Chicago (Central)
-                      </option>
-                      <option value="America/Denver">
-                        America/Denver (Mountain)
-                      </option>
-                      <option value="America/Los_Angeles">
-                        America/Los_Angeles (Pacific)
-                      </option>
-                      <option value="Asia/Kolkata">Asia/Kolkata</option>
-                      <option value="UTC">UTC</option>
-                    </select>
-                  </label>
-                </div>
-                <div className="grid gap-4 md:grid-cols-2">
+                  <Select
+                    label="Time zone"
+                    data={timezoneOptions}
+                    value={draft.timezone}
+                    onChange={(value) => {
+                      if (value) updateField("timezone", value);
+                    }}
+                    required
+                  />
+                </SimpleGrid>
+
+                <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">
                   <UploadField
                     label="Logo"
-                    description="SVG or PNG, at least 400 × 120 px. Used in storefront, emails and invoices."
+                    description="SVG or PNG, at least 400 × 120 px. Storefront, emails, invoices."
                     value={draft.logoName}
                     onChange={(value) => updateField("logoName", value)}
                     accept="image/png,image/svg+xml"
                   />
                   <UploadField
                     label="Icon"
-                    description="Square PNG, 512 × 512 px. Used as the favicon and app icon."
+                    description="Square PNG, 512 × 512 px. Favicon and app icon."
                     value={draft.iconName}
                     onChange={(value) => updateField("iconName", value)}
                     accept="image/png"
                   />
-                </div>
-              </Section>
+                </SimpleGrid>
+              </SectionCard>
 
-              <Section title="Address">
-                <div className="grid gap-4 md:grid-cols-12">
-                  <div className="md:col-span-5">
-                    <Field
+              <SectionCard title="Address">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-12">
+                  <div className="sm:col-span-5">
+                    <TextInput
                       label="Street"
-                      name="street"
                       value={draft.street}
-                      onChange={updateField}
+                      onChange={(event) =>
+                        updateField("street", event.currentTarget.value)
+                      }
                       placeholder="Street address"
                       required
                     />
                   </div>
-                  <div className="md:col-span-3">
-                    <Field
+                  <div className="sm:col-span-3">
+                    <TextInput
                       label="City"
-                      name="city"
                       value={draft.city}
-                      onChange={updateField}
+                      onChange={(event) =>
+                        updateField("city", event.currentTarget.value)
+                      }
                       placeholder="City"
                       required
                     />
                   </div>
-                  <div className="md:col-span-2">
-                    <Field
+                  <div className="grid grid-cols-2 gap-4 sm:col-span-4">
+                    <TextInput
                       label="State"
-                      name="state"
                       value={draft.state}
-                      onChange={updateField}
+                      onChange={(event) =>
+                        updateField("state", event.currentTarget.value)
+                      }
                       placeholder="State"
                       required
                     />
-                  </div>
-                  <div className="md:col-span-2">
-                    <Field
+                    <TextInput
                       label="ZIP"
-                      name="zip"
                       value={draft.zip}
-                      onChange={updateField}
+                      onChange={(event) =>
+                        updateField("zip", event.currentTarget.value)
+                      }
                       placeholder="ZIP code"
                       required
                     />
                   </div>
                 </div>
-              </Section>
+              </SectionCard>
 
-              <Section
+              <SectionCard
                 title="Main contact"
                 description="Gets onboarding emails and becomes the first clinic admin."
               >
-                <div className="grid gap-4 md:grid-cols-3">
-                  <Field
+                <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="md">
+                  <TextInput
                     label="Name"
-                    name="contactName"
                     value={draft.contactName}
-                    onChange={updateField}
+                    onChange={(event) =>
+                      updateField("contactName", event.currentTarget.value)
+                    }
                     placeholder="Contact name"
                     required
                   />
-                  <Field
+                  <TextInput
                     label="Email"
-                    name="contactEmail"
-                    value={draft.contactEmail}
-                    onChange={updateField}
-                    placeholder="name@clinic.com"
                     type="email"
+                    value={draft.contactEmail}
+                    onChange={(event) =>
+                      updateField("contactEmail", event.currentTarget.value)
+                    }
+                    placeholder="name@clinic.com"
                     required
                   />
-                  <Field
+                  <TextInput
                     label="Phone"
-                    name="contactPhone"
-                    value={draft.contactPhone}
-                    onChange={updateField}
-                    placeholder="(555) 381-2204"
                     type="tel"
+                    value={draft.contactPhone}
+                    onChange={(event) =>
+                      updateField("contactPhone", event.currentTarget.value)
+                    }
+                    placeholder="(555) 381-2204"
                   />
-                </div>
-              </Section>
+                </SimpleGrid>
+              </SectionCard>
             </>
           )}
 
           {currentStep === 1 && (
-            <Section
-              title="Clinic model"
-              description="Choose the operating model that best describes this clinic."
-            >
-              <div className="grid gap-3 sm:grid-cols-2">
-                {[
-                  ["Primary care", "Ongoing, general healthcare services"],
-                  ["Specialty care", "Focused care for a specific specialty"],
-                  ["Med spa", "Aesthetic and wellness services"],
-                  ["Virtual care", "Care delivered primarily online"],
-                ].map(([model, description]) => (
-                  <label
-                    key={model}
-                    className={`flex cursor-pointer gap-3 rounded-lg border p-4 transition ${
-                      draft.careModel === model
-                        ? "border-primary bg-primary-soft"
-                        : "border-border hover:border-primary"
-                    }`}
-                  >
-                    <input
-                      type="radio"
-                      name="careModel"
-                      value={model}
-                      checked={draft.careModel === model}
-                      onChange={(event) =>
-                        updateField("careModel", event.currentTarget.value)
-                      }
-                      required
-                      className="mt-0.5 accent-primary"
-                    />
-                    <span>
-                      <span className="block text-sm font-semibold text-primary">
-                        {model}
-                      </span>
-                      <span className="mt-1 block text-xs text-muted">
-                        {description}
-                      </span>
-                    </span>
-                  </label>
-                ))}
-              </div>
-            </Section>
+            <>
+              <SectionCard
+                title="Service"
+                description="What InspirelyMD does for this clinic."
+              >
+                <SimpleGrid cols={{ base: 1, md: 2 }} spacing="sm">
+                  <ChoiceCard
+                    selected={draft.serviceModel === "REVIEW_PRESCRIBE"}
+                    title="Review + Prescribe"
+                    description="A provider reviews each case and prescribes. We route the order to a pharmacy and track it to the door."
+                    footnote="Programs, pharmacies and orders turned on"
+                    onSelect={() =>
+                      updateDraft("serviceModel", "REVIEW_PRESCRIBE")
+                    }
+                    
+                  />
+                  <ChoiceCard
+                    selected={draft.serviceModel === "REVIEW_ONLY"}
+                    title="Review only (GFE)"
+                    description="A provider completes a Good Faith Exam and clears the patient for treatment at the clinic. No prescriptions or pharmacy orders."
+                    footnote="For med spas and aesthetics clinics"
+                    onSelect={() => updateDraft("serviceModel", "REVIEW_ONLY")}
+                  />
+                </SimpleGrid>
+              </SectionCard>
+
+              <SectionCard
+                title="Who pays?"
+                description={
+                  draft.serviceModel === "REVIEW_ONLY"
+                    ? "Review only clinics are billed per exam."
+                    : "Choose how patients are billed for the program."
+                }
+              >
+                <SimpleGrid cols={{ base: 1, md: 2 }} spacing="sm">
+                  <ChoiceCard
+                    selected={draft.payer === "B2B"}
+                    title="Clinic pays (B2B)"
+                    description="We authorise the clinic’s card after approval and capture when a pharmacy accepts. The clinic bills its own patients."
+                    footnote="Per-exam fee on the monthly statement"
+                    onSelect={() => updateDraft("payer", "B2B")}
+                  />
+                  <ChoiceCard
+                    selected={draft.payer === "B2C"}
+                    title="Patient pays (B2C)"
+                    description="Patients buy on a branded storefront. Checkout saves the card; it’s authorised after approval and captured when a pharmacy accepts."
+                    footnote={
+                      draft.serviceModel === "REVIEW_ONLY"
+                        ? "Not available for Review only"
+                        : "Patient checkout and revenue share enabled"
+                    }
+                    disabled={draft.serviceModel === "REVIEW_ONLY"}
+                    onSelect={() => updateDraft("payer", "B2C")}
+                  />
+                </SimpleGrid>
+              </SectionCard>
+
+              <SectionCard title="Who reviews cases?">
+                <SimpleGrid cols={{ base: 1, md: 2 }} spacing="sm">
+                  <ChoiceCard
+                    selected={draft.reviewer === "OWN_PROVIDERS"}
+                    title="Own providers"
+                    description="The clinic’s providers review in the provider workspace. InspirelyMD verifies their credentials first."
+                    footnote="Needs a verified provider in every state served"
+                    onSelect={() => updateDraft("reviewer", "OWN_PROVIDERS")}
+                  />
+                  <ChoiceCard
+                    selected={draft.reviewer === "INSPIRELYMD_NETWORK"}
+                    title="InspirelyMD network"
+                    description="InspirelyMD Providers, our own credentialed group, review with AI-assisted summaries."
+                    footnote="Licensed in 41 states · fastest go-live"
+                    onSelect={() =>
+                      updateDraft("reviewer", "INSPIRELYMD_NETWORK")
+                    }
+                  />
+                </SimpleGrid>
+              </SectionCard>
+
+              <SectionCard title="Screening">
+                <ToggleRow
+                  label="Auto-decline"
+                  description="Screening can decline clear contraindications (e.g. thyroid cancer history) with a kind message. Patients are never charged."
+                  checked={draft.autoDecline}
+                  onChange={(checked) => updateDraft("autoDecline", checked)}
+                />
+              </SectionCard>
+            </>
           )}
 
           {currentStep === 2 && (
-            <Section
-              title="Primary provider"
-              description="Add the first provider for this clinic. You can invite more providers later."
-            >
-              <div className="grid gap-4 md:grid-cols-2">
-                <Field
-                  label="Provider name"
-                  name="providerName"
-                  value={draft.providerName}
-                  onChange={updateField}
-                  placeholder="Provider full name"
-                  required
+            <>
+              <SectionCard title="InspirelyMD network">
+                <ToggleRow
+                  label="Attach InspirelyMD Providers"
+                  description="Required for the InspirelyMD network review mode. 14 providers licensed in FL, registered with all 4 pharmacies."
+                  checked={draft.attachNetworkProviders}
+                  onChange={(checked) =>
+                    updateDraft("attachNetworkProviders", checked)
+                  }
+                  disabled={draft.reviewer !== "INSPIRELYMD_NETWORK"}
                 />
-                <Field
-                  label="Provider email"
-                  name="providerEmail"
-                  value={draft.providerEmail}
-                  onChange={updateField}
-                  placeholder="provider@clinic.com"
-                  type="email"
-                  required
-                />
-              </div>
-            </Section>
+              </SectionCard>
+
+              <SectionCard
+                title="Invite the clinic’s own providers"
+                description="Optional · look up by NPI"
+              >
+                <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-12">
+                  <div className="sm:col-span-4">
+                    <TextInput
+                      label="NPI"
+                      value={draft.providerNpi}
+                      onChange={(event) =>
+                        updateField("providerNpi", event.currentTarget.value)
+                      }
+                      placeholder="10-digit NPI"
+                    />
+                  </div>
+                  <div className="sm:col-span-5">
+                    <TextInput
+                      label="Invite email"
+                      type="email"
+                      value={draft.providerEmail}
+                      onChange={(event) =>
+                        updateField("providerEmail", event.currentTarget.value)
+                      }
+                      placeholder="provider@clinic.com"
+                    />
+                  </div>
+                  <div className="sm:col-span-3">
+                    <Group gap="xs" grow>
+                      <Button variant="default" onClick={addProviderPreview}>
+                        Look up
+                      </Button>
+                      <Button onClick={addProviderPreview}>Add</Button>
+                    </Group>
+                  </div>
+                </div>
+                <Text size="xs" c="dimmed">
+                  Provider details are represented with local preview data.
+                  NPPES and invitation APIs are not connected.
+                </Text>
+              </SectionCard>
+
+              <SectionCard
+                title="Invited providers"
+                description={`${draft.invitedProviders.length} provider${draft.invitedProviders.length === 1 ? "" : "s"}`}
+              >
+                {draft.invitedProviders.length === 0 ? (
+                  <Text size="sm" c="dimmed" py="xs">
+                    No clinic providers added yet.
+                  </Text>
+                ) : (
+                  <Table.ScrollContainer minWidth={560}>
+                    <Table highlightOnHover verticalSpacing="sm">
+                      <Table.Thead>
+                        <Table.Tr>
+                          <Table.Th>Provider</Table.Th>
+                          <Table.Th>NPI</Table.Th>
+                          <Table.Th>Status</Table.Th>
+                          <Table.Th ta="right">Action</Table.Th>
+                        </Table.Tr>
+                      </Table.Thead>
+                      <Table.Tbody>
+                        {draft.invitedProviders.map((provider) => (
+                          <Table.Tr key={provider.npi}>
+                            <Table.Td>
+                              <Text size="sm" fw={600}>
+                                {provider.name}
+                              </Text>
+                              <Text size="xs" c="dimmed">
+                                {provider.specialty} · {provider.location}
+                              </Text>
+                            </Table.Td>
+                            <Table.Td>
+                              <Text size="sm">{provider.npi}</Text>
+                            </Table.Td>
+                            <Table.Td>
+                              <Badge color="yellow" variant="light">
+                                {provider.status}
+                              </Badge>
+                            </Table.Td>
+                            <Table.Td ta="right">
+                              <Button
+                                size="xs"
+                                variant="subtle"
+                                color="red"
+                                onClick={() =>
+                                  updateDraft(
+                                    "invitedProviders",
+                                    draft.invitedProviders.filter(
+                                      (entry) => entry.npi !== provider.npi,
+                                    ),
+                                  )
+                                }
+                              >
+                                Remove
+                              </Button>
+                            </Table.Td>
+                          </Table.Tr>
+                        ))}
+                      </Table.Tbody>
+                    </Table>
+                  </Table.ScrollContainer>
+                )}
+              </SectionCard>
+            </>
           )}
 
           {currentStep === 3 && (
-            <Section
-              title="Pricing & pharmacies"
-              description="Set the initial pricing plan and pharmacy routing for this clinic."
-            >
-              <div className="grid gap-4 md:grid-cols-2">
-                <label className="block text-xs font-medium text-copy">
-                  Pricing plan
-                  <select
-                    className={selectClass}
-                    value={draft.pricingPlan}
-                    onChange={(event) =>
-                      updateField("pricingPlan", event.currentTarget.value)
-                    }
-                    required
-                  >
-                    <option value="">Select a pricing plan</option>
-                    <option value="Standard">Standard</option>
-                    <option value="Growth">Growth</option>
-                    <option value="Enterprise">Enterprise</option>
-                  </select>
-                </label>
-                <label className="block text-xs font-medium text-copy">
-                  Preferred pharmacy
-                  <select
-                    className={selectClass}
-                    value={draft.pharmacy}
-                    onChange={(event) =>
-                      updateField("pharmacy", event.currentTarget.value)
-                    }
-                    required
-                  >
-                    <option value="">Select a pharmacy</option>
-                    <option value="Clinic choice">Clinic choice</option>
-                    <option value="Network pharmacy">Network pharmacy</option>
-                  </select>
-                </label>
-                <Field
-                  label="Pharmacy location or routing notes"
-                  name="pharmacyLocation"
-                  value={draft.pharmacyLocation}
-                  onChange={updateField}
-                  placeholder="Optional location or routing details"
-                />
-              </div>
-            </Section>
+            <>
+              {draft.serviceModel === "REVIEW_ONLY" && (
+                <Alert
+                  color="blue"
+                  variant="light"
+                  title="No pharmacies needed"
+                >
+                  <Text size="sm">
+                    Review only clinics don’t order medication. Confirm the exam
+                    fee and labs, then continue.
+                  </Text>
+                </Alert>
+              )}
+
+              {draft.serviceModel === "REVIEW_PRESCRIBE" && (
+                <SectionCard
+                  title="Pharmacy routing"
+                  description="Choose the pharmacies available to this clinic."
+                >
+                  <Stack gap="sm">
+                    {[
+                      [
+                        "coastal",
+                        "Coastal Pharmacy",
+                        "Tampa, FL · local delivery",
+                      ],
+                      [
+                        "network",
+                        "InspirelyMD network pharmacy",
+                        "National coverage",
+                      ],
+                    ].map(([id, name, description]) => (
+                      <ToggleRow
+                        key={id}
+                        label={name}
+                        description={description}
+                        checked={draft.pharmacies[id] ?? true}
+                        onChange={() => togglePharmacy(id)}
+                      />
+                    ))}
+                  </Stack>
+                </SectionCard>
+              )}
+
+              <SectionCard title="Exam fee">
+                <Group align="flex-start" justify="space-between" wrap="wrap">
+                  <div>
+                    <Text size="sm" fw={500}>
+                      Per Good Faith Exam
+                    </Text>
+                    <Text size="xs" c="dimmed">
+                      Shown on the monthly statement
+                    </Text>
+                  </div>
+                  <NumberInput
+                    aria-label="Exam fee in dollars"
+                    prefix="$"
+                    min={0}
+                    decimalScale={2}
+                    value={draft.examFee === "" ? "" : Number(draft.examFee)}
+                    onChange={(value) => updateField("examFee", String(value))}
+                    className="w-full sm:w-48"
+                  />
+                </Group>
+              </SectionCard>
+
+              <SectionCard
+                title="Lab partners"
+                description="Used when a provider orders labs or a program requires them."
+              >
+                <Stack gap="sm">
+                  {draft.labs.map((lab, index) => (
+                    <div key={lab.id}>
+                      {index > 0 && <Divider mb="sm" />}
+                      <ToggleRow
+                        label={lab.name}
+                        description={lab.description}
+                        checked={lab.enabled}
+                        onChange={() => toggleLab(lab.id)}
+                      />
+                    </div>
+                  ))}
+                </Stack>
+              </SectionCard>
+            </>
           )}
 
           {currentStep === 4 && (
-            <Section
-              title="Billing details"
-              description="Choose how invoices should be addressed. Billing can be updated later."
-            >
-              <div className="grid gap-4 md:grid-cols-2">
-                <Field
-                  label="Billing contact"
-                  name="billingContact"
-                  value={draft.billingContact}
-                  onChange={updateField}
-                  placeholder="Billing contact name"
-                  required
-                />
-                <Field
-                  label="Billing email"
-                  name="billingEmail"
-                  value={draft.billingEmail}
-                  onChange={updateField}
-                  placeholder="billing@clinic.com"
-                  type="email"
-                  required
-                />
-                <label className="block text-xs font-medium text-copy">
-                  Billing cycle
-                  <select
-                    className={selectClass}
-                    value={draft.billingCycle}
-                    onChange={(event) =>
-                      updateField("billingCycle", event.currentTarget.value)
-                    }
-                  >
-                    <option>Monthly</option>
-                    <option>Annual</option>
-                  </select>
-                </label>
-              </div>
-            </Section>
+            <>
+              <SectionCard title="Bill the clinic">
+                <Stack gap="md">
+                  <div className="grid grid-cols-1 items-start gap-2 sm:grid-cols-12 sm:gap-4">
+                    <div className="sm:col-span-3">
+                      <Text size="sm" fw={500} pt={6}>
+                        Method
+                      </Text>
+                    </div>
+                    <div className="sm:col-span-9">
+                      <Stack gap={6}>
+                        <SegmentedControl
+                          value={draft.billingMethod}
+                          onChange={(value) =>
+                            updateDraft(
+                              "billingMethod",
+                              value as "CARD" | "INVOICE",
+                            )
+                          }
+                          data={[
+                            { label: "Card on file", value: "CARD" },
+                            { label: "Invoice", value: "INVOICE" },
+                          ]}
+                          className="w-fit"
+                        />
+                        <Text size="xs" c="dimmed">
+                          {draft.billingMethod === "CARD"
+                            ? "Program prices and platform fees are charged to this card."
+                            : "Program prices and platform fees are added to the clinic invoice."}
+                        </Text>
+                      </Stack>
+                    </div>
+                  </div>
+
+                  <Divider />
+
+                  <div className="grid grid-cols-1 items-center gap-2 sm:grid-cols-12 sm:gap-4">
+                    <div className="sm:col-span-3">
+                      <Text size="sm" fw={500}>
+                        Card
+                      </Text>
+                    </div>
+                    <div className="sm:col-span-9">
+                      <Text size="sm">
+                        {draft.billingMethod === "INVOICE"
+                          ? "Not required for invoice billing"
+                          : draft.cardOnFile
+                            ? `Demo card ending ${draft.cardEnding}`
+                            : "No card yet"}
+                      </Text>
+                    </div>
+                  </div>
+
+                  <Divider />
+
+                  <div className="grid grid-cols-1 items-start gap-2 sm:grid-cols-12 sm:gap-4">
+                    <div className="sm:col-span-3">
+                      <Text size="sm" fw={500}>
+                        Auto-authorise
+                      </Text>
+                    </div>
+                    <div className="sm:col-span-9">
+                      <ToggleRow
+                        label={draft.autoAuthorise ? "On" : "Off"}
+                        description="After provider approval, the program price is authorised on the clinic card once a provider approves and captured when a pharmacy accepts."
+                        checked={draft.autoAuthorise}
+                        onChange={(checked) =>
+                          updateDraft("autoAuthorise", checked)
+                        }
+                        disabled={draft.billingMethod !== "CARD"}
+                      />
+                    </div>
+                  </div>
+
+                  <Divider />
+
+                  <div className="grid grid-cols-1 items-center gap-2 sm:grid-cols-12 sm:gap-4">
+                    <div className="sm:col-span-3">
+                      <Text size="sm" fw={500}>
+                        Platform fee
+                      </Text>
+                    </div>
+                    <div className="sm:col-span-9">
+                      <Text size="sm">
+                        ${Number(draft.examFee || 0).toFixed(2)} per exam
+                      </Text>
+                    </div>
+                  </div>
+                </Stack>
+              </SectionCard>
+
+              {draft.billingMethod === "CARD" && !draft.cardOnFile && (
+                <Alert
+                  color="yellow"
+                  variant="light"
+                  title="No card on file yet"
+                >
+                  <Group justify="space-between" align="center" wrap="wrap">
+                    <Text size="sm">
+                      Attach a demo card for this frontend preview, or prepare a
+                      simulated secure-link notice.
+                    </Text>
+                    <Group gap="xs">
+                      <Button
+                        size="xs"
+                        variant="default"
+                        onClick={() => {
+                          updateDraft("sendCardLinkNotice", true);
+                          setNotice(
+                            "A secure-link notice was prepared locally. No message was sent.",
+                          );
+                        }}
+                      >
+                        Send link
+                      </Button>
+                      <Button size="xs" onClick={attachDemoCard}>
+                        Add card
+                      </Button>
+                    </Group>
+                  </Group>
+                </Alert>
+              )}
+
+              {draft.sendCardLinkNotice && (
+                <Alert color="blue" variant="light">
+                  <Text size="sm">
+                    Demo secure-link notice prepared. Sending is not connected.
+                  </Text>
+                </Alert>
+              )}
+
+              <SectionCard title="Revenue share">
+                {draft.payer === "B2B" ? (
+                  <Group justify="space-between" wrap="wrap">
+                    <Text size="sm" fw={500}>
+                      Revenue share
+                    </Text>
+                    <Text size="sm" c="dimmed">
+                      Not applicable. The clinic pays (B2B).
+                    </Text>
+                  </Group>
+                ) : (
+                  <ToggleRow
+                    label="Enable revenue share"
+                    description="Share a portion of patient payments with the clinic."
+                    checked={draft.revenueShare}
+                    onChange={(checked) => updateDraft("revenueShare", checked)}
+                  />
+                )}
+              </SectionCard>
+            </>
           )}
 
           {currentStep === 5 && (
-            <Section
-              title="Review clinic setup"
-              description="Review the details below before finishing this frontend preview."
+            <SectionCard
+              title="Review & go live"
+              description="Red items block go-live; amber items can finish later."
             >
-              <div className="grid gap-x-8 gap-y-4 sm:grid-cols-2">
-                {[
-                  ["Clinic", draft.clinicName],
-                  ["Identifier", draft.identifier],
-                  ["Website", draft.website],
-                  ["Time zone", draft.timezone],
-                  [
-                    "Address",
-                    [draft.street, draft.city, draft.state, draft.zip]
-                      .filter(Boolean)
-                      .join(", "),
-                  ],
-                  ["Main contact", draft.contactName],
-                  ["Contact email", draft.contactEmail],
-                  ["Care model", draft.careModel],
-                  ["Provider", draft.providerName],
-                  ["Pricing plan", draft.pricingPlan],
-                  ["Pharmacy", draft.pharmacy],
-                  ["Billing contact", draft.billingContact],
-                ].map(([label, value]) => (
-                  <div key={label} className="border-b border-border pb-2">
-                    <p className="text-xs text-muted">{label}</p>
-                    <p className="mt-1 wrap-break-word text-sm font-medium text-foreground">
-                      {value || "Not provided"}
-                    </p>
-                  </div>
-                ))}
-              </div>
-              {isPreviewComplete && (
-                <p
-                  role="status"
-                  className="rounded-md border border-info bg-info-soft p-3 text-sm text-foreground"
-                >
-                  Frontend preview complete. No clinic data was sent to a
-                  backend.
-                </p>
-              )}
-            </Section>
+              <Stack gap={0}>
+                <ReviewRow
+                  title="Basics"
+                  detail={`${draft.clinicName || "Clinic name missing"} · ${draft.identifier || "Identifier missing"} · ${draft.city || "City missing"}, ${draft.state || "State missing"}`}
+                  complete={clinicBasicsComplete}
+                  action="Edit"
+                  onAction={() => goToStep(0)}
+                />
+                <Divider />
+                <ReviewRow
+                  title="Model"
+                  detail={modelSummary}
+                  complete={Boolean(
+                    draft.serviceModel && draft.payer && draft.reviewer,
+                  )}
+                  action="Edit"
+                  onAction={() => goToStep(1)}
+                />
+                <Divider />
+                <ReviewRow
+                  title="Providers"
+                  detail={`${draft.attachNetworkProviders ? "InspirelyMD Providers attached" : "InspirelyMD Providers not attached"} · ${draft.invitedProviders.length} own provider${draft.invitedProviders.length === 1 ? "" : "s"}${draft.invitedProviders.length ? " awaiting verification" : ""}`}
+                  complete={
+                    draft.reviewer !== "INSPIRELYMD_NETWORK" ||
+                    draft.attachNetworkProviders
+                  }
+                  action="Edit"
+                  onAction={() => goToStep(2)}
+                />
+                <Divider />
+                <ReviewRow
+                  title="Exam fee"
+                  detail={`$${Number(draft.examFee || 0).toFixed(2)} per exam${activeLabs.length ? ` · ${activeLabs.length} lab partner${activeLabs.length === 1 ? "" : "s"} on` : ""}${activePharmacies.length ? ` · ${activePharmacies.length} pharmacies on` : ""}`}
+                  complete={Number(draft.examFee) > 0}
+                  action="Edit"
+                  onAction={() => goToStep(3)}
+                />
+                <Divider />
+                <ReviewRow
+                  title="Payment method"
+                  detail={
+                    draft.billingMethod === "INVOICE"
+                      ? "Invoice billing selected"
+                      : draft.cardOnFile
+                        ? `Demo card ending ${draft.cardEnding}`
+                        : "No card on file"
+                  }
+                  complete={paymentComplete}
+                  action={paymentComplete ? "Edit" : "Add card"}
+                  onAction={() =>
+                    paymentComplete ? goToStep(4) : attachDemoCard()
+                  }
+                />
+                <Divider />
+                <ReviewRow
+                  title="Consent templates assigned"
+                  detail={
+                    draft.consentTemplates.length
+                      ? draft.consentTemplates.join(" · ")
+                      : "No consent templates assigned"
+                  }
+                  complete={draft.consentTemplates.length > 0}
+                />
+              </Stack>
+
+              <Alert
+                color={canGoLive ? "green" : "red"}
+                variant="light"
+                mt="xs"
+              >
+                <Group justify="space-between" align="center" wrap="wrap">
+                  <Text size="sm" fw={600}>
+                    {goLivePreviewComplete
+                      ? "Frontend preview marked ready. Nothing was sent to a backend."
+                      : canGoLive
+                        ? "Ready for go-live preview"
+                        : "Fix the red items to go live"}
+                  </Text>
+                  <Button
+                    disabled={!canGoLive}
+                    onClick={() => setGoLivePreviewComplete(true)}
+                  >
+                    Go live
+                  </Button>
+                </Group>
+              </Alert>
+            </SectionCard>
           )}
-        </div>
+        </Stack>
 
-        <aside className="grid gap-4">
-          <section className="rounded-lg border border-primary/20 bg-primary-soft p-4">
-            <p className="text-xs font-semibold text-primary">
-              Step {currentStep + 1} of {steps.length} · {steps[currentStep]}
-            </p>
-            <p className="mt-1 text-xs leading-5 text-copy">
-              {draftStatus}. Your draft stays in this browser and is not sent to
-              the server.
-            </p>
-            <div className="mt-4 flex flex-wrap gap-2">
-              {currentStep > 0 && (
-                <button
-                  type="button"
-                  onClick={handleBack}
-                  className="h-8 rounded-md border border-border bg-surface px-3 text-xs font-semibold text-primary hover:bg-background"
-                >
-                  Back
-                </button>
-              )}
-              {currentStep < steps.length - 1 ? (
-                <button
-                  type="submit"
-                  className="h-8 rounded-md bg-primary px-3 text-xs font-semibold text-primary-foreground hover:bg-primary-hover"
-                >
-                  Next: {steps[currentStep + 1]}
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => setIsPreviewComplete(true)}
-                  className="h-8 rounded-md bg-primary px-3 text-xs font-semibold text-primary-foreground hover:bg-primary-hover"
-                >
-                  Finish preview
-                </button>
-              )}
-            </div>
-          </section>
+        <Stack gap="md">
+          <Card withBorder radius="md" p="md">
+            <Stack gap="xs">
+              <Group justify="space-between" align="center">
+                <Text size="sm" fw={600}>
+                  Step {currentStep + 1} of {steps.length}
+                </Text>
+                <Badge variant="light" color="blue">
+                  {steps[currentStep]}
+                </Badge>
+              </Group>
+              <Text size="xs" c="dimmed">
+                Progress saves automatically. You can leave and come back.
+              </Text>
+              <Text size="xs" c="dimmed">
+                {draftStatus}
+              </Text>
+              <Group gap="xs" mt="xs">
+                {currentStep > 0 && (
+                  <Button
+                    variant="default"
+                    size="sm"
+                    onClick={() => goToStep(currentStep - 1)}
+                  >
+                    Back
+                  </Button>
+                )}
+                {currentStep < steps.length - 1 && (
+                  <Button type="submit" size="sm" className="btn-primary">
+                    Next: {steps[currentStep + 1]}
+                  </Button>
+                )}
+              </Group>
+            </Stack>
+          </Card>
 
-          <section className="overflow-hidden rounded-lg border border-border bg-surface">
-            <h2 className="border-b border-border px-4 py-3 text-sm font-semibold text-primary">
+          <Card withBorder radius="md" p="md">
+            <Title order={4} size="h6" mb="xs">
               Why this matters
-            </h2>
-            <p className="p-4 text-xs leading-5 text-muted">
-              The clinic identifier appears in order IDs, URLs and reports. It
-              should be unique and is difficult to change after a clinic goes
-              live.
-            </p>
-          </section>
-        </aside>
+            </Title>
+            <Divider mb="xs" />
+            <Text size="xs" c="dimmed" lh={1.6}>
+              {currentStep === 0 &&
+                "The identifier appears on every order and report, so it should be chosen carefully before the clinic goes live."}
+              {currentStep === 1 &&
+                "Service, payer and review mode decide who pays, when cards are charged and who signs. They appear as chips throughout the clinic."}
+              {currentStep === 2 &&
+                "Every provider, ours or the clinic’s, passes the InspirelyMD compliance gate before reviewing."}
+              {currentStep === 3 &&
+                "Customers always pay the program price. Reroutes to a fallback never re-charge; small cost differences are absorbed."}
+              {currentStep === 4 &&
+                "Nothing is charged before a provider approves. Captures happen when a pharmacy accepts; no acceptance voids the hold."}
+              {currentStep === 5 && "Only red items block go-live."}
+            </Text>
+          </Card>
+        </Stack>
       </form>
+
+      <Text ta="center" size="xs" c="dimmed" mt="lg">
+        Example values are prefilled · Draft is stored in this browser · No
+        clinic setup data is sent to the backend
+      </Text>
     </div>
   );
 }

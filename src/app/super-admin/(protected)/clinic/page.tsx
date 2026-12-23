@@ -235,7 +235,7 @@ export default function CenterPage() {
 
       {error && (
         <Alert color="red" title="Unable to load centers" mb="md">
-          <Group justify="space-between" align="center">
+          <Group justify="space-between" align="center" wrap="wrap">
             <Text size="sm">{error}</Text>
             <Button
               color="red"
@@ -248,8 +248,8 @@ export default function CenterPage() {
         </Alert>
       )}
 
-      <Card withBorder radius="md" p="lg">
-        <Group justify="space-between" align="flex-end" mb="md">
+      <Card withBorder radius="md" p={{ base: "sm", sm: "lg" }}>
+        <Group justify="space-between" align="flex-end" mb="md" wrap="wrap">
           <div>
             <Title order={2} size="h4">
               All centers
@@ -264,16 +264,18 @@ export default function CenterPage() {
                     : `${meta.total.toLocaleString()} centers`}
             </Text>
           </div>
-          <Group align="flex-end">
+          <Group align="flex-end" wrap="wrap" className="w-full sm:w-auto">
             <TextInput
               label="Search"
               placeholder="Center, account, organization, or email"
               leftSection={<IconSearch size={16} />}
               value={search}
               onChange={(event) => setSearch(event.currentTarget.value)}
+              className="w-full sm:w-auto"
             />
             <Select
               label="Status"
+              className="w-full sm:w-auto"
               data={statusOptions}
               value={statusFilter}
               allowDeselect={false}

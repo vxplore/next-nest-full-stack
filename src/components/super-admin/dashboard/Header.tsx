@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Suspense } from "react";
-import { IconPlus } from "@tabler/icons-react";
+import { IconMenu2, IconPlus } from "@tabler/icons-react";
 
 const pageNames: Record<string, string> = {
   "/super-admin/home": "Home",
@@ -35,35 +35,65 @@ function CurrentDate() {
   );
 }
 
-export default function Header() {
+export default function Header({ onMenuOpen }: { onMenuOpen?: () => void }) {
   const pathname = usePathname();
   const isClinicDirectory = pathname === "/super-admin/clinic";
+  const isClinicSetup = pathname === "/super-admin/clinic/add-clinic";
   const currentPage = pageNames[pathname] || "Dashboard";
 
+  if (isClinicSetup) {
+    return onMenuOpen ? (
+      <header className="flex items-center border-b border-border bg-surface px-4 py-2 md:hidden">
+        <button
+          type="button"
+          onClick={onMenuOpen}
+          aria-label="Open navigation menu"
+          className="grid size-9 place-items-center rounded-md border border-border bg-surface text-primary hover:bg-primary-soft"
+        >
+          <IconMenu2 size={20} stroke={1.8} />
+        </button>
+      </header>
+    ) : null;
+  }
+
   return (
-    <header className="flex min-h-16.25 flex-wrap items-center justify-between gap-3 border-b border-border bg-surface px-5 py-3 md:px-6">
-      <div className="min-w-0">
-        <p className="text-xs text-text-secondary">
-          Platform admin{isClinicDirectory && " › Network"}
-        </p>
-        <div className="mt-1 flex flex-wrap items-center gap-2">
-          <h3 className="font-semibold text-primary text-xl">{currentPage}</h3>
-          {isClinicDirectory ? (
-            <p className="text-xs text-text-secondary">
-              Clinics are InspirelyMD customers
-            </p>
-          ) : (
-            <Suspense
-              fallback={
-                <span
-                  className="inline-block h-4 w-36 animate-pulse rounded bg-border"
-                  aria-hidden="true"
-                />
-              }
-            >
-              <CurrentDate />
-            </Suspense>
-          )}
+    <header className="flex min-h-16.25 flex-wrap items-center justify-between gap-3 border-b border-border bg-surface px-4 py-3 sm:px-5 md:px-6">
+      <div className="flex min-w-0 items-center gap-3">
+        {onMenuOpen && (
+          <button
+            type="button"
+            onClick={onMenuOpen}
+            aria-label="Open navigation menu"
+            className="grid size-9 shrink-0 place-items-center rounded-md border border-border bg-surface text-primary hover:bg-primary-soft md:hidden"
+          >
+            <IconMenu2 size={20} stroke={1.8} />
+          </button>
+        )}
+        <div className="min-w-0">
+          <p className="truncate text-xs text-text-secondary">
+            Platform admin{isClinicDirectory && " › Network"}
+          </p>
+          <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+            <h3 className="font-semibold text-primary text-lg sm:text-xl">
+              {currentPage}
+            </h3>
+            {isClinicDirectory ? (
+              <p className="text-xs text-text-secondary">
+                Clinics are InspirelyMD customers
+              </p>
+            ) : (
+              <Suspense
+                fallback={
+                  <span
+                    className="inline-block h-4 w-36 animate-pulse rounded bg-border"
+                    aria-hidden="true"
+                  />
+                }
+              >
+                <CurrentDate />
+              </Suspense>
+            )}
+          </div>
         </div>
       </div>
       {isClinicDirectory && (

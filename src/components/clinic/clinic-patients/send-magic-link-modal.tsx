@@ -104,12 +104,12 @@ export default function SendMagicLinkModal({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4"
+      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-ink/40 p-3 sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="magic-link-title"
     >
-      <div className="w-full max-w-[560px] rounded-xl border border-border-soft bg-surface p-6 shadow-card">
+      <div className="my-auto max-h-[calc(100dvh-1.5rem)] w-full max-w-140 overflow-y-auto rounded-xl border border-border-soft bg-surface p-4 shadow-card sm:max-h-[calc(100dvh-2rem)] sm:p-6">
         <div className="flex items-start justify-between gap-4 border-b border-panel pb-4">
           <div>
             <h2

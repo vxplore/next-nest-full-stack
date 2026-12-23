@@ -13,12 +13,14 @@ import { ErrorResponseDto } from "../auth/dto/auth-response.dto";
 import { SameOriginGuard } from "../auth/same-origin.guard";
 import {
   OrganizationListQueryDto,
+  OrganizationOptionsQueryDto,
+  OrganizationOptionsResponseDto,
   OrganizationResponseDto,
 } from "./dto/organization.dto";
 import { OrganizationGuard } from "./organization.guard";
 import { OrganizationService } from "./organization.service";
 
-@ApiExtraModels(OrganizationResponseDto)
+@ApiExtraModels(OrganizationResponseDto, OrganizationOptionsResponseDto)
 @ApiTags("Platform admin organizations")
 @ApiCookieAuth("platform_admin_access")
 @ApiResponse({
@@ -42,5 +44,15 @@ export class OrganizationController {
   @ApiResponse({ status: 200, type: OrganizationResponseDto })
   async list(@Query() query: OrganizationListQueryDto) {
     return apiSuccess(await this.service.list(query));
+  }
+
+  @Get("options")
+  @ApiOperation({
+    summary:
+      "List organization UID and name options with pagination and search",
+  })
+  @ApiResponse({ status: 200, type: OrganizationOptionsResponseDto })
+  async listOptions(@Query() query: OrganizationOptionsQueryDto) {
+    return apiSuccess(await this.service.listOptions(query));
   }
 }

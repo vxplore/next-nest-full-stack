@@ -1,7 +1,9 @@
 "use client";
 
+import { useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { IconX } from "@tabler/icons-react";
 import BrandLogo from "../../brand-logo";
 import { clinicNavItems } from "./nav-config";
 
@@ -10,6 +12,8 @@ type SidebarProps = {
   payerLabel?: string;
   adminName?: string;
   adminRole?: string;
+  mobileOpen?: boolean;
+  onClose?: () => void;
 };
 
 export default function Sidebar({
@@ -18,18 +22,40 @@ export default function Sidebar({
   payerLabel = "Payer: Patient · Zira network",
   adminName = "Kelly Turner",
   adminRole = "Clinic admin",
+  mobileOpen = false,
+  onClose,
 }: SidebarProps) {
   const pathname = usePathname();
 
-  return (
-    <aside className="flex h-screen w-[228px] shrink-0 flex-col border-r border-border-soft bg-surface">
-      <div className="flex h-14 items-center border-b border-border-soft px-4">
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose?.();
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [mobileOpen, onClose]);
+
+  const sidebarContent = (isMobile: boolean) => (
+    <>
+      <div className="flex h-14 items-center justify-between border-b border-border-soft px-4">
         <Link
           href="/clinic/integrations"
+          onClick={isMobile ? onClose : undefined}
           className="inline-flex items-center gap-2"
         >
           <BrandLogo />
         </Link>
+        {isMobile && (
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close navigation menu"
+            className="grid size-8 place-items-center rounded-md text-muted hover:bg-panel hover:text-ink"
+          >
+            <IconX className="size-4" stroke={1.75} />
+          </button>
+        )}
       </div>
 
       <div className="border-b border-border-soft p-3">
@@ -74,6 +100,7 @@ export default function Sidebar({
               <li key={item.href}>
                 <Link
                   href={item.href}
+                  onClick={isMobile ? onClose : undefined}
                   aria-current={isActive ? "page" : undefined}
                   className={`flex items-center justify-between rounded-md px-3 py-2 text-[13px] transition-colors ${
                     isActive
@@ -117,6 +144,32 @@ export default function Sidebar({
           <p className="truncate text-[11px] text-muted">{adminRole}</p>
         </div>
       </div>
-    </aside>
+    </>
+  );
+
+  return (
+    <>
+      <aside className="hidden lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-57 lg:shrink-0 lg:flex-col border-r border-border-soft bg-surface">
+        {sidebarContent(false)}
+      </aside>
+
+      {mobileOpen && (
+        <div
+          className="fixed inset-0 z-50 flex lg:hidden"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Clinic navigation drawer"
+        >
+          <div
+            className="fixed inset-0 bg-ink/40"
+            aria-hidden="true"
+            onClick={onClose}
+          />
+          <aside className="relative z-10 flex h-full w-65 max-w-[82vw] flex-col border-r border-border-soft bg-surface shadow-xl">
+            {sidebarContent(true)}
+          </aside>
+        </div>
+      )}
+    </>
   );
 }

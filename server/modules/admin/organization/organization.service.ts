@@ -5,7 +5,10 @@ import {
   getPagination,
 } from "../../../common/dto/pagination.dto";
 import { PrismaService } from "../../prisma/prisma.service";
-import { OrganizationListQueryDto } from "./dto/organization.dto";
+import {
+  OrganizationListQueryDto,
+  OrganizationOptionsQueryDto,
+} from "./dto/organization.dto";
 
 @Injectable()
 export class OrganizationService {
@@ -56,6 +59,36 @@ export class OrganizationService {
         pending,
         centralAccounts: accountGroups.length,
       },
+    };
+  }
+
+  async listOptions(query: OrganizationOptionsQueryDto = {}) {
+    const { page, limit, skip } = getPagination(query);
+    const search = query.search?.trim();
+
+    const where: Prisma.organizationWhereInput = search
+      ? {
+          OR: [
+            { name: { contains: search, mode: "insensitive" } },
+            { uid: { contains: search, mode: "insensitive" } },
+          ],
+        }
+      : {};
+
+    const [items, total] = await Promise.all([
+      this.prisma.organization.findMany({
+        where,
+        select: { uid: true, name: true },
+        orderBy: [{ name: "asc" }, { uid: "asc" }],
+        skip,
+        take: limit,
+      }),
+      this.prisma.organization.count({ where }),
+    ]);
+
+    return {
+      items,
+      meta: buildPaginationMeta(page, limit, total),
     };
   }
 }

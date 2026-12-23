@@ -99,7 +99,7 @@ export default function ClinicPatientsPage() {
     searchInput !== "" || status !== "" || sex !== "" || state !== "";
 
   return (
-    <section className="space-y-5 p-6">
+    <section className="space-y-4 p-4 sm:space-y-5 sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h2 className="text-lg font-semibold text-ink">Patients</h2>
@@ -109,7 +109,7 @@ export default function ClinicPatientsPage() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
           <button
             type="button"
             disabled

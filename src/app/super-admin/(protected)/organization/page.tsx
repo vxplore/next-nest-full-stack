@@ -261,7 +261,7 @@ export default function OrganizationPage() {
 
       {error && (
         <Alert color="red" title="Unable to load organizations" mb="md">
-          <Group justify="space-between" align="center">
+          <Group justify="space-between" align="center" wrap="wrap">
             <Text size="sm">{error}</Text>
             <Button
               color="red"
@@ -274,7 +274,7 @@ export default function OrganizationPage() {
         </Alert>
       )}
 
-      <Card withBorder radius="md" p="lg">
+      <Card withBorder radius="md" p={{ base: "sm", sm: "lg" }}>
         <Group justify="space-between" align="flex-end" mb="md" wrap="wrap">
           <div>
             <Title order={2} size="h4">
@@ -290,13 +290,14 @@ export default function OrganizationPage() {
                     : `${meta.total.toLocaleString()} organizations`}
             </Text>
           </div>
-          <Group align="flex-end" wrap="wrap">
+          <Group align="flex-end" wrap="wrap" className="w-full sm:w-auto">
             <TextInput
               label="Search"
               placeholder="Name, UID, or central account UID"
               leftSection={<IconSearch size={16} />}
               value={search}
               onChange={(event) => setSearch(event.currentTarget.value)}
+              className="w-full sm:w-auto"
             />
             <TextInput
               label="Central account UID"
@@ -305,9 +306,11 @@ export default function OrganizationPage() {
               onChange={(event) =>
                 setCentralAccountUid(event.currentTarget.value)
               }
+              className="w-full sm:w-auto"
             />
             <Select
               label="Status"
+              className="w-full sm:w-auto"
               data={statusOptions}
               value={statusFilter}
               allowDeselect={false}

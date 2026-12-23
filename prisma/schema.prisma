@@ -144,6 +144,8 @@ model admin {
   created_at    DateTime          @default(now())
   updated_at    DateTime          @updatedAt
 
+  created_by    String?           
+  updated_by    String?
   sessions                          admin_session[]                @relation("AdminSessions")
   created_sessions                  admin_session[]                @relation("SessionCreator")
   login_attempts                    platform_admin_login_attempt[] @relation("AdminLoginAttempts")

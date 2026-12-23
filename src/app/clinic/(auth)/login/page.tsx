@@ -76,7 +76,7 @@ function LoginPage() {
       className={`flex min-h-screen flex-col bg-panel/40 text-ink ${portalTheme.clinic}`}
       data-portal="clinic"
     >
-      <header className="flex h-16 items-center justify-between border-b border-border-soft bg-surface px-6 lg:px-[6vw]">
+      <header className="flex h-16 items-center justify-between border-b border-border-soft bg-surface px-4 sm:px-6 lg:px-[6vw]">
         <Link
           href="/"
           aria-label="InspirelyMD home"
@@ -98,8 +98,8 @@ function LoginPage() {
         </div>
       </header>
 
-      <main className="flex flex-1 items-center justify-center px-4 py-12">
-        <section className="w-full max-w-[440px] rounded-xl border border-border-soft bg-surface shadow-card">
+      <main className="flex flex-1 items-center justify-center px-4 py-6 sm:py-12">
+        <section className="w-full max-w-110 rounded-xl border border-border-soft bg-surface shadow-card">
           <div className="border-b border-border-soft px-7 py-6 max-sm:px-5">
             <div className="mb-3 inline-flex items-center gap-1.5 rounded-full bg-primary-soft px-2.5 py-1 text-[11px] font-bold uppercase tracking-[1.1px] text-primary">
               <IconLock className="size-3.5" stroke={2} />

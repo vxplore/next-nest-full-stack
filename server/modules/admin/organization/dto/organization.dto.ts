@@ -88,6 +88,41 @@ export class OrganizationListDataDto {
   summary!: OrganizationSummaryDto;
 }
 
+export class OrganizationOptionsQueryDto extends PaginationQueryDto {
+  @ApiPropertyOptional({
+    maxLength: 120,
+    description: "Search by organization name or UID",
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  search?: string;
+}
+
+export class OrganizationOptionDto {
+  @ApiProperty()
+  uid!: string;
+
+  @ApiProperty()
+  name!: string;
+}
+
+export class OrganizationOptionsDataDto {
+  @ApiProperty({ type: [OrganizationOptionDto] })
+  items!: OrganizationOptionDto[];
+
+  @ApiProperty({ type: PaginationMetaDto })
+  meta!: PaginationMetaDto;
+}
+
+export class OrganizationOptionsResponseDto {
+  @ApiProperty({ example: true })
+  success!: boolean;
+
+  @ApiProperty({ type: OrganizationOptionsDataDto })
+  data!: OrganizationOptionsDataDto;
+}
+
 export class OrganizationResponseDto {
   @ApiProperty({ example: true })
   success!: boolean;
