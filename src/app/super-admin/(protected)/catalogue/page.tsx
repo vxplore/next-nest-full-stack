@@ -2,19 +2,16 @@
 
 import {
   Alert,
-  Badge,
-  Card,
   Group,
   Loader,
   Modal,
   Select,
-  Table,
   Text,
   TextInput,
-  Title,
 } from "@mantine/core";
-import { IconPlus, IconSearch, IconTag } from "@tabler/icons-react";
+import { IconPlus, IconSearch } from "@tabler/icons-react";
 import { ApiError, api } from "@/lib/api/super-admin/client";
+import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 
 type ProgramStatus = "DRAFT" | "ACTIVE" | "INACTIVE" | "ARCHIVED";
@@ -28,6 +25,8 @@ type ProgramListItem = {
   latestVersionStatus: ProgramVersionStatus | null;
   activeCenters: number;
   createdAt: string;
+  coursesLabel?: string | null;
+  intakeCheckInLabel?: string | null;
 };
 
 type ProgramListResponse = {
@@ -41,20 +40,36 @@ type CreateProgramResponse = { uid: string; name: string };
 
 const statusLabels: Record<ProgramStatus, string> = {
   DRAFT: "Draft",
-  ACTIVE: "Active",
+  ACTIVE: "Published",
   INACTIVE: "Inactive",
   ARCHIVED: "Archived",
 };
 
-const statusColors: Record<ProgramStatus, string> = {
-  DRAFT: "yellow",
-  ACTIVE: "green",
-  INACTIVE: "gray",
-  ARCHIVED: "dark",
+const statusPillClasses: Record<ProgramStatus, string> = {
+  DRAFT: "border-slate-200 bg-slate-50 text-slate-600",
+  ACTIVE: "border-emerald-200 bg-emerald-50 text-emerald-700",
+  INACTIVE: "border-slate-200 bg-slate-100 text-slate-600",
+  ARCHIVED: "border-slate-200 bg-slate-100 text-slate-500",
 };
 
+const categoryPillPalette = [
+  "bg-teal-50 text-teal-700 ring-1 ring-inset ring-teal-200/70",
+  "bg-indigo-50 text-indigo-700 ring-1 ring-inset ring-indigo-200/70",
+  "bg-sky-50 text-sky-700 ring-1 ring-inset ring-sky-200/70",
+  "bg-amber-50 text-amber-800 ring-1 ring-inset ring-amber-200/70",
+  "bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-200/70",
+];
+
+function getCategoryPillClass(category: string) {
+  let hash = 0;
+  for (let i = 0; i < category.length; i += 1) {
+    hash = (hash * 31 + category.charCodeAt(i)) | 0;
+  }
+  return categoryPillPalette[Math.abs(hash) % categoryPillPalette.length];
+}
+
 function formatVersionStatus(status: ProgramVersionStatus | null) {
-  if (!status) return "Not configured";
+  if (!status) return null;
   return status.charAt(0) + status.slice(1).toLowerCase();
 }
 
@@ -194,46 +209,51 @@ export default function CataloguePage() {
 
   const summary = useMemo(
     () => ({
-      active: programs.filter((program) => program.status === "ACTIVE").length,
       drafts: programs.filter((program) => program.status === "DRAFT").length,
     }),
     [programs],
   );
 
   return (
-    <div className="mx-auto w-full max-w-9xl space-y-5">
-      <div className="flex flex-wrap items-start justify-between gap-4">
+    <div className="mx-auto w-full  space-y-2">
+      {/* Header matching screenshot */}
+      <div className="flex flex-wrap items-end justify-between gap-4 pt-1">
         <div>
-          <Title order={2} size="h3">
-            Programs
-          </Title>
-          <Text c="dimmed" size="sm" mt={4}>
-            {loading
-              ? "Loading programs..."
-              : `${total.toLocaleString()} programs · ${summary.drafts} drafts`}
-          </Text>
+          <p className="text-[11px] font-medium tracking-[0.01em] text-slate-500">
+            Platform admin &rsaquo; Catalogue &amp; pricing
+          </p>
+          <div className="mt-0.5 flex flex-wrap items-baseline gap-2.5">
+            <h1 className="text-[22px] font-semibold tracking-[-0.02em] text-slate-900">
+              Programs
+            </h1>
+            <span className="text-[12px] text-slate-500">
+              {loading
+                ? "Loading programs..."
+                : `${total.toLocaleString()} programs · ${summary.drafts} drafts`}
+            </span>
+          </div>
         </div>
-        <Group>
-          <Badge
-            leftSection={<IconTag size={14} />}
-            variant="light"
-            color="blue"
+
+        <div className="flex items-center gap-2.5">
+          <Link
+            href="/admin/catalogue/medications"
+            className="inline-flex h-9 items-center justify-center rounded-md border border-slate-200 bg-white px-3.5 text-[12px] font-medium text-slate-800 transition-colors hover:bg-slate-50"
           >
-            Platform catalogue
-          </Badge>
+            Medications &amp; offers
+          </Link>
           <button
             type="button"
-            className="inline-flex items-center gap-2 rounded-md bg-blue-6 px-3 py-2 text-sm font-medium text-white hover:bg-blue-7 disabled:cursor-not-allowed disabled:opacity-60"
+            className="inline-flex h-9 items-center justify-center gap-1.5 rounded-md bg-[#0f172a] px-3.5 text-[12px] font-medium text-white transition-colors hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
             onClick={() => {
               setCreateError(null);
               setCreatedMessage(null);
               setCreateModalOpen(true);
             }}
           >
-            <IconPlus size={16} />
-            Add program
+            <IconPlus size={14} stroke={2.2} />
+            New program
           </button>
-        </Group>
+        </div>
       </div>
 
       {createdMessage && (
@@ -242,7 +262,7 @@ export default function CataloguePage() {
             <Text size="sm">{createdMessage}</Text>
             <button
               type="button"
-              className="rounded-md border border-green-6 px-3 py-1.5 text-sm font-medium text-green-8 hover:bg-green-0"
+              className="rounded-md border border-emerald-600 px-3 py-1 text-xs font-medium text-emerald-800 hover:bg-emerald-50"
               onClick={() => setCreatedMessage(null)}
             >
               Dismiss
@@ -257,7 +277,7 @@ export default function CataloguePage() {
             <Text size="sm">{error}</Text>
             <button
               type="button"
-              className="rounded-md border border-red-6 px-3 py-1.5 text-sm font-medium text-red-7 hover:bg-red-0"
+              className="rounded-md border border-red-600 px-3 py-1 text-xs font-medium text-red-700 hover:bg-red-50"
               onClick={() => setReloadKey((key) => key + 1)}
             >
               Retry
@@ -271,7 +291,7 @@ export default function CataloguePage() {
         onClose={() => {
           if (!creating) setCreateModalOpen(false);
         }}
-        title="Add program"
+        title="New program"
         centered
         closeOnClickOutside={!creating}
         closeOnEscape={!creating}
@@ -296,7 +316,7 @@ export default function CataloguePage() {
 
           <TextInput
             label="Program name"
-            placeholder="e.g. GLP-1 Weight Loss"
+            placeholder="e.g. GLP-1 Weight Loss — Semaglutide"
             value={programName}
             maxLength={150}
             required
@@ -328,7 +348,7 @@ export default function CataloguePage() {
           <Group justify="flex-end">
             <button
               type="button"
-              className="rounded-md border border-gray-4 px-3 py-2 text-sm font-medium text-gray-7 hover:bg-gray-0 disabled:opacity-60"
+              className="rounded-md border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60"
               disabled={creating}
               onClick={() => setCreateModalOpen(false)}
             >
@@ -336,7 +356,7 @@ export default function CataloguePage() {
             </button>
             <button
               type="button"
-              className="inline-flex items-center gap-2 rounded-md bg-blue-6 px-3 py-2 text-sm font-medium text-white hover:bg-blue-7 disabled:cursor-not-allowed disabled:opacity-60"
+              className="inline-flex items-center gap-2 rounded-md bg-[#0f172a] px-3.5 py-2 text-xs font-medium text-white hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
               disabled={
                 creating ||
                 !categoriesLoaded ||
@@ -353,111 +373,137 @@ export default function CataloguePage() {
         </div>
       </Modal>
 
-      <Card withBorder radius="md" p="lg">
-        <Group justify="space-between" align="flex-end" mb="md">
-          <div>
-            <Title order={3} size="h5">
-              Program catalogue
-            </Title>
-            <Text c="dimmed" size="sm" mt={4}>
-              Platform-owned programs and their latest version status.
-            </Text>
-          </div>
-          <Group align="flex-end">
-            <TextInput
-              aria-label="Search programs"
-              placeholder="Search programs or categories"
-              leftSection={<IconSearch size={16} />}
-              value={search}
-              onChange={(event) => setSearch(event.currentTarget.value)}
-            />
-            <Select
-              aria-label="Filter programs by status"
-              data={[
-                { value: "ALL", label: "All statuses" },
-                { value: "DRAFT", label: "Draft" },
-                { value: "ACTIVE", label: "Active" },
-                { value: "INACTIVE", label: "Inactive" },
-                { value: "ARCHIVED", label: "Archived" },
-              ]}
-              value={statusFilter}
-              allowDeselect={false}
-              onChange={setStatusFilter}
-            />
-          </Group>
-        </Group>
+      {/* Main bordered table container */}
+      <div className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+        {/* Compact filter bar integrated cleanly above the table */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/80 px-4 py-2.5">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div className="relative w-[240px]">
+              <IconSearch
+                size={14}
+                className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400"
+              />
+              <input
+                type="search"
+                aria-label="Search programs"
+                placeholder="Search programs or categories"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                className="h-8 w-full rounded-md border border-slate-200 bg-white pl-8 pr-3 text-[12px] text-slate-900 placeholder:text-slate-400 focus:border-slate-400 focus:outline-none"
+              />
+            </div>
 
-        <Table.ScrollContainer minWidth={900}>
-          <Table highlightOnHover verticalSpacing="sm">
-            <Table.Thead>
-              <Table.Tr>
-                <Table.Th>Program</Table.Th>
-                <Table.Th>Category</Table.Th>
-                <Table.Th>Latest version</Table.Th>
-                <Table.Th>Clinics</Table.Th>
-                <Table.Th>Status</Table.Th>
-              </Table.Tr>
-            </Table.Thead>
-            <Table.Tbody>
+            <select
+              aria-label="Filter programs by status"
+              value={statusFilter ?? "ALL"}
+              onChange={(event) => setStatusFilter(event.target.value)}
+              className="h-8 rounded-md border border-slate-200 bg-white px-2.5 text-[12px] font-medium text-slate-700 focus:border-slate-400 focus:outline-none"
+            >
+              <option value="ALL">Status: All</option>
+              <option value="ACTIVE">Status: Published</option>
+              <option value="DRAFT">Status: Draft</option>
+              <option value="INACTIVE">Status: Inactive</option>
+              <option value="ARCHIVED">Status: Archived</option>
+            </select>
+          </div>
+
+          <span className="text-[11px] text-slate-400">
+            Platform catalogue
+          </span>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[860px] border-collapse text-left">
+            <thead>
+              <tr className="border-b border-slate-200/80 text-[11px] font-medium text-slate-500">
+                <th className="px-4 py-2.5 font-medium">Program</th>
+                <th className="px-4 py-2.5 font-medium">Category</th>
+                <th className="px-4 py-2.5 font-medium">Courses</th>
+                <th className="px-4 py-2.5 text-right font-medium">
+                  Active clinics
+                </th>
+                <th className="px-4 py-2.5 font-medium">Intake &middot; check-in</th>
+                <th className="px-4 py-2.5 text-right font-medium">Status</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 text-[12.5px]">
               {loading ? (
-                <Table.Tr>
-                  <Table.Td colSpan={5}>
-                    <Group justify="center" py="lg">
+                <tr>
+                  <td colSpan={6} className="px-4 py-10 text-center">
+                    <div className="inline-flex items-center gap-2 text-slate-500">
                       <Loader size="sm" />
-                      <Text c="dimmed" size="sm">
-                        Loading programs...
-                      </Text>
-                    </Group>
-                  </Table.Td>
-                </Table.Tr>
+                      <span>Loading programs...</span>
+                    </div>
+                  </td>
+                </tr>
               ) : error ? (
-                <Table.Tr>
-                  <Table.Td colSpan={5}>
-                    <Text c="red" ta="center" py="lg">
-                      Programs could not be loaded.
-                    </Text>
-                  </Table.Td>
-                </Table.Tr>
+                <tr>
+                  <td colSpan={6} className="px-4 py-10 text-center text-red-600">
+                    Programs could not be loaded.
+                  </td>
+                </tr>
               ) : programs.length === 0 ? (
-                <Table.Tr>
-                  <Table.Td colSpan={5}>
-                    <Text c="dimmed" ta="center" py="lg">
-                      {search.trim() || statusFilter !== "ALL"
-                        ? "No programs match these filters."
-                        : "No programs in the catalogue yet."}
-                    </Text>
-                  </Table.Td>
-                </Table.Tr>
+                <tr>
+                  <td colSpan={6} className="px-4 py-10 text-center text-slate-500">
+                    {search.trim() || statusFilter !== "ALL"
+                      ? "No programs match these filters."
+                      : "No programs in the catalogue yet."}
+                  </td>
+                </tr>
               ) : (
-                programs.map((program) => (
-                  <Table.Tr key={program.uid}>
-                    <Table.Td>
-                      <Text fw={600}>{program.name}</Text>
-                    </Table.Td>
-                    <Table.Td>{program.category}</Table.Td>
-                    <Table.Td>
-                      {program.latestVersion === null
-                        ? "—"
-                        : `v${program.latestVersion} · ${formatVersionStatus(program.latestVersionStatus)}`}
-                    </Table.Td>
-                    <Table.Td>
-                      {program.activeCenters.toLocaleString()}
-                    </Table.Td>
-                    <Table.Td>
-                      <Badge
-                        color={statusColors[program.status]}
-                        variant="light"
-                      >
-                        {statusLabels[program.status]}
-                      </Badge>
-                    </Table.Td>
-                  </Table.Tr>
-                ))
+                programs.map((program) => {
+                  const versionLabel =
+                    program.latestVersion === null
+                      ? null
+                      : `v${program.latestVersion}${
+                          program.latestVersionStatus
+                            ? ` · ${formatVersionStatus(program.latestVersionStatus)}`
+                            : ""
+                        }`;
+
+                  return (
+                    <tr
+                      key={program.uid}
+                      className="transition-colors hover:bg-slate-50/80"
+                    >
+                      <td className="px-4 py-3 font-semibold text-slate-900">
+                        {program.name}
+                      </td>
+                      <td className="px-4 py-3">
+                        <span
+                          className={`inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-medium ${getCategoryPillClass(
+                            program.category,
+                          )}`}
+                        >
+                          {program.category}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 text-slate-600">
+                        {program.coursesLabel ?? "—"}
+                      </td>
+                      <td className="px-4 py-3 text-right tabular-nums text-slate-700">
+                        {program.activeCenters.toLocaleString()}
+                      </td>
+                      <td className="px-4 py-3 text-slate-600">
+                        {program.intakeCheckInLabel ?? versionLabel ?? "—"}
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        <span
+                          className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
+                            statusPillClasses[program.status]
+                          }`}
+                        >
+                          {statusLabels[program.status]}
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })
               )}
-            </Table.Tbody>
-          </Table>
-        </Table.ScrollContainer>
-      </Card>
+            </tbody>
+          </table>
+        </div>
+      </div>
     </div>
   );
 }
