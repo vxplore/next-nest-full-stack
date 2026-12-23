@@ -198,7 +198,7 @@ When tenant UIDs are present, the organization must belong to the account and th
 | central_account_uid   | CA01              |
 | organization_uid      | ORG01             |
 | name                  | Hurst Clinic      |
-| timezone              | America/Chicago   |
+| timezone_uid          | TZ01              |
 | status                | active            |
 | created_by            | -                 |
 | created_by_user_type  | system            |
@@ -207,7 +207,7 @@ When tenant UIDs are present, the organization must belong to the account and th
 | created_at            | 2026-12-12T00:00Z |
 | updated_at            | 2026-12-12T00:00Z |
 
-**Rules:** `central_account_uid` and `organization_uid` reference their respective `uid` columns. The clinic email is required; address remains a single optional text field. `code` is globally unique when present and is intended for order IDs, URLs and reports. It is optional for existing centers until assigned. Define URL-safe formatting, reserved values and change policy before using it in those flows.
+**Rules:** `central_account_uid`, `organization_uid` and `timezone_uid` reference their respective `uid` columns. The clinic email is required; address remains a single optional text field. `code` is globally unique when present and is intended for order IDs, URLs and reports. It is optional for existing centers until assigned. Define URL-safe formatting, reserved values and change policy before using it in those flows. The current Prisma model stores a timezone string; map existing values to `timezone.uid` before making this proposed foreign key required.
 
 ### center_service_model — proposed
 
@@ -1822,6 +1822,26 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | updated_by_user_type? | —                 |
 | created_at            | 2026-12-12T00:00Z |
 
+### timezone — proposed
+
+**Usage:** Shared reference list of IANA time zones available for clinic and other scheduling settings.
+
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | TZ01              |
+| name                  | Central Time      |
+| iana_name             | America/Chicago   |
+| status                | active            |
+| created_by            | —                 |
+| created_by_user_type  | —                 |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-23T00:00Z |
+| updated_at            | 2026-12-23T00:00Z |
+
+**Rules:** `uid` and `iana_name` are unique. Use a valid IANA identifier for time-zone calculations; do not rely on a fixed UTC offset because daylight-saving and historical rules can change. Inactive entries remain available for existing references but cannot be selected for new records. Maintain the reference list and time-zone database through an established source.
+
 ### country — proposed
 
 **Usage:** Shared country reference data for addresses and other features.
@@ -1832,6 +1852,7 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | uid                   | COUNTRY01         |
 | name                  | United States     |
 | code                  | US                |
+| calling_code          | +1                |
 | status                | active            |
 | created_by            | —                 |
 | created_by_user_type  | —                 |
@@ -1840,7 +1861,7 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | created_at            | 2026-12-12T00:00Z |
 | updated_at            | 2026-12-12T00:00Z |
 
-**Rules:** `uid` and the ISO 3166-1 alpha-2 `code` are unique.
+**Rules:** `uid` and the ISO 3166-1 alpha-2 `code` are unique. Store `calling_code` as text with a leading `+`; it is not unique because multiple countries can share one code. This field stores a primary international calling code; if a country must support multiple codes, add a separate country-to-calling-code table. Validate complete phone numbers separately rather than using the calling code alone.
 
 ### state — proposed
 
