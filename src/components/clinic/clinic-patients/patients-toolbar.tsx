@@ -57,7 +57,7 @@ export default function PatientsToolbar({
   return (
     <div className="flex flex-col gap-3 lg:flex-row lg:flex-wrap lg:items-end lg:justify-between">
       <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
-        <label className="relative w-full sm:w-[260px]">
+        <label className="relative w-full sm:w-65">
           <span className="sr-only">
             Search patients by name, contact details, or address
           </span>

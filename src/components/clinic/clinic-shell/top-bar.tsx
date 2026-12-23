@@ -36,7 +36,7 @@ export default function TopBar({
   }, []);
 
   return (
-    <header className="flex h-16 shrink-0 items-center justify-between gap-3 border-b border-border-soft bg-surface px-4 sm:h-[72px] sm:gap-4 sm:px-6">
+    <header className="flex h-16 shrink-0 items-center justify-between gap-3 border-b border-border-soft bg-surface px-4 sm:h-18 sm:gap-4 sm:px-6">
       <div className="flex min-w-0 items-center gap-3">
         {onMenuOpen && (
           <button
@@ -60,7 +60,7 @@ export default function TopBar({
       </div>
 
       <div className="flex shrink-0 items-center gap-2 sm:gap-3">
-        <label className="relative hidden w-[290px] sm:block">
+        <label className="relative hidden w-72.5 sm:block">
           <span className="sr-only">{searchPlaceholder}</span>
           <input
             ref={searchInputRef}

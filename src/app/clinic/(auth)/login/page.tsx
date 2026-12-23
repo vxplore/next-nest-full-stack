@@ -99,7 +99,7 @@ function LoginPage() {
       </header>
 
       <main className="flex flex-1 items-center justify-center px-4 py-6 sm:py-12">
-        <section className="w-full max-w-[440px] rounded-xl border border-border-soft bg-surface shadow-card">
+        <section className="w-full max-w-110 rounded-xl border border-border-soft bg-surface shadow-card">
           <div className="border-b border-border-soft px-7 py-6 max-sm:px-5">
             <div className="mb-3 inline-flex items-center gap-1.5 rounded-full bg-primary-soft px-2.5 py-1 text-[11px] font-bold uppercase tracking-[1.1px] text-primary">
               <IconLock className="size-3.5" stroke={2} />

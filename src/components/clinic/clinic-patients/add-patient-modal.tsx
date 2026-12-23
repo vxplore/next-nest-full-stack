@@ -160,7 +160,7 @@ export default function AddPatientModal({
       aria-labelledby="add-patient-title"
       ref={dialogRef}
     >
-      <div className="my-auto max-h-[calc(100dvh-1.5rem)] w-full max-w-[560px] overflow-y-auto rounded-xl border border-border-soft bg-surface p-4 shadow-card sm:max-h-[calc(100dvh-2rem)] sm:p-6">
+      <div className="my-auto max-h-[calc(100dvh-1.5rem)] w-full max-w-140 overflow-y-auto rounded-xl border border-border-soft bg-surface p-4 shadow-card sm:max-h-[calc(100dvh-2rem)] sm:p-6">
         <div className="flex items-start justify-between gap-4 border-b border-panel pb-4">
           <div>
             <h2

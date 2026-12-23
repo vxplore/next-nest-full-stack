@@ -6,32 +6,24 @@ import {
   Button,
   Card,
   Group,
-  Select,
   Table,
   Text,
   TextInput,
   Title,
 } from "@mantine/core";
-import { IconBuilding, IconSearch } from "@tabler/icons-react";
+import { IconSearch } from "@tabler/icons-react";
 import { useDebouncedValue } from "@mantine/hooks";
 import { ApiError, api } from "@/lib/api/super-admin/client";
 import { useEffect, useState } from "react";
+import OrganizationPicker, {
+  type OrganizationOption,
+} from "@/components/super-admin/ui/OrganizationPicker";
 import TablePagination, {
   type PaginationMeta,
 } from "@/components/super-admin/ui/TablePagination";
 
 type UserStatus = "ACTIVE" | "INACTIVE" | "PENDING" | "SUSPENDED";
 type UserType = "OWNER" | "ADMIN" | "STAFF";
-
-type Organization = {
-  uid: string;
-  name: string;
-};
-
-type OrganizationListResponse = {
-  items: Organization[];
-  meta: PaginationMeta;
-};
 
 type OrganizationUser = {
   uid: string;
@@ -84,13 +76,9 @@ function getErrorMessage(error: unknown, fallback: string): string {
 }
 
 export default function OrganizationUserPage() {
-  const [organizations, setOrganizations] = useState<Organization[]>([]);
-  const [organizationsLoading, setOrganizationsLoading] = useState(true);
-  const [organizationsError, setOrganizationsError] = useState<string | null>(
-    null,
-  );
-  const [organizationsReloadKey, setOrganizationsReloadKey] = useState(0);
-  const [organizationUid, setOrganizationUid] = useState<string | null>(null);
+  const [selectedOrganization, setSelectedOrganization] =
+    useState<OrganizationOption | null>(null);
+  const organizationUid = selectedOrganization?.uid ?? null;
 
   const [users, setUsers] = useState<OrganizationUser[]>([]);
   const [meta, setMeta] = useState<PaginationMeta>({
@@ -106,77 +94,6 @@ export default function OrganizationUserPage() {
   const [reloadKey, setReloadKey] = useState(0);
   const [search, setSearch] = useState("");
   const [debouncedSearch] = useDebouncedValue(search, 300);
-
-  useEffect(() => {
-    const controller = new AbortController();
-
-    async function loadOrganizations() {
-      setOrganizationsLoading(true);
-      setOrganizationsError(null);
-
-      try {
-        const firstParams = new URLSearchParams({ page: "1", limit: "100" });
-        const firstResponse = await api.get<OrganizationListResponse>(
-          `/admin/organizations?${firstParams.toString()}`,
-          { signal: controller.signal },
-        );
-        if (
-          !firstResponse.success ||
-          !firstResponse.data ||
-          !Array.isArray(firstResponse.data.items)
-        ) {
-          throw new Error(
-            "The organizations API returned an invalid response.",
-          );
-        }
-
-        const pages = Array.from(
-          { length: Math.max(0, firstResponse.data.meta.totalPages - 1) },
-          (_, index) => index + 2,
-        );
-        const remainingResponses = await Promise.all(
-          pages.map((organizationPage) => {
-            const params = new URLSearchParams({
-              page: String(organizationPage),
-              limit: "100",
-            });
-            return api.get<OrganizationListResponse>(
-              `/admin/organizations?${params.toString()}`,
-              { signal: controller.signal },
-            );
-          }),
-        );
-
-        const allResponses = [firstResponse, ...remainingResponses];
-        if (
-          allResponses.some(
-            (response) =>
-              !response.success ||
-              !response.data ||
-              !Array.isArray(response.data.items),
-          )
-        ) {
-          throw new Error(
-            "The organizations API returned an invalid response.",
-          );
-        }
-
-        setOrganizations(
-          allResponses.flatMap((response) => response.data!.items),
-        );
-      } catch (requestError) {
-        if (controller.signal.aborted) return;
-        setOrganizationsError(
-          getErrorMessage(requestError, "Unable to load organizations."),
-        );
-      } finally {
-        if (!controller.signal.aborted) setOrganizationsLoading(false);
-      }
-    }
-
-    void loadOrganizations();
-    return () => controller.abort();
-  }, [organizationsReloadKey]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -256,46 +173,17 @@ export default function OrganizationUserPage() {
             Select an organization to view its users.
           </Text>
         </div>
-        <Select
+        <OrganizationPicker
           className="w-full sm:w-72"
-          label="Organization"
-          placeholder={
-            organizationsLoading
-              ? "Loading organizations..."
-              : "Select an organization"
-          }
-          leftSection={<IconBuilding size={16} />}
-          data={organizations.map((organization) => ({
-            value: organization.uid,
-            label: organization.name,
-          }))}
-          value={organizationUid}
-          searchable
-          clearable
-          disabled={organizationsLoading || Boolean(organizationsError)}
-          onChange={(value) => {
-            setOrganizationUid(value);
+          value={selectedOrganization}
+          onChange={(organization) => {
+            setSelectedOrganization(organization);
             setPage(1);
             setSearch("");
             setUsers([]);
           }}
         />
       </Group>
-
-      {organizationsError && (
-        <Alert color="red" title="Unable to load organizations" mb="md">
-          <Group justify="space-between" align="center" wrap="wrap">
-            <Text size="sm">{organizationsError}</Text>
-            <Button
-              color="red"
-              variant="light"
-              onClick={() => setOrganizationsReloadKey((key) => key + 1)}
-            >
-              Retry
-            </Button>
-          </Group>
-        </Alert>
-      )}
 
       {organizationUid && (
         <>

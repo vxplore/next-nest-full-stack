@@ -284,7 +284,7 @@ export default function OnboardingForm() {
         <Header />
         <main className="flex flex-1 items-center justify-center px-4 py-12">
           <section
-            className="w-full max-w-[540px] rounded-xl border border-border-soft bg-surface p-8 shadow-card max-sm:p-6"
+            className="w-full max-w-135 rounded-xl border border-border-soft bg-surface p-8 shadow-card max-sm:p-6"
             aria-live="polite"
           >
             <div
@@ -338,9 +338,9 @@ export default function OnboardingForm() {
     >
       <Header />
 
-      <main className="mx-auto w-full max-w-[1040px] flex-1 px-6 py-10 max-md:px-4 max-md:py-6">
+      <main className="mx-auto w-full max-w-260 flex-1 px-6 py-10 max-md:px-4 max-md:py-6">
         <div className="mb-8 flex flex-wrap items-end justify-between gap-4 border-b border-border-soft pb-6">
-          <div className="max-w-[620px]">
+          <div className="max-w-155">
             <p className="text-[11px] font-bold uppercase tracking-[1.4px] text-primary">
               Clinic network
             </p>
@@ -739,7 +739,7 @@ export default function OnboardingForm() {
           </form>
         </div>
 
-        <p className="mt-4 text-[11px] text-subtle md:pl-[284px]">
+        <p className="mt-4 text-[11px] text-subtle md:pl-71">
           Login and workspace access remain disabled while your onboarding is
           pending review.
         </p>
@@ -819,7 +819,7 @@ function OtpBoxGroup({
           <span className="font-semibold text-primary">Verified ✓</span>
         )}
       </div>
-      <div className="grid grid-cols-6 gap-1.5 sm:gap-2 max-w-[340px]">
+      <div className="grid grid-cols-6 gap-1.5 sm:gap-2 max-w-85">
         {values.map((digit, idx) => (
           <input
             key={`${idPrefix}-${idx}`}
@@ -931,7 +931,7 @@ function ReviewRow({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex items-baseline justify-between gap-4 py-3 text-xs max-sm:flex-col max-sm:gap-1">
       <dt className="text-muted">{label}</dt>
-      <dd className="max-w-[65%] break-words text-right font-semibold text-ink max-sm:max-w-full max-sm:text-left">
+      <dd className="max-w-[65%] wrap-break-word text-right font-semibold text-ink max-sm:max-w-full max-sm:text-left">
         {value}
       </dd>
     </div>
