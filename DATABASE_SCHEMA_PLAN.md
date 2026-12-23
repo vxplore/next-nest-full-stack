@@ -267,14 +267,14 @@ When tenant UIDs are present, the organization must belong to the account and th
 
 ### organization_user
 
-**Usage:** Stores clinic staff user accounts.
+**Usage:** Stores organization user accounts. Account and center access are recorded separately.
 
 | Column                | Example value                           |
 | --------------------- | --------------------------------------- |
 | id                    | 1                                       |
 | uid                   | U01                                     |
-| central_account_uid   | CA01                                    |
 | name                  | Clinic Admin                            |
+| type                  | OWNER / ADMIN / STAFF                   |
 | email                 | admin@example.test                      |
 | status                | pending / active / inactive / suspended |
 | password_hash         | bcrypt hash                             |
@@ -283,6 +283,10 @@ When tenant UIDs are present, the organization must belong to the account and th
 | updated_by?           | —                                       |
 | updated_by_user_type? | —                                       |
 | created_at            | 2026-12-12T00:00Z                       |
+
+**Rules:** `type` identifies the user's classification: `OWNER`, `ADMIN`, or `STAFF` (default `STAFF`). It does not by itself grant access or permissions. Account, organization and center access must be checked through the relevant access records and their active status. Access records retain their tenant UIDs, which must match the referenced organization and center. Where a user's role differs by organization or center, use the applicable access role rather than treating the user-level type as a scoped permission.
+
+**Prisma alignment pending:** The current Prisma model already has these type values, but it still requires `central_account_uid` on `organization_user`. Its account-scoped email uniqueness and composite user/account references from organization and center access depend on that field. Before removing it from Prisma or the database, design the identity and email uniqueness rules, membership-based tenant validation, replacement foreign keys, session/login behavior and a safe migration for existing records. Removing the field from this plan alone does not change the current implementation.
 
 ### organization_user_access
 
