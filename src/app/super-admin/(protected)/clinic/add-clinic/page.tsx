@@ -74,6 +74,7 @@ type SavedLabState = Pick<LabPartner, "id" | "enabled">;
 
 type ClinicDraft = {
   clinicName: string;
+  organizationName: string;
   identifier: string;
   website: string;
   timezone: string;
@@ -108,6 +109,7 @@ type ClinicDraft = {
 
 const initialDraft: ClinicDraft = {
   clinicName: "Coastal Renew MedSpa",
+  organizationName: "Coastal Renew Medical Group",
   identifier: "CRM-0059",
   website: "https://coastalrenew.example",
   timezone: "America/New_York",
@@ -175,6 +177,7 @@ const initialDraft: ClinicDraft = {
 
 const stringKeys = [
   "clinicName",
+  "organizationName",
   "identifier",
   "website",
   "timezone",
@@ -703,6 +706,7 @@ export default function AddClinicPage() {
 
   const clinicBasicsComplete = Boolean(
     draft.clinicName.trim() &&
+    draft.organizationName.trim() &&
     draft.identifier.trim() &&
     draft.street.trim() &&
     draft.city.trim() &&
@@ -815,6 +819,16 @@ export default function AddClinicPage() {
                       updateField("clinicName", event.currentTarget.value)
                     }
                     placeholder="Clinic name"
+                    required
+                  />
+                  <TextInput
+                    label="Organization name"
+                    description="The legal or parent organization that owns this clinic."
+                    value={draft.organizationName}
+                    onChange={(event) =>
+                      updateField("organizationName", event.currentTarget.value)
+                    }
+                    placeholder="Organization name"
                     required
                   />
                   <TextInput
@@ -965,7 +979,6 @@ export default function AddClinicPage() {
                     onSelect={() =>
                       updateDraft("serviceModel", "REVIEW_PRESCRIBE")
                     }
-                    
                   />
                   <ChoiceCard
                     selected={draft.serviceModel === "REVIEW_ONLY"}
@@ -1410,7 +1423,7 @@ export default function AddClinicPage() {
               <Stack gap={0}>
                 <ReviewRow
                   title="Basics"
-                  detail={`${draft.clinicName || "Clinic name missing"} · ${draft.identifier || "Identifier missing"} · ${draft.city || "City missing"}, ${draft.state || "State missing"}`}
+                  detail={`${draft.clinicName || "Clinic name missing"} · ${draft.organizationName || "Organization name missing"} · ${draft.identifier || "Identifier missing"} · ${draft.city || "City missing"}, ${draft.state || "State missing"}`}
                   complete={clinicBasicsComplete}
                   action="Edit"
                   onAction={() => goToStep(0)}

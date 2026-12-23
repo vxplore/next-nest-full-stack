@@ -1,15 +1,92 @@
-import { Injectable } from "@nestjs/common";
-import { Prisma, Status } from "../../../../prisma/generated/prisma/client";
+import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from "@nestjs/common";
+import {
+  CreatedByUserType,
+  Prisma,
+  Status,
+} from "../../../../prisma/generated/prisma/client";
+import { createUid, isUidCollision, withUidRetry } from "../../../common/uid";
 import {
   buildPaginationMeta,
   getPagination,
 } from "../../../common/dto/pagination.dto";
 import { PrismaService } from "../../prisma/prisma.service";
-import { CenterListQueryDto } from "./dto/center.dto";
+import { CenterListQueryDto, CreateCenterDto } from "./dto/center.dto";
 
 @Injectable()
 export class CenterService {
   constructor(private readonly prisma: PrismaService) {}
+
+  async create(dto: CreateCenterDto, adminUid: string) {
+    const centralAccount = await this.prisma.central_account.findUnique({
+      where: { uid: dto.centralAccountUid },
+      select: { uid: true },
+    });
+    if (!centralAccount) {
+      throw new NotFoundException("Central account not found");
+    }
+
+    const organization = await this.prisma.organization.findFirst({
+      where: {
+        uid: dto.organizationUid,
+        central_account_uid: centralAccount.uid,
+      },
+      select: { uid: true },
+    });
+    if (!organization) {
+      throw new NotFoundException(
+        "Organization not found for the specified central account",
+      );
+    }
+
+    try {
+      return await withUidRetry(() =>
+        this.prisma.center.create({
+          data: {
+            uid: createUid(),
+            central_account_uid: centralAccount.uid,
+            organization_uid: organization.uid,
+            name: dto.clinicName,
+            code: dto.identifier,
+            timezone: dto.timezone || "Asia/Kolkata",
+            address: dto.address ?? null,
+            email: dto.email,
+            phone: dto.phone ?? null,
+            status: Status.PENDING,
+            created_by: adminUid,
+            created_by_user_type: CreatedByUserType.SUPER_ADMIN,
+          },
+          include: {
+            central_account: {
+              select: {
+                uid: true,
+                owner_user_uid: true,
+                name: true,
+                status: true,
+              },
+            },
+            organization: {
+              select: { uid: true, name: true },
+            },
+          },
+        }),
+      );
+    } catch (error) {
+      if (
+        typeof error === "object" &&
+        error !== null &&
+        "code" in error &&
+        error.code === "P2002" &&
+        !isUidCollision(error)
+      ) {
+        throw new ConflictException("Clinic identifier already exists");
+      }
+      throw error;
+    }
+  }
 
   async list(query: CenterListQueryDto = {}) {
     const { page, limit, skip } = getPagination(query);

@@ -1,6 +1,16 @@
-import { Controller, Get, Query, UseFilters, UseGuards } from "@nestjs/common";
+import {
+  Body,
+  Controller,
+  Get,
+  Post,
+  Query,
+  Req,
+  UseFilters,
+  UseGuards,
+} from "@nestjs/common";
 import {
   ApiCookieAuth,
+  ApiCreatedResponse,
   ApiExtraModels,
   ApiOperation,
   ApiResponse,
@@ -8,14 +18,20 @@ import {
 } from "@nestjs/swagger";
 import { ApiExceptionFilter } from "../../../common/api-exception.filter";
 import { apiSuccess } from "../../../common/helper/api-response";
-import { AdminAuthGuard } from "../auth/auth.guard";
+import { AdminAuthGuard, type AdminRequest } from "../auth/auth.guard";
 import { ErrorResponseDto } from "../auth/dto/auth-response.dto";
 import { SameOriginGuard } from "../auth/same-origin.guard";
-import { CenterListQueryDto, CenterResponseDto } from "./dto/center.dto";
+import {
+  CenterListQueryDto,
+  CenterCreateResponseDto,
+  CenterRecordDto,
+  CenterResponseDto,
+  CreateCenterDto,
+} from "./dto/center.dto";
 import { CenterGuard } from "./center.guard";
 import { CenterService } from "./center.service";
 
-@ApiExtraModels(CenterResponseDto)
+@ApiExtraModels(CenterCreateResponseDto, CenterResponseDto)
 @ApiTags("Platform admin centers")
 @ApiCookieAuth("platform_admin_access")
 @ApiResponse({
@@ -33,6 +49,16 @@ import { CenterService } from "./center.service";
 @Controller("api/admin/centers")
 export class CenterController {
   constructor(private readonly service: CenterService) {}
+
+  @Post()
+  @ApiOperation({ summary: "Create a pending clinic center" })
+  @ApiCreatedResponse({ type: CenterCreateResponseDto })
+  async create(@Body() dto: CreateCenterDto, @Req() request: AdminRequest) {
+    return apiSuccess(
+      await this.service.create(dto, request.admin.uid),
+      "Clinic created successfully",
+    );
+  }
 
   @Get()
   @ApiOperation({ summary: "List centers with pagination and filters" })

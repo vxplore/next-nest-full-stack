@@ -10,6 +10,7 @@ The clinic hierarchy is `central_account → organization → center`. The admin
 
 - Prisma contains the onboarding, account, organization, center, organization-user, branding, country, state and pharmacy models.
 - Clinic self-onboarding and an admin approval endpoint exist. This does not mean the platform-admin six-step wizard is implemented.
+- A super-admin-only `POST /api/admin/centers` creates a pending center under an existing central account and organization. Owner invitations, branding, and the remaining wizard configuration are not included in this base endpoint.
 - The model, provider onboarding, clinic pricing, routing and billing structures below are plans; the respective Prisma models and wizard APIs still need implementation.
 - The current center address is a single text field, so structured state-based pharmacy validation needs an agreed data source. Existing branding stores paths; a complete upload lifecycle remains to be implemented.
 - The prototype shows save-and-resume, but its sample wizard is not evidence of persistent draft storage. Draft steps, validation and go-live transitions need implementation.
