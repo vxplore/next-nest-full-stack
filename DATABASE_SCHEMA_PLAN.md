@@ -2249,6 +2249,201 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | updated_by_user_type? | —                 |
 | created_at            | 2026-12-12T00:00Z |
 
+**Rules:** A center billing party must reference its `center_uid` and matching organization and account. Patient, pharmacy, lab and provider parties must reference the appropriate UID for their party type. Enforce one appropriate subject per party and validate its tenant scope; a null scope does not grant global access. Confirm which legal entity is the payer or payee for each contract before creating financial obligations.
+
+## Clinic billing and revenue share — proposed
+
+**Onboarding flow:** Select the clinic's billing method and billing contact, set authorization preferences and applicable platform fees, and configure revenue share if the contract provides for it. Save configuration as a draft. A card must be collected through the chosen gateway; store only its token and permitted display details in `payment_method`. Invoice terms and card readiness are separate from the clinic's B2B/B2C service model. Before go-live, validate the selected method and any required finance approval.
+
+**Payment flow:** The prototype proposes authorization after provider approval and capture after pharmacy acceptance. The handoff describes an existing NMI sale operation, so the actual transaction type, trigger, payer, authorization expiry, retry, void and refund behavior remain pending gateway and business confirmation. Keep authorization, capture, pharmacy acceptance and clinical approval as separate states. Reconcile uncertain external results before retrying; never create a second charge merely because a response timed out.
+
+**History and scope:** Clinic-specific rows carry all three matching tenant UIDs. Published policies are immutable versions with UTC start-inclusive/end-exclusive effective periods and no overlapping published periods for the same scope. Changes create a new version; past charges and shares retain their exact policy version, amount, currency and source. Use fixed-precision amounts or integer minor units with currency-aware validation; do not use floating point for money.
+
+### center_billing_policy_version — proposed
+
+**Usage:** Saves the clinic's billing method, contact, invoice terms and authorization preference during onboarding and later changes.
+
+| Column                        | Example value        |
+| ----------------------------- | -------------------- |
+| id                            | 1                    |
+| uid                           | CBPV01               |
+| central_account_uid           | CA01                 |
+| organization_uid              | ORG01                |
+| center_uid                    | C01                  |
+| billing_party_uid             | BP-C01               |
+| version_no                    | 1                    |
+| billing_method                | CARD_ON_FILE         |
+| payment_method_uid?           | PM01                 |
+| billing_email?                | billing@example.test |
+| invoice_due_days?             | —                    |
+| clinic_auto_authorize_enabled | false                |
+| finance_review_status         | PENDING              |
+| status                        | DRAFT                |
+| effective_from?               | —                    |
+| effective_to?                 | —                    |
+| created_by                    | ADM01                |
+| created_by_user_type          | PLATFORM_ADMIN       |
+| updated_by?                   | —                    |
+| updated_by_user_type?         | —                    |
+| created_at                    | 2026-12-23T00:00Z    |
+
+**Rules:** The billing party and optional payment method reference their UID columns, belong to the clinic and match the selected merchant account. `billing_method` is `CARD_ON_FILE` or `INVOICE`. Card selection requires a usable, verified gateway method when published; invoice selection requires approved billing contact and terms. Invoice due days, if configured, are nonnegative. Auto-authorization applies only to clinic-paid flows as permitted by the service model, contract and gateway; patient authorization follows separate patient-consent rules. Do not duplicate payer type from `center_service_model`. A draft may be incomplete, but go-live must validate the effective policy and finance review. Payment-method removal must not silently invalidate a published policy.
+
+### center_platform_fee_version — proposed
+
+**Usage:** Defines a versioned clinic platform fee, such as a fee per order or exam; the actual assessed fee is a separate charge.
+
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | CPFV01            |
+| central_account_uid   | CA01              |
+| organization_uid      | ORG01             |
+| center_uid            | C01               |
+| fee_type              | PER_ORDER         |
+| version_no            | 1                 |
+| amount                | 8.00              |
+| currency              | USD               |
+| status                | DRAFT             |
+| effective_from?       | —                 |
+| effective_to?         | —                 |
+| created_by            | ADM01             |
+| created_by_user_type  | PLATFORM_ADMIN    |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-23T00:00Z |
+
+**Rules:** Fee type is `PER_ORDER` or `PER_EXAM`; the nonnegative amount, currency, trigger, payer and refund behavior require an approved contract. Prevent overlapping published versions per center and fee type. The prototype's amounts are examples. Record a charged fee with its exact fee-version UID and amount in a billing charge version or its source; `center_exam_fee` represents the review-only exam price and must not be charged again as an additional platform fee unless the contract explicitly requires it.
+
+### center_revenue_share_policy_version — proposed
+
+**Usage:** Defines the center's share of eligible patient-paid program revenue under its contract.
+
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | CRSP01            |
+| central_account_uid   | CA01              |
+| organization_uid      | ORG01             |
+| center_uid            | C01               |
+| version_no            | 1                 |
+| share_percent         | 30.00             |
+| basis                 | PENDING_DECISION  |
+| payout_frequency      | MONTHLY           |
+| payout_day?           | 5                 |
+| status                | DRAFT             |
+| effective_from?       | —                 |
+| effective_to?         | —                 |
+| created_by            | ADM01             |
+| created_by_user_type  | PLATFORM_ADMIN    |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-23T00:00Z |
+
+**Rules:** Percentage is between 0 and 100; optional payout day is valid for the chosen schedule. Prevent overlapping published versions per center. Eligibility, revenue basis, taxes, shipping, fees, rounding, refunds, disputes, payout timing and who bears losses must be confirmed in the contract. The prototype suggests a share of captured program revenue net of refunds; do not treat this sample as an approved rule. Do not assume a share applies to B2B or that provider payouts are clinic payouts.
+
+### center_payout_destination — proposed
+
+**Usage:** References a gateway-managed destination for paying a clinic; it does not store bank credentials.
+
+| Column                  | Example value     |
+| ----------------------- | ----------------- |
+| id                      | 1                 |
+| uid                     | CPD01             |
+| central_account_uid     | CA01              |
+| organization_uid        | ORG01             |
+| center_uid              | C01               |
+| payee_party_uid         | BP-C01            |
+| integration_account_uid | INT-PAY           |
+| external_destination_id | DEST-EX           |
+| display_last4?          | 4242              |
+| verification_status     | PENDING           |
+| status                  | ACTIVE            |
+| created_by              | ADM01             |
+| created_by_user_type    | PLATFORM_ADMIN    |
+| updated_by?             | —                 |
+| updated_by_user_type?   | —                 |
+| created_at              | 2026-12-23T00:00Z |
+
+**Rules:** The payee must be the contracted clinic party in the same tenant. Verify ownership, gateway readiness and permission before use. Store no raw account or routing numbers; protect external references and use a provider-managed onboarding process. Record destination changes and confirmation. Do not assume a card on file can receive payouts.
+
+### center_revenue_share_entry — proposed
+
+**Usage:** Records an auditable share accrual or adjustment tied to a specific captured payment or refund.
+
+| Column                           | Example value     |
+| -------------------------------- | ----------------- |
+| id                               | 1                 |
+| uid                              | CRSE01            |
+| central_account_uid              | CA01              |
+| organization_uid                 | ORG01             |
+| center_uid                       | C01               |
+| revenue_share_policy_version_uid | CRSP01            |
+| source_payment_operation_uid     | OP01              |
+| source_invoice_line_uid          | IL01              |
+| entry_type                       | ACCRUAL           |
+| adjusts_entry_uid?               | —                 |
+| eligible_amount                  | 389.00            |
+| share_amount                     | 116.70            |
+| currency                         | USD               |
+| status                           | PENDING           |
+| created_by                       | —                 |
+| created_by_user_type             | SYSTEM            |
+| updated_by?                      | —                 |
+| updated_by_user_type?            | —                 |
+| created_at                       | 2026-12-23T00:00Z |
+
+**Rules:** Reference the exact published policy and confirmed capture or refund and the relevant invoice line in the same tenant and currency. Calculate eligible amounts from explicit allocations; do not apply a share twice to a split payment or unrelated line. The source operation, line, policy and entry purpose must have an idempotent unique key. Posted entries are immutable; refunds, disputes and corrections create linked adjustment entries under the approved rules. Define signed adjustment amounts, settlement timing and reconciliation before implementation. Match posted entries to the accounting ledger rather than treating a calculated amount as a completed payout.
+
+### center_payout — proposed
+
+**Usage:** Tracks a clinic payout separately from revenue-share calculation and patient payment.
+
+| Column                 | Example value         |
+| ---------------------- | --------------------- |
+| id                     | 1                     |
+| uid                    | CPO01                 |
+| central_account_uid    | CA01                  |
+| organization_uid       | ORG01                 |
+| center_uid             | C01                   |
+| payee_party_uid        | BP-C01                |
+| payout_destination_uid | CPD01                 |
+| amount                 | 116.70                |
+| currency               | USD                   |
+| status                 | PENDING               |
+| idempotency_key        | center-payout-example |
+| external_payout_id?    | —                     |
+| created_by             | —                     |
+| created_by_user_type   | SYSTEM                |
+| updated_by?            | —                     |
+| updated_by_user_type?  | —                     |
+| created_at             | 2026-12-23T00:00Z     |
+
+**Rules:** Destination and payee must match the clinic and currency. Record provider events and reconcile confirmed settlement; scheduling a payout does not mean funds arrived. Use an idempotency key unique in the payment-provider scope. Preserve attempts and reversals; reconcile uncertain outcomes before retry. Refunds after payout require a linked adjustment or recovery decision, not rewriting the payout. Payment-provider capabilities and available reversal mechanisms must be confirmed.
+
+### center_payout_allocation — proposed
+
+**Usage:** Connects each clinic payout to the revenue-share entries it settles.
+
+| Column                  | Example value     |
+| ----------------------- | ----------------- |
+| id                      | 1                 |
+| uid                     | CPOA01            |
+| central_account_uid     | CA01              |
+| organization_uid        | ORG01             |
+| center_uid              | C01               |
+| center_payout_uid       | CPO01             |
+| revenue_share_entry_uid | CRSE01            |
+| amount                  | 116.70            |
+| currency                | USD               |
+| created_by              | —                 |
+| created_by_user_type    | SYSTEM            |
+| updated_by?             | —                 |
+| updated_by_user_type?   | —                 |
+| created_at              | 2026-12-23T00:00Z |
+
+**Rules:** Both parent records must match the same center and currency. Prevent duplicate allocations and over-allocation with transaction-safe locking or equivalent constraints; the payout total must equal its valid allocations. Reversal and recovery allocations require explicit signed-entry and ledger rules before implementation.
+
 ### case_charge
 
 **Usage:** Identifies a case charge for medicine, a lab, a consultation or shipping; charge versions preserve its changing details and amount.
@@ -2302,30 +2497,34 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 
 **Usage:** Preserves the quantity, price and total of a case charge at a particular version without overwriting earlier versions.
 
-| Column                | Example value     |
-| --------------------- | ----------------- |
-| id                    | 1                 |
-| uid                   | CHV-L1            |
-| central_account_uid   | CA01              |
-| organization_uid      | ORG01             |
-| center_uid            | C01               |
-| charge_uid            | CH-L              |
-| version_no            | 1                 |
-| description           | Lab test          |
-| quantity              | 1                 |
-| unit                  | test              |
-| unit_price            | 40.00             |
-| subtotal              | 40.00             |
-| tax                   | 0.00              |
-| discount              | 0.00              |
-| total                 | 40.00             |
-| currency              | USD               |
-| price_source_ref?     | —                 |
-| created_by            | -                 |
-| created_by_user_type  | system            |
-| updated_by?           | —                 |
-| updated_by_user_type? | —                 |
-| created_at            | 2026-12-12T00:00Z |
+| Column                           | Example value     |
+| -------------------------------- | ----------------- |
+| id                               | 1                 |
+| uid                              | CHV-L1            |
+| central_account_uid              | CA01              |
+| organization_uid                 | ORG01             |
+| center_uid                       | C01               |
+| charge_uid                       | CH-L              |
+| version_no                       | 1                 |
+| description                      | Lab test          |
+| quantity                         | 1                 |
+| unit                             | test              |
+| unit_price                       | 40.00             |
+| subtotal                         | 40.00             |
+| tax                              | 0.00              |
+| discount                         | 0.00              |
+| total                            | 40.00             |
+| currency                         | USD               |
+| price_source_ref?                | —                 |
+| center_platform_fee_version_uid? | —                 |
+| center_exam_fee_uid?             | —                 |
+| created_by                       | -                 |
+| created_by_user_type             | system            |
+| updated_by?                      | —                 |
+| updated_by_user_type?            | —                 |
+| created_at                       | 2026-12-12T00:00Z |
+
+**Rules:** When a charge is sourced from a clinic platform fee or exam fee, reference the applicable version by UID and snapshot the assessed amount and currency. The referenced policy must match the center, fee purpose and effective time. Whether both sources may apply to one exam is a contract decision; avoid double charging.
 
 ### billing_quote
 
@@ -2587,25 +2786,28 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 
 **Usage:** Records the amount and purpose for which payment is requested; payment operations separately record gateway actions.
 
-| Column                | Example value     |
-| --------------------- | ----------------- |
-| id                    | 1                 |
-| uid                   | PRQ01             |
-| central_account_uid?  | CA01              |
-| organization_uid?     | ORG01             |
-| center_uid?           | C01               |
-| payer_party_uid       | BP-P01            |
-| merchant_account_uid  | MA01              |
-| amount                | 40.00             |
-| currency              | USD               |
-| intended_use          | invoice           |
-| status                | completed         |
-| idempotency_key       | pay-01            |
-| created_by            | -                 |
-| created_by_user_type  | system            |
-| updated_by?           | —                 |
-| updated_by_user_type? | —                 |
-| created_at            | 2026-12-12T00:00Z |
+| Column                             | Example value     |
+| ---------------------------------- | ----------------- |
+| id                                 | 1                 |
+| uid                                | PRQ01             |
+| central_account_uid?               | CA01              |
+| organization_uid?                  | ORG01             |
+| center_uid?                        | C01               |
+| payer_party_uid                    | BP-P01            |
+| merchant_account_uid               | MA01              |
+| center_billing_policy_version_uid? | —                 |
+| amount                             | 40.00             |
+| currency                           | USD               |
+| intended_use                       | invoice           |
+| status                             | completed         |
+| idempotency_key                    | pay-01            |
+| created_by                         | -                 |
+| created_by_user_type               | system            |
+| updated_by?                        | —                 |
+| updated_by_user_type?              | —                 |
+| created_at                         | 2026-12-12T00:00Z |
+
+**Rules:** When clinic billing settings govern a request, retain the matching `center_billing_policy_version.uid` and validate the payer and tenant. Patient-paid requests do not implicitly use the clinic card. Capture and refund operations reference the appropriate request and preserve their own outcomes.
 
 ### payment_request_allocation
 
