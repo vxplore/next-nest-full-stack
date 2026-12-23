@@ -45,8 +45,8 @@ const menuItems = [
     icon: IconUser,
   },
   {
-    name: "Center",
-    path: "/super-admin/center",
+    name: "Clinic",
+    path: "/super-admin/clinic",
     icon: IconMapPinned,
   },
   {

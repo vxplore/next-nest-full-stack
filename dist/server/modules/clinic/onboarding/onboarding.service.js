@@ -11,7 +11,6 @@ var __metadata = (this && this.__metadata) || function (k, v) {
 var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
-var OnboardingService_1;
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.OnboardingService = void 0;
 const common_1 = require("@nestjs/common");
@@ -20,11 +19,12 @@ const bcryptjs_1 = __importDefault(require("bcryptjs"));
 const prisma_service_1 = require("../../prisma/prisma.service");
 const uid_1 = require("../../../common/uid");
 const api_response_1 = require("../../../common/helper/api-response");
+const otp_delivery_service_1 = require("../../../common/services/otp-delivery.service");
 const OTP_TTL_MS = 5 * 60 * 1000;
-let OnboardingService = OnboardingService_1 = class OnboardingService {
-    constructor(prisma) {
+let OnboardingService = class OnboardingService {
+    constructor(prisma, otpDeliveryService) {
         this.prisma = prisma;
-        this.logger = new common_1.Logger(OnboardingService_1.name);
+        this.otpDeliveryService = otpDeliveryService;
         this.pendingOtps = new Map();
         this.verifiedOtpTokens = new Map();
     }
@@ -53,12 +53,15 @@ let OnboardingService = OnboardingService_1 = class OnboardingService {
         this.removeExpiredOtpRecords();
         const emailOtp = (0, crypto_1.randomInt)(100000, 1000000).toString();
         const phoneOtp = (0, crypto_1.randomInt)(100000, 1000000).toString();
+        await Promise.all([
+            this.otpDeliveryService.sendEmailOtp(normalizedEmail, emailOtp),
+            this.otpDeliveryService.sendSmsOtp(normalizedPhone, phoneOtp),
+        ]);
         this.pendingOtps.set(this.otpKey(normalizedEmail, normalizedPhone), {
             emailOtp,
             phoneOtp,
             expiresAt: Date.now() + OTP_TTL_MS,
         });
-        this.logger.log(`Development onboarding OTPs: email=${emailOtp}, phone=${phoneOtp}`);
         return {
             emailSent: true,
             phoneSent: true,
@@ -376,7 +379,8 @@ let OnboardingService = OnboardingService_1 = class OnboardingService {
     }
 };
 exports.OnboardingService = OnboardingService;
-exports.OnboardingService = OnboardingService = OnboardingService_1 = __decorate([
+exports.OnboardingService = OnboardingService = __decorate([
     (0, common_1.Injectable)(),
-    __metadata("design:paramtypes", [prisma_service_1.PrismaService])
+    __metadata("design:paramtypes", [prisma_service_1.PrismaService,
+        otp_delivery_service_1.OtpDeliveryService])
 ], OnboardingService);

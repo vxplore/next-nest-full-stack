@@ -14,6 +14,7 @@ const onboarding_service_1 = require("./onboarding.service");
 const prisma_module_1 = require("../../prisma/prisma.module");
 const auth_module_1 = require("../../admin/auth/auth.module");
 const onboarding_rate_limit_guard_1 = require("./guards/onboarding-rate-limit.guard");
+const otp_delivery_service_1 = require("../../../common/services/otp-delivery.service");
 let OnboardingModule = class OnboardingModule {
 };
 exports.OnboardingModule = OnboardingModule;
@@ -21,7 +22,7 @@ exports.OnboardingModule = OnboardingModule = __decorate([
     (0, common_1.Module)({
         imports: [prisma_module_1.PrismaModule, auth_module_1.AuthModule],
         controllers: [onboarding_approval_controller_1.OnboardingApprovalController, onboarding_controller_1.ClinicOnboardingController],
-        providers: [onboarding_service_1.OnboardingService, onboarding_rate_limit_guard_1.OnboardingRateLimitGuard],
+        providers: [onboarding_service_1.OnboardingService, onboarding_rate_limit_guard_1.OnboardingRateLimitGuard, otp_delivery_service_1.OtpDeliveryService],
         exports: [onboarding_service_1.OnboardingService],
     })
 ], OnboardingModule);
