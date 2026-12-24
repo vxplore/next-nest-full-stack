@@ -14,6 +14,8 @@ import { OrganizationUserModule } from "./admin/organizationUser/organizationUse
 import { ProgramModule } from "./admin/program/program.module";
 import { ClinicAuthModule } from "./clinic/auth/clinic-auth.module";
 import { CountryDetailsModule } from "./public/countryDetails/countryDetails.module";
+import { StorageModule } from "./storage/storage.module";
+import { FileUploadModule } from "./file-upload/file-upload.module";
 @Module({
   imports: [
     ConfigModule.forRoot({
@@ -21,6 +23,8 @@ import { CountryDetailsModule } from "./public/countryDetails/countryDetails.mod
       envFilePath: ".env.server",
     }),
     PrismaModule,
+    StorageModule,
+    FileUploadModule,
     // TasksModule,
     AuthModule,
     ClinicAuthModule,

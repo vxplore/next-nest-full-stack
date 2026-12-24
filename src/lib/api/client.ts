@@ -130,4 +130,6 @@ export const api = {
       method: "PATCH",
       body: JSON.stringify(data),
     }),
+  delete: <T>(path: string, options?: RequestInit) =>
+    request<T>(path, { ...options, method: "DELETE" }),
 };
