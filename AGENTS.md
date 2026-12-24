@@ -39,3 +39,8 @@ Consult `documentation/InspirelyMD Prototypes/` for project flows and portal pro
 - Share reusable components and utilities across portals while keeping portal-specific features organized separately.
 - Use a shared API request wrapper around fetch for consistent requests, response handling, and errors; keep feature code independent of the underlying HTTP client.
 - Keep secrets server-side and never expose them through `NEXT_PUBLIC_` variables.
+- Every table should have search and filter functionality. Add view, edit, and delete functionality to tables if it requires it. If the table does not require these functionalities, do not add them. If table needs pagination, add it. Add badges to tables if it requires it.
+- Every form should have validation and submission functionality. Add view, edit, and delete functionality to forms if it requires it. If the form does not require these functionalities, do not add them.
+- Follow the folder structure and naming conventions established in the project. Don't make large lines of code in a single page. Keep code modular and reusable.
+- All client-side apis should be called in lib/api/[module].ts
+- Add toasts alerts where it requires to show success, error, info, warning messages to the user.
