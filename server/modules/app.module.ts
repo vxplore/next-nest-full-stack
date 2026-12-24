@@ -13,6 +13,7 @@ import { OrganizationModule } from "./admin/organization/organization.module";
 import { OrganizationUserModule } from "./admin/organizationUser/organizationUser.module";
 import { ProgramModule } from "./admin/program/program.module";
 import { ClinicAuthModule } from "./clinic/auth/clinic-auth.module";
+import { CountryDetailsModule } from "./public/countryDetails/countryDetails.module";
 @Module({
   imports: [
     ConfigModule.forRoot({
@@ -30,6 +31,7 @@ import { ClinicAuthModule } from "./clinic/auth/clinic-auth.module";
     OrganizationModule,
     OrganizationUserModule,
     ProgramModule,
+    CountryDetailsModule,
     NextModule,
   ],
 })

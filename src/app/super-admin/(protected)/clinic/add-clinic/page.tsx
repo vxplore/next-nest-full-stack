@@ -2,7 +2,13 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import {
+  useEffect,
+  useMemo,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import {
   Alert,
   Anchor,
@@ -33,6 +39,7 @@ import {
   IconCircleX,
   IconUpload,
 } from "@tabler/icons-react";
+import { getCountries, type CountryDetail } from "@/lib/api/countries";
 
 const steps = [
   "Basics",
@@ -46,14 +53,11 @@ const steps = [
 const draftStorageKey = "super-admin:add-clinic:draft";
 const consentOptions = ["HIPAA", "Telehealth", "Program", "Membership"];
 
-const timezoneOptions = [
+const fallbackTimezoneOptions = [
   { value: "America/New_York", label: "America/New_York (Eastern)" },
-  { value: "America/Chicago", label: "America/Chicago (Central)" },
-  { value: "America/Denver", label: "America/Denver (Mountain)" },
-  { value: "America/Los_Angeles", label: "America/Los_Angeles (Pacific)" },
-  { value: "Asia/Kolkata", label: "Asia/Kolkata" },
-  { value: "UTC", label: "UTC" },
 ];
+
+const fallbackCountryOptions = [{ value: "US", label: "United States" }];
 
 type ProviderInvite = {
   name: string;
@@ -77,6 +81,7 @@ type ClinicDraft = {
   organizationName: string;
   identifier: string;
   website: string;
+  country: string;
   timezone: string;
   logoName: string;
   iconName: string;
@@ -112,6 +117,7 @@ const initialDraft: ClinicDraft = {
   organizationName: "Coastal Renew Medical Group",
   identifier: "CRM-0059",
   website: "https://coastalrenew.example",
+  country: "US",
   timezone: "America/New_York",
   logoName: "",
   iconName: "",
@@ -180,6 +186,7 @@ const stringKeys = [
   "organizationName",
   "identifier",
   "website",
+  "country",
   "timezone",
   "logoName",
   "iconName",
@@ -553,6 +560,64 @@ export default function AddClinicPage() {
   const [draftStatus, setDraftStatus] = useState("Loading saved draft...");
   const [notice, setNotice] = useState("");
   const [goLivePreviewComplete, setGoLivePreviewComplete] = useState(false);
+  const [countries, setCountries] = useState<CountryDetail[]>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    getCountries()
+      .then((data) => {
+        if (cancelled) return;
+        setCountries(data);
+        setDraft((current) => {
+          const selectedCountry = data.find(
+            (country) => country.iso2 === current.country,
+          );
+          const timezones = selectedCountry?.timezones ?? [];
+          if (
+            timezones.length === 0 ||
+            timezones.some((item) => item.iana_name === current.timezone)
+          ) {
+            return current;
+          }
+          const defaultTimezone =
+            timezones.find((item) => item.is_default) ?? timezones[0];
+          return defaultTimezone
+            ? { ...current, timezone: defaultTimezone.iana_name }
+            : current;
+        });
+      })
+      .catch(() => {
+        if (!cancelled) setCountries([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const countryOptions = useMemo(() => {
+    const options = countries
+      .filter((country) => country.iso2 && country.name)
+      .map((country) => ({
+        value: country.iso2,
+        label: country.name,
+      }));
+    return options.length > 0 ? options : fallbackCountryOptions;
+  }, [countries]);
+
+  const timezoneOptions = useMemo(() => {
+    const selectedCountry = countries.find(
+      (country) => country.iso2 === draft.country,
+    );
+    const timezones = selectedCountry?.timezones ?? [];
+    const options = timezones.map((item) => ({
+      value: item.iana_name,
+      label:
+        item.display_name && item.display_name !== item.iana_name
+          ? `${item.iana_name} (${item.display_name})`
+          : item.iana_name,
+    }));
+    return options.length > 0 ? options : fallbackTimezoneOptions;
+  }, [countries, draft.country]);
 
   useEffect(() => {
     let cancelled = false;
@@ -849,6 +914,34 @@ export default function AddClinicPage() {
                       updateField("website", event.currentTarget.value)
                     }
                     placeholder="https://clinic.example"
+                  />
+                  <Select
+                    label="Country"
+                    data={countryOptions}
+                    value={draft.country}
+                    onChange={(value) => {
+                      if (!value) return;
+                      const selectedCountry = countries.find(
+                        (country) => country.iso2 === value,
+                      );
+                      const timezones = selectedCountry?.timezones ?? [];
+                      const defaultTimezone =
+                        timezones.find((item) => item.is_default) ??
+                        timezones[0];
+                      setDraft((current) => ({
+                        ...current,
+                        country: value,
+                        timezone:
+                          defaultTimezone &&
+                          !timezones.some(
+                            (item) => item.iana_name === current.timezone,
+                          )
+                            ? defaultTimezone.iana_name
+                            : current.timezone,
+                      }));
+                    }}
+                    searchable
+                    required
                   />
                   <Select
                     label="Time zone"

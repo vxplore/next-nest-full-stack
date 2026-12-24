@@ -31,6 +31,7 @@
     "bcryptjs": "^3.0.3",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.15.1",
+    "countries-and-timezones": "^3.13.0",
     "jsonwebtoken": "^9.0.3",
     "nanoid": "^3.3.18",
     "next": "16.5.1",
@@ -39,7 +40,8 @@
     "react-dom": "19.3.1",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",
-    "sweetalert2": "^11.26.28"
+    "sweetalert2": "^11.26.28",
+    "world-countries": "^5.1.0"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "^4.3.5",
@@ -55,6 +57,7 @@
     "prisma": "^7.10.1",
     "tailwindcss": "^4.3.5",
     "ts-node": "^10.9.2",
+    "tsx": "^4.23.16",
     "typescript": "^5.9.3"
   }
 }
