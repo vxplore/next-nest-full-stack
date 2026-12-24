@@ -33,6 +33,7 @@ import {
   IconCircleX,
   IconUpload,
 } from "@tabler/icons-react";
+import { api } from "@/lib/api/super-admin/client";
 
 const steps = [
   "Basics",
@@ -46,14 +47,11 @@ const steps = [
 const draftStorageKey = "super-admin:add-clinic:draft";
 const consentOptions = ["HIPAA", "Telehealth", "Program", "Membership"];
 
-const timezoneOptions = [
+const fallbackTimezoneOptions = [
   { value: "America/New_York", label: "America/New_York (Eastern)" },
-  { value: "America/Chicago", label: "America/Chicago (Central)" },
-  { value: "America/Denver", label: "America/Denver (Mountain)" },
-  { value: "America/Los_Angeles", label: "America/Los_Angeles (Pacific)" },
-  { value: "Asia/Kolkata", label: "Asia/Kolkata" },
-  { value: "UTC", label: "UTC" },
 ];
+
+const fallbackCountryOptions = [{ value: "US", label: "United States" }];
 
 type ProviderInvite = {
   name: string;
@@ -77,6 +75,7 @@ type ClinicDraft = {
   organizationName: string;
   identifier: string;
   website: string;
+  country: string;
   timezone: string;
   logoName: string;
   iconName: string;
@@ -112,6 +111,7 @@ const initialDraft: ClinicDraft = {
   organizationName: "Coastal Renew Medical Group",
   identifier: "CRM-0059",
   website: "https://coastalrenew.example",
+  country: "US",
   timezone: "America/New_York",
   logoName: "",
   iconName: "",
@@ -180,6 +180,7 @@ const stringKeys = [
   "organizationName",
   "identifier",
   "website",
+  "country",
   "timezone",
   "logoName",
   "iconName",
@@ -553,6 +554,85 @@ export default function AddClinicPage() {
   const [draftStatus, setDraftStatus] = useState("Loading saved draft...");
   const [notice, setNotice] = useState("");
   const [goLivePreviewComplete, setGoLivePreviewComplete] = useState(false);
+  const [countryOptions, setCountryOptions] = useState(fallbackCountryOptions);
+  const [timezoneOptions, setTimezoneOptions] = useState(
+    fallbackTimezoneOptions,
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .get<
+        Array<{
+          country_id: string;
+          name: string;
+          iso2: string;
+        }>
+      >("/countries")
+      .then((response) => {
+        if (cancelled) return;
+        const options =
+          response.data
+            ?.filter((country) => country.iso2 && country.name)
+            .map((country) => ({
+              value: country.iso2,
+              label: country.name,
+            })) ?? [];
+        if (options.length > 0) setCountryOptions(options);
+      })
+      .catch(() => {
+        if (!cancelled) setCountryOptions(fallbackCountryOptions);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    api
+      .get<{
+        country: { uid: string; name: string; code: string };
+        timezones: Array<{
+          uid: string;
+          timezone: string;
+          timezone_label: string | null;
+          is_default: boolean;
+        }>;
+      }>(`/countries/${encodeURIComponent(draft.country)}/timezones`)
+      .then((response) => {
+        if (cancelled) return;
+        const timezones = response.data?.timezones ?? [];
+        const options = timezones.map((item) => ({
+          value: item.timezone,
+          label: item.timezone_label
+            ? `${item.timezone} (${item.timezone_label})`
+            : item.timezone,
+        }));
+        setTimezoneOptions(
+          options.length > 0 ? options : fallbackTimezoneOptions,
+        );
+
+        const defaultTimezone = timezones.find((item) => item.is_default);
+        if (
+          defaultTimezone &&
+          !timezones.some((item) => item.timezone === draft.timezone)
+        ) {
+          setDraft((current) => ({
+            ...current,
+            timezone: defaultTimezone.timezone,
+          }));
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setTimezoneOptions(fallbackTimezoneOptions);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [draft.country, draft.timezone]);
 
   useEffect(() => {
     let cancelled = false;
@@ -849,6 +929,16 @@ export default function AddClinicPage() {
                       updateField("website", event.currentTarget.value)
                     }
                     placeholder="https://clinic.example"
+                  />
+                  <Select
+                    label="Country"
+                    data={countryOptions}
+                    value={draft.country}
+                    onChange={(value) => {
+                      if (value) updateField("country", value);
+                    }}
+                    searchable
+                    required
                   />
                   <Select
                     label="Time zone"

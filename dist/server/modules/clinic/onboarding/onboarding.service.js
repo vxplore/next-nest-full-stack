@@ -25,6 +25,8 @@ let OnboardingService = class OnboardingService {
     constructor(prisma, otpDeliveryService) {
         this.prisma = prisma;
         this.otpDeliveryService = otpDeliveryService;
+        // todo: Replace process-local OTP and verification maps with shared expiring
+        // storage and implement real production email/mobile delivery.
         this.pendingOtps = new Map();
         this.verifiedOtpTokens = new Map();
     }
@@ -139,6 +141,8 @@ let OnboardingService = class OnboardingService {
         return Boolean(owner || center || application);
     }
     async submitOnboardingApplication(dto) {
+        // todo: Reserve email and phone atomically and consume the verified OTP token
+        // as part of one idempotent onboarding transaction.
         if (Buffer.byteLength(dto.password, "utf8") > 72) {
             throw new common_1.BadRequestException("Password must be at most 72 UTF-8 bytes");
         }

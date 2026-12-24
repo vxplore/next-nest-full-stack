@@ -144,8 +144,8 @@ model admin {
   created_at    DateTime          @default(now())
   updated_at    DateTime          @updatedAt
 
-  created_by    String?           
-  updated_by    String?
+  created_by                        String?
+  updated_by                        String?
   sessions                          admin_session[]                @relation("AdminSessions")
   created_sessions                  admin_session[]                @relation("SessionCreator")
   login_attempts                    platform_admin_login_attempt[] @relation("AdminLoginAttempts")
@@ -588,37 +588,6 @@ model organization_user_invitation {
   @@index([accepted_user_uid])
 }
 
-model country {
-  id         Int      @id @default(autoincrement())
-  uid        String   @unique @default(uuid())
-  name       String
-  code       String   @unique
-  status     Status   @default(ACTIVE)
-  created_at DateTime @default(now())
-  updated_at DateTime @updatedAt
-
-  states    state[]
-  locations pharmacy_location[]
-}
-
-model state {
-  id          Int      @id @default(autoincrement())
-  uid         String   @unique @default(uuid())
-  country_uid String
-  country     country  @relation(fields: [country_uid], references: [uid], onDelete: Restrict)
-  name        String
-  code        String
-  status      Status   @default(ACTIVE)
-  created_at  DateTime @default(now())
-  updated_at  DateTime @updatedAt
-
-  locations     pharmacy_location[]
-  service_areas pharmacy_service_area[]
-
-  @@unique([country_uid, code])
-  @@unique([uid, country_uid])
-}
-
 model pharmacy {
   id         Int      @id @default(autoincrement())
   uid        String   @unique @default(uuid())
@@ -996,4 +965,62 @@ model center_program_plan_version {
   @@index([center_program_plan_uid])
   @@index([status, visible_on_storefront])
   @@index([effective_from, effective_to])
+}
+
+model country {
+  id            Int      @id @default(autoincrement())
+  uid           String   @unique @default(nanoid(8))
+  name          String
+  code          String   @unique
+  iso2_code     String?
+  iso3_code     String?
+  phone_code    String?
+  capital       String?
+  currency_code String?
+  status        Status   @default(ACTIVE)
+  created_at    DateTime @default(now())
+  updated_at    DateTime @updatedAt
+
+  states    state[]
+  locations pharmacy_location[]
+  timezones country_timezone[]
+
+  @@index([status])
+  @@map("country")
+}
+
+model country_timezone {
+  id             Int      @id @default(autoincrement())
+  uid            String   @unique @default(nanoid(8))
+  country_id     Int
+  timezone       String   @db.VarChar(100)
+  timezone_label String?  @db.VarChar(150)
+  is_default     Boolean  @default(false)
+  status         Status   @default(ACTIVE)
+  country        country  @relation(fields: [country_id], references: [id], onDelete: Restrict)
+  created_at     DateTime @default(now()) @db.Timestamptz(6)
+  updated_at     DateTime @updatedAt @db.Timestamptz(6)
+
+  @@unique([country_id, timezone])
+  @@index([country_id])
+  @@index([status])
+  @@map("country_timezone")
+}
+
+model state {
+  id          Int      @id @default(autoincrement())
+  uid         String   @unique @default(uuid())
+  country_uid String
+  country     country  @relation(fields: [country_uid], references: [uid], onDelete: Restrict)
+  name        String
+  code        String
+  status      Status   @default(ACTIVE)
+  created_at  DateTime @default(now())
+  updated_at  DateTime @updatedAt
+
+  locations     pharmacy_location[]
+  service_areas pharmacy_service_area[]
+
+  @@unique([country_uid, code])
+  @@unique([uid, country_uid])
 }
