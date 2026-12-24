@@ -658,7 +658,7 @@ export default function CataloguePage() {
           </div>
 
           <div className="overflow-x-auto rounded-b-lg border border-slate-200">
-            <table className="w-full min-w-[720px] border-collapse text-left">
+            <table className="w-full min-w-180 border-collapse text-left">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-medium text-slate-500">
                   <th className="px-3 py-2.5">Category</th>
@@ -1080,7 +1080,7 @@ export default function CataloguePage() {
         {/* Compact filter bar integrated cleanly above the table */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/80 px-4 py-2.5">
           <div className="flex flex-wrap items-center gap-2.5">
-            <div className="relative w-[240px]">
+            <div className="relative `w-60">
               <IconSearch
                 size={14}
                 className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400"
@@ -1113,7 +1113,7 @@ export default function CataloguePage() {
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[860px] border-collapse text-left">
+          <table className="w-full min-w-215 border-collapse text-left">
             <thead>
               <tr className="border-b border-slate-200/80 text-[11px] font-medium text-slate-500">
                 <th className="px-4 py-2.5 font-medium">Program</th>

@@ -1,197 +1,146 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import {
+  createForm,
+  fetchForms,
+  type FormsLibraryRow,
+  type FormsTab,
+} from "@/lib/api/clinic/forms";
 
 type FormStatus = "Published" | "In review" | "Draft";
-type TabKey = "patient_intakes" | "clinical_intakes" | "consents" | "submissions";
-
-type IntakeTemplateRow = {
-  id: string;
-  name: string;
-  locales: string;
-  usedBy: string;
-  questions: number;
-  version: string;
-  lastEdited: string;
-  status: FormStatus;
-};
-
-const TABS: Array<{ key: TabKey; label: string; count: number }> = [
-  { key: "patient_intakes", label: "Patient intakes", count: 6 },
-  { key: "clinical_intakes", label: "Clinical intakes", count: 4 },
-  { key: "consents", label: "Consents", count: 5 },
-  { key: "submissions", label: "Submissions", count: 128 },
+const TABS: Array<{
+  key: FormsTab;
+  label: string;
+  countKey: keyof NonNullable<Awaited<ReturnType<typeof fetchForms>>["counts"]>;
+}> = [
+  {
+    key: "patient_intakes",
+    label: "Patient intakes",
+    countKey: "patientIntakes",
+  },
+  {
+    key: "clinical_intakes",
+    label: "Clinical intakes",
+    countKey: "clinicalIntakes",
+  },
+  { key: "consents", label: "Consents", countKey: "consents" },
+  { key: "submissions", label: "Submissions", countKey: "submissions" },
 ];
-
-const INITIAL_ROWS: IntakeTemplateRow[] = [
-  {
-    id: "glp1",
-    name: "GLP-1 weight loss intake",
-    locales: "EN · ES",
-    usedBy: "Semaglutide, Tirzepatide ×2",
-    questions: 42,
-    version: "v4",
-    lastEdited: "11/02/2026 · InspirelyMD compliance",
-    status: "Published",
-  },
-  {
-    id: "peptide",
-    name: "Peptide therapy intake",
-    locales: "EN · ES",
-    usedBy: "Sermorelin, NAD+",
-    questions: 28,
-    version: "v2",
-    lastEdited: "09/30/2026 · Kelly Turner",
-    status: "Published",
-  },
-  {
-    id: "trt",
-    name: "Men's health / TRT intake",
-    locales: "EN · ES",
-    usedBy: "Men's TRT Program",
-    questions: 36,
-    version: "v1",
-    lastEdited: "11/18/2026 · Kelly Turner",
-    status: "In review",
-  },
-  {
-    id: "hair",
-    name: "Hair loss intake",
-    locales: "EN · ES",
-    usedBy: "Hair Restore Topical",
-    questions: 18,
-    version: "v3",
-    lastEdited: "08/04/2026 · Kelly Turner",
-    status: "Published",
-  },
-  {
-    id: "sexual",
-    name: "Sexual health intake",
-    locales: "EN · ES",
-    usedBy: "Daily Tadalafil",
-    questions: 22,
-    version: "v2",
-    lastEdited: "07/22/2026 · InspirelyMD compliance",
-    status: "Published",
-  },
-  {
-    id: "skin",
-    name: "Skin care intake",
-    locales: "EN · ES",
-    usedBy: "—",
-    questions: 16,
-    version: "v1",
-    lastEdited: "11/22/2026 · Kelly Turner",
-    status: "Draft",
-  },
-];
-
 const STATUS_STYLES: Record<FormStatus, string> = {
   Published: "border-emerald-200 bg-emerald-50 text-emerald-700",
   "In review": "border-amber-200 bg-amber-50 text-amber-700",
   Draft: "border-slate-200 bg-slate-100 text-slate-600",
 };
 
-export default function ClinicFormsPage({
-  showPagination = false,
-}: {
-  showPagination?: boolean;
-  }) {
-
-  const navigate = useRouter();
-
-  const [activeTab, setActiveTab] = useState<TabKey>("patient_intakes");
+export default function ClinicFormsPage() {
+  const router = useRouter();
+  const [activeTab, setActiveTab] = useState<FormsTab>("patient_intakes");
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<"Any" | FormStatus>("Any");
   const [page, setPage] = useState(1);
-  const pageSize = 6;
+  const [rows, setRows] = useState<FormsLibraryRow[]>([]);
+  const [counts, setCounts] = useState<Record<string, number>>({});
+  const [total, setTotal] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
+  const [loading, setLoading] = useState(true);
+  const [creating, setCreating] = useState(false);
+  const [error, setError] = useState("");
+  const pageSize = 20;
 
-  const filtered = useMemo(() => {
-    return INITIAL_ROWS.filter((row) => {
-      const matchesStatus = statusFilter === "Any" || row.status === statusFilter;
-      const q = search.trim().toLowerCase();
-      const matchesQuery =
-        !q ||
-        row.name.toLowerCase().includes(q) ||
-        row.usedBy.toLowerCase().includes(q) ||
-        row.lastEdited.toLowerCase().includes(q);
-      return matchesStatus && matchesQuery;
-    });
-  }, [search, statusFilter]);
+  useEffect(() => {
+    const controller = new AbortController();
+    setLoading(true);
+    setError("");
+    fetchForms({
+      tab: activeTab,
+      search,
+      status: statusFilter,
+      page,
+      limit: pageSize,
+      signal: controller.signal,
+    })
+      .then((result) => {
+        setRows(result.data);
+        setCounts(result.counts);
+        setTotal(result.meta.total);
+        setTotalPages(Math.max(result.meta.totalPages, 1));
+      })
+      .catch((cause: unknown) => {
+        if (!controller.signal.aborted) {
+          setError(
+            cause instanceof Error ? cause.message : "Unable to load forms.",
+          );
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
+  }, [activeTab, search, statusFilter, page]);
 
-  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
-  const visibleRows = showPagination
-    ? filtered.slice((page - 1) * pageSize, page * pageSize)
-    : filtered;
+  async function handleCreateForm() {
+    setCreating(true);
+    setError("");
+    try {
+      const id = await createForm("Untitled form", activeTab);
+      router.push(`/clinic/forms/${encodeURIComponent(id)}`);
+    } catch (cause) {
+      setError(
+        cause instanceof Error ? cause.message : "Unable to create form.",
+      );
+      setCreating(false);
+    }
+  }
 
   return (
     <div className="space-y-5 bg-white p-6 text-slate-900">
-      {/* Tabs */}
       <div className="flex items-center gap-1 border-b border-slate-200">
-        {TABS.map((tab) => {
-          const active = activeTab === tab.key;
-          return (
-            <button
-              key={tab.key}
-              type="button"
-              onClick={() => {
-                setActiveTab(tab.key);
-                setPage(1);
-              }}
-              className={`inline-flex items-center gap-2 border-b-2 px-3.5 py-2.5 text-[13px] font-medium transition-colors ${
-                active
-                  ? "border-slate-900 text-slate-900"
-                  : "border-transparent text-slate-500 hover:text-slate-800"
-              }`}
-            >
-              <span>{tab.label}</span>
-              <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold text-slate-600 tabular-nums">
-                {tab.count}
-              </span>
-            </button>
-          );
-        })}
+        {TABS.map((tab) => (
+          <button
+            key={tab.key}
+            type="button"
+            onClick={() => {
+              setActiveTab(tab.key);
+              setPage(1);
+            }}
+            className={`inline-flex items-center gap-2 border-b-2 px-3.5 py-2.5 text-[13px] font-medium transition-colors ${activeTab === tab.key ? "border-slate-900 text-slate-900" : "border-transparent text-slate-500 hover:text-slate-800"}`}
+          >
+            <span>{tab.label}</span>
+            <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold text-slate-600 tabular-nums">
+              {counts[tab.countKey] ?? 0}
+            </span>
+          </button>
+        ))}
       </div>
 
-      {/* Section header + primary actions */}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-[18px] font-semibold tracking-tight text-slate-900">
-            Patient intakes
+            {TABS.find((tab) => tab.key === activeTab)?.label}
           </h1>
           <p className="mt-0.5 text-[13px] text-slate-500">
-            First-visit questionnaires patients fill in before screening. Each product uses one intake.
+            Manage clinic forms and intake templates.
           </p>
         </div>
-
-        <div className="flex items-center gap-2.5">
-          <button
-            type="button"
-            className="h-9 rounded-md border border-slate-300 bg-white px-3.5 text-[13px] font-medium text-slate-800 hover:bg-slate-50"
-          >
-            Start from template
-          </button>
-          <button
-            type="button"
-            className="h-9 rounded-md bg-slate-900 px-3.5 text-[13px] font-medium text-white hover:bg-slate-800"
-            onClick={() => {
-              navigate.push("/clinic/forms/builder");
-            }}
-          >
-            + New form
-          </button>
-        </div>
+        <button
+          type="button"
+          disabled={creating || activeTab === "submissions"}
+          onClick={handleCreateForm}
+          className="h-9 rounded-md bg-slate-900 px-3.5 text-[13px] font-medium text-white hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {creating ? "Creating..." : "+ New form"}
+        </button>
       </div>
 
-      {/* Filter bar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
           <input
             type="search"
             value={search}
-            onChange={(e) => {
-              setSearch(e.target.value);
+            onChange={(event) => {
+              setSearch(event.target.value);
               setPage(1);
             }}
             placeholder="Search forms"
@@ -200,8 +149,8 @@ export default function ClinicFormsPage({
           <select
             aria-label="Status"
             value={statusFilter}
-            onChange={(e) => {
-              setStatusFilter(e.target.value as "Any" | FormStatus);
+            onChange={(event) => {
+              setStatusFilter(event.target.value as "Any" | FormStatus);
               setPage(1);
             }}
             className="h-9 rounded-md border border-slate-300 bg-white px-3 text-[13px] font-medium text-slate-800 focus:border-slate-500 focus:outline-none"
@@ -212,11 +161,19 @@ export default function ClinicFormsPage({
             <option value="Draft">Draft</option>
           </select>
         </div>
-
-        <span className="text-[12px] text-slate-500">Spanish versions included</span>
+        <span className="text-[12px] text-slate-500">
+          Spanish versions included
+        </span>
       </div>
 
-      {/* Table */}
+      {error && (
+        <p
+          role="alert"
+          className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
+        >
+          {error}
+        </p>
+      )}
       <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
         <table className="w-full border-collapse text-left text-[13px]">
           <thead>
@@ -231,69 +188,95 @@ export default function ClinicFormsPage({
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
-            {visibleRows.map((row) => (
-              <tr key={row.id} className="hover:bg-slate-50/60">
-                <td className="px-4 py-3.5">
-                  <div className="font-semibold text-slate-900">{row.name}</div>
-                  <div className="mt-0.5 text-[11px] text-slate-400">{row.locales}</div>
-                </td>
-                <td className="px-4 py-3.5 text-slate-600">{row.usedBy}</td>
-                <td className="px-4 py-3.5 text-right text-slate-700 tabular-nums">
-                  {row.questions}
-                </td>
-                <td className="px-4 py-3.5 text-slate-600">{row.version}</td>
-                <td className="px-4 py-3.5 text-slate-600">{row.lastEdited}</td>
-                <td className="px-4 py-3.5">
-                  <span
-                    className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${STATUS_STYLES[row.status]}`}
-                  >
-                    {row.status}
-                  </span>
-                </td>
-                <td className="px-4 py-3.5 text-right">
-                  <button
-                    type="button"
-                    className="h-7 rounded-md border border-slate-300 bg-white px-3 text-[12px] font-medium text-slate-800 hover:bg-slate-50"
-                  >
-                    Edit
-                  </button>
+            {loading ? (
+              <tr>
+                <td
+                  colSpan={7}
+                  className="px-4 py-8 text-center text-slate-500"
+                >
+                  Loading forms…
                 </td>
               </tr>
-            ))}
+            ) : rows.length === 0 ? (
+              <tr>
+                <td
+                  colSpan={7}
+                  className="px-4 py-8 text-center text-slate-500"
+                >
+                  No forms found.
+                </td>
+              </tr>
+            ) : (
+              rows.map((row) => (
+                <tr key={row.id} className="hover:bg-slate-50/60">
+                  <td className="px-4 py-3.5">
+                    <div className="font-semibold text-slate-900">
+                      {row.title}
+                    </div>
+                    <div className="mt-0.5 text-[11px] text-slate-400">
+                      {row.locales.join(" · ")}
+                    </div>
+                  </td>
+                  <td className="px-4 py-3.5 text-slate-600">{row.usedBy}</td>
+                  <td className="px-4 py-3.5 text-right text-slate-700 tabular-nums">
+                    {row.questionsCount}
+                  </td>
+                  <td className="px-4 py-3.5 text-slate-600">{row.version}</td>
+                  <td className="px-4 py-3.5 text-slate-600">
+                    {row.lastEdited}
+                  </td>
+                  <td className="px-4 py-3.5">
+                    <span
+                      className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${STATUS_STYLES[row.status]}`}
+                    >
+                      {row.status}
+                    </span>
+                  </td>
+                  <td className="px-4 py-3.5 text-right">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        router.push(
+                          `/clinic/forms/${encodeURIComponent(row.id)}`,
+                        )
+                      }
+                      className="h-7 rounded-md border border-slate-300 bg-white px-3 text-[12px] font-medium text-slate-800 hover:bg-slate-50"
+                    >
+                      Edit
+                    </button>
+                  </td>
+                </tr>
+              ))
+            )}
           </tbody>
         </table>
-
-        {/* Footer */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-white px-4 py-2.5 text-[12px] text-slate-500">
           <span>
-            {filtered.length} {filtered.length === 1 ? "form" : "forms"}
+            {total} {total === 1 ? "form" : "forms"}
           </span>
-
-          {showPagination ? (
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                disabled={page <= 1}
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-                className="rounded border border-slate-300 px-2.5 py-1 text-slate-700 disabled:opacity-40"
-              >
-                Prev
-              </button>
-              <span className="tabular-nums text-slate-700">
-                Page {page} of {totalPages}
-              </span>
-              <button
-                type="button"
-                disabled={page >= totalPages}
-                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                className="rounded border border-slate-300 px-2.5 py-1 text-slate-700 disabled:opacity-40"
-              >
-                Next
-              </button>
-            </div>
-          ) : (
-            <span>Forms by InspirelyMD compliance update automatically</span>
-          )}
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={page <= 1 || loading}
+              onClick={() => setPage((value) => Math.max(1, value - 1))}
+              className="rounded border border-slate-300 px-2.5 py-1 text-slate-700 disabled:opacity-40"
+            >
+              Prev
+            </button>
+            <span className="tabular-nums text-slate-700">
+              Page {page} of {totalPages}
+            </span>
+            <button
+              type="button"
+              disabled={page >= totalPages || loading}
+              onClick={() =>
+                setPage((value) => Math.min(totalPages, value + 1))
+              }
+              className="rounded border border-slate-300 px-2.5 py-1 text-slate-700 disabled:opacity-40"
+            >
+              Next
+            </button>
+          </div>
         </div>
       </div>
     </div>

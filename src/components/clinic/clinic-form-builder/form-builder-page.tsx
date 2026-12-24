@@ -10,19 +10,55 @@ import type {
   QuestionType,
   ScreeningAction,
 } from "./types";
-import { fetchFormBuilder, publishFormVersion, saveFormDraft } from "@/lib/api/clinic/form-builder";
+import {
+  fetchFormBuilder,
+  publishFormVersion,
+  saveFormDraft,
+} from "@/lib/api/clinic/form-builder";
 
-const PALETTE: Array<{ type: QuestionType; label: string; defaultTitle: string }> = [
+const PALETTE: Array<{
+  type: QuestionType;
+  label: string;
+  defaultTitle: string;
+}> = [
   { type: "section", label: "Section", defaultTitle: "New section" },
-  { type: "short_text", label: "Short text", defaultTitle: "New short text question" },
-  { type: "number_with_unit", label: "Number with unit", defaultTitle: "New number question" },
+  {
+    type: "short_text",
+    label: "Short text",
+    defaultTitle: "New short text question",
+  },
+  {
+    type: "number_with_unit",
+    label: "Number with unit",
+    defaultTitle: "New number question",
+  },
   { type: "yes_no", label: "Yes / No", defaultTitle: "New yes/no question" },
-  { type: "single_choice", label: "Single choice", defaultTitle: "New single choice question" },
-  { type: "multiple_choice", label: "Multiple choice", defaultTitle: "New multiple choice question" },
+  {
+    type: "single_choice",
+    label: "Single choice",
+    defaultTitle: "New single choice question",
+  },
+  {
+    type: "multiple_choice",
+    label: "Multiple choice",
+    defaultTitle: "New multiple choice question",
+  },
   { type: "date", label: "Date", defaultTitle: "New date question" },
-  { type: "height_weight", label: "Height & weight", defaultTitle: "Height and weight" },
-  { type: "medication_list", label: "Medication list", defaultTitle: "Current medications" },
-  { type: "file_upload", label: "File upload", defaultTitle: "New file upload question" },
+  {
+    type: "height_weight",
+    label: "Height & weight",
+    defaultTitle: "Height and weight",
+  },
+  {
+    type: "medication_list",
+    label: "Medication list",
+    defaultTitle: "Current medications",
+  },
+  {
+    type: "file_upload",
+    label: "File upload",
+    defaultTitle: "New file upload question",
+  },
   { type: "signature", label: "Signature", defaultTitle: "Patient signature" },
 ];
 
@@ -83,7 +119,10 @@ const FALLBACK_DOC: FormBuilderDocument = {
     {
       id: "q-1",
       type: "height_weight",
-      label: { en: "Your height and current weight", es: "Tu estatura y peso actual" },
+      label: {
+        en: "Your height and current weight",
+        es: "Tu estatura y peso actual",
+      },
       helpText: { en: "", es: "" },
       required: true,
       screeningCondition: "BMI under 27",
@@ -155,7 +194,9 @@ function screeningBadge(item: BuilderItem) {
 
 export function FormBuilderPage({ formId }: { formId: string }) {
   const [doc, setDoc] = useState<FormBuilderDocument>(FALLBACK_DOC);
-  const [selectedId, setSelectedId] = useState<string>(FALLBACK_DOC.items[0].id);
+  const [selectedId, setSelectedId] = useState<string>(
+    FALLBACK_DOC.items[0].id,
+  );
   const [locale, setLocale] = useState<BuilderLocale>("en");
   const [previewOpen, setPreviewOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -246,6 +287,38 @@ export function FormBuilderPage({ formId }: { formId: string }) {
     }));
   }
 
+  function updateSetting(key: string, value: string) {
+    updateSelected((item) => ({
+      ...item,
+      settings: { ...item.settings, [key]: value },
+    }));
+  }
+
+  function addChoiceOption() {
+    updateSelected((item) => ({
+      ...item,
+      options: [...(item.options ?? []), { en: "", es: "" }],
+    }));
+  }
+
+  function updateChoiceOption(index: number, value: string) {
+    updateSelected((item) => ({
+      ...item,
+      options: (item.options ?? []).map((option, optionIndex) =>
+        optionIndex === index ? { ...option, [locale]: value } : option,
+      ),
+    }));
+  }
+
+  function removeChoiceOption(index: number) {
+    updateSelected((item) => ({
+      ...item,
+      options: (item.options ?? []).filter(
+        (_, optionIndex) => optionIndex !== index,
+      ),
+    }));
+  }
+
   async function handleSaveDraft() {
     setIsSaving(true);
     setError("");
@@ -290,14 +363,27 @@ export function FormBuilderPage({ formId }: { formId: string }) {
             ← Forms
           </Link>
           <div className="mt-1 flex flex-wrap items-center gap-2.5">
-            <h1 className="text-[22px] font-semibold tracking-tight text-slate-900">
-              {doc.title}
-            </h1>
+            <label className="sr-only" htmlFor="form-title">
+              Form name
+            </label>
+            <input
+              id="form-title"
+              type="text"
+              value={doc.title}
+              onChange={(event) =>
+                setDoc((current) => ({ ...current, title: event.target.value }))
+              }
+              placeholder="Form name"
+              maxLength={150}
+              className="w-full max-w-xl border-0 bg-transparent p-0 text-[22px] font-semibold tracking-tight text-slate-900 placeholder:text-slate-400 focus:ring-0 focus:outline-none"
+            />
             <span className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-medium text-amber-800">
               {doc.draftLabel}
             </span>
           </div>
-          <p className="mt-0.5 text-[12px] text-slate-500">{doc.publishedMeta}</p>
+          <p className="mt-0.5 text-[12px] text-slate-500">
+            {doc.publishedMeta}
+          </p>
         </div>
 
         <div className="flex items-center gap-2">
@@ -533,7 +619,14 @@ export function FormBuilderPage({ formId }: { formId: string }) {
                       updateSelected((item) => ({
                         ...item,
                         type: nextType,
-                        required: nextType === "section" ? false : item.required,
+                        required:
+                          nextType === "section" ? false : item.required,
+                        options:
+                          (nextType === "single_choice" ||
+                            nextType === "multiple_choice") &&
+                          !item.options?.length
+                            ? [{ en: "Option 1", es: "Opción 1" }]
+                            : item.options,
                       }));
                     }}
                     className="mt-1.5 h-9 w-full rounded-md border border-slate-300 bg-white px-2.5 text-[13px] text-slate-900 focus:border-slate-500 focus:outline-none"
@@ -564,7 +657,9 @@ export function FormBuilderPage({ formId }: { formId: string }) {
                       className="h-4 w-4 accent-slate-900"
                     />
                     <span className="text-[12px] text-slate-600">
-                      {selectedItem.required ? "Patient must answer" : "Optional"}
+                      {selectedItem.required
+                        ? "Patient must answer"
+                        : "Optional"}
                     </span>
                   </label>
                 </div>
@@ -588,6 +683,181 @@ export function FormBuilderPage({ formId }: { formId: string }) {
                   className="mt-1.5 w-full rounded-md border border-slate-300 p-2.5 text-[13px] text-slate-900 placeholder:text-slate-400 focus:border-slate-500 focus:outline-none"
                 />
               </div>
+
+              {(selectedItem.type === "single_choice" ||
+                selectedItem.type === "multiple_choice") && (
+                <section className="space-y-2 border-t border-slate-100 pt-4">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-[12px] font-semibold text-slate-900">
+                      Answer options
+                    </h3>
+                    <button
+                      type="button"
+                      onClick={addChoiceOption}
+                      className="text-[12px] font-medium text-slate-700 underline"
+                    >
+                      Add option
+                    </button>
+                  </div>
+                  {(selectedItem.options ?? []).map((option, index) => (
+                    <div key={index} className="flex items-center gap-2">
+                      <input
+                        aria-label={`Option ${index + 1}`}
+                        value={option[locale]}
+                        onChange={(event) =>
+                          updateChoiceOption(index, event.target.value)
+                        }
+                        placeholder={`Option ${index + 1}`}
+                        className="h-9 min-w-0 flex-1 rounded-md border border-slate-300 px-3 text-[13px] text-slate-900"
+                      />
+                      <button
+                        type="button"
+                        aria-label={`Remove option ${index + 1}`}
+                        onClick={() => removeChoiceOption(index)}
+                        disabled={(selectedItem.options?.length ?? 0) <= 1}
+                        className="rounded px-2 py-1 text-rose-600 disabled:opacity-40"
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  ))}
+                  <p className="text-[11px] text-slate-500">
+                    Editing {locale === "en" ? "English" : "Spanish"} labels.
+                  </p>
+                </section>
+              )}
+
+              {selectedItem.type === "date" && (
+                <section className="space-y-3 border-t border-slate-100 pt-4">
+                  <h3 className="text-[12px] font-semibold text-slate-900">
+                    Allowed date range
+                  </h3>
+                  <label className="block text-[12px] text-slate-700">
+                    Earliest date
+                    <input
+                      type="date"
+                      value={selectedItem.settings?.minDate ?? ""}
+                      onChange={(event) =>
+                        updateSetting("minDate", event.target.value)
+                      }
+                      className="mt-1 block h-9 w-full rounded-md border border-slate-300 px-3 text-[13px]"
+                    />
+                  </label>
+                  <label className="block text-[12px] text-slate-700">
+                    Latest date
+                    <input
+                      type="date"
+                      value={selectedItem.settings?.maxDate ?? ""}
+                      onChange={(event) =>
+                        updateSetting("maxDate", event.target.value)
+                      }
+                      className="mt-1 block h-9 w-full rounded-md border border-slate-300 px-3 text-[13px]"
+                    />
+                  </label>
+                </section>
+              )}
+
+              {selectedItem.type === "file_upload" && (
+                <section className="space-y-3 border-t border-slate-100 pt-4">
+                  <h3 className="text-[12px] font-semibold text-slate-900">
+                    File upload limits
+                  </h3>
+                  <label className="block text-[12px] text-slate-700">
+                    Maximum file size (MB)
+                    <input
+                      type="number"
+                      min="1"
+                      max="100"
+                      value={selectedItem.settings?.maxFileSizeMb ?? "10"}
+                      onChange={(event) =>
+                        updateSetting("maxFileSizeMb", event.target.value)
+                      }
+                      className="mt-1 block h-9 w-full rounded-md border border-slate-300 px-3 text-[13px]"
+                    />
+                  </label>
+                  <label className="block text-[12px] text-slate-700">
+                    Allowed file types
+                    <input
+                      type="text"
+                      value={
+                        selectedItem.settings?.allowedFileTypes ??
+                        "pdf,jpg,jpeg,png"
+                      }
+                      onChange={(event) =>
+                        updateSetting("allowedFileTypes", event.target.value)
+                      }
+                      placeholder="pdf,jpg,png"
+                      className="mt-1 block h-9 w-full rounded-md border border-slate-300 px-3 text-[13px]"
+                    />
+                  </label>
+                  <p className="text-[11px] text-slate-500">
+                    Comma-separated extensions, without dots.
+                  </p>
+                </section>
+              )}
+
+              {selectedItem.type === "short_text" && (
+                <section className="space-y-3 border-t border-slate-100 pt-4">
+                  <h3 className="text-[12px] font-semibold text-slate-900">
+                    Text limits
+                  </h3>
+                  <label className="block text-[12px] text-slate-700">
+                    Maximum characters
+                    <input
+                      type="number"
+                      min="1"
+                      max="5000"
+                      value={selectedItem.settings?.maxLength ?? "500"}
+                      onChange={(event) =>
+                        updateSetting("maxLength", event.target.value)
+                      }
+                      className="mt-1 block h-9 w-full rounded-md border border-slate-300 px-3 text-[13px]"
+                    />
+                  </label>
+                </section>
+              )}
+
+              {selectedItem.type === "number_with_unit" && (
+                <section className="space-y-3 border-t border-slate-100 pt-4">
+                  <h3 className="text-[12px] font-semibold text-slate-900">
+                    Number limits
+                  </h3>
+                  <label className="block text-[12px] text-slate-700">
+                    Minimum
+                    <input
+                      type="number"
+                      value={selectedItem.settings?.min ?? ""}
+                      onChange={(event) =>
+                        updateSetting("min", event.target.value)
+                      }
+                      className="mt-1 block h-9 w-full rounded-md border border-slate-300 px-3 text-[13px]"
+                    />
+                  </label>
+                  <label className="block text-[12px] text-slate-700">
+                    Maximum
+                    <input
+                      type="number"
+                      value={selectedItem.settings?.max ?? ""}
+                      onChange={(event) =>
+                        updateSetting("max", event.target.value)
+                      }
+                      className="mt-1 block h-9 w-full rounded-md border border-slate-300 px-3 text-[13px]"
+                    />
+                  </label>
+                  <label className="block text-[12px] text-slate-700">
+                    Unit
+                    <input
+                      type="text"
+                      value={selectedItem.settings?.unit ?? ""}
+                      onChange={(event) =>
+                        updateSetting("unit", event.target.value)
+                      }
+                      placeholder="e.g. kg, cm"
+                      className="mt-1 block h-9 w-full rounded-md border border-slate-300 px-3 text-[13px]"
+                    />
+                  </label>
+                </section>
+              )}
 
               <div className="border-t border-slate-100 pt-4">
                 <div className="text-[12px] font-semibold text-slate-900">
@@ -631,7 +901,8 @@ export function FormBuilderPage({ formId }: { formId: string }) {
                         Then
                       </div>
                       {SCREENING_ACTIONS.map((rule) => {
-                        const active = selectedItem.screeningAction === rule.value;
+                        const active =
+                          selectedItem.screeningAction === rule.value;
                         return (
                           <label
                             key={rule.value}
@@ -672,8 +943,8 @@ export function FormBuilderPage({ formId }: { formId: string }) {
               </div>
 
               <p className="border-t border-slate-100 pt-3 text-[11px] leading-relaxed text-slate-500">
-                Automated screening — provider must verify. Rules are stored with
-                each result and can be audited.
+                Automated screening — provider must verify. Rules are stored
+                with each result and can be audited.
               </p>
             </div>
           )}

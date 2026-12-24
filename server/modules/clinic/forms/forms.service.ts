@@ -1,0 +1,841 @@
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from "@nestjs/common";
+import {
+  CreatedByUserType,
+  FormCategory,
+  FormOwnerType,
+  FormQuestionType,
+  FormSubmissionStatus,
+  FormVersionStatus,
+  ScreeningAction,
+  Status,
+} from "../../../../prisma/generated/prisma/enums";
+import { Prisma } from "../../../../prisma/generated/prisma/client";
+import { createUid } from "../../../common/uid";
+import { PrismaService } from "../../prisma/prisma.service";
+import type { ClinicRequest } from "../auth/clinic-access.guard";
+import type {
+  CreateFormDto,
+  CreateSubmissionDto,
+  IntakeFormsQueryDto,
+  ListFormsQueryDto,
+} from "./dto/forms.dto";
+
+type ClinicUser = NonNullable<ClinicRequest["clinicUser"]>;
+type BuilderItemInput = {
+  id?: string;
+  type: string;
+  label?: { en?: string; es?: string };
+  helpText?: { en?: string; es?: string };
+  required?: boolean;
+  options?: Array<{ en?: string; es?: string }>;
+  settings?: Record<string, string>;
+  screeningCondition?: string;
+  screeningAction?: string;
+};
+type BuilderInput = {
+  id?: string;
+  title?: string;
+  draftLabel?: string;
+  publishedMeta?: string;
+  versionNumber?: number;
+  estimatedMinutes?: number;
+  items?: BuilderItemInput[];
+};
+const typeFromDb: Record<string, string> = {
+  SECTION: "section",
+  SHORT_TEXT: "short_text",
+  NUMBER_WITH_UNIT: "number_with_unit",
+  YES_NO: "yes_no",
+  SINGLE_CHOICE: "single_choice",
+  MULTIPLE_CHOICE: "multiple_choice",
+  DATE: "date",
+  HEIGHT_WEIGHT: "height_weight",
+  MEDICATION_LIST: "medication_list",
+  FILE_UPLOAD: "file_upload",
+  SIGNATURE: "signature",
+};
+const typeToDb = Object.fromEntries(
+  Object.entries(typeFromDb).map(([db, ui]) => [ui, db]),
+) as Record<string, FormQuestionType>;
+const actionFromDb: Record<string, string> = {
+  NONE: "none",
+  FLAG_FOR_PROVIDER: "flag_for_provider",
+  VISIT_REQUIRED: "visit_required",
+  AUTO_DECLINE: "auto_decline",
+};
+const actionToDb = Object.fromEntries(
+  Object.entries(actionFromDb).map(([db, ui]) => [ui, db]),
+) as Record<string, ScreeningAction>;
+
+@Injectable()
+export class FormsService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  private scope(user: ClinicUser) {
+    return {
+      central_account_uid: user.centralAccountUid,
+      organization_uid: user.organizationUid,
+    };
+  }
+  private actor(user: ClinicUser) {
+    return {
+      created_by: user.uid,
+      created_by_user_type: CreatedByUserType.ORGANIZATION_USER,
+      updated_by: user.uid,
+      updated_by_user_type: CreatedByUserType.ORGANIZATION_USER,
+    };
+  }
+
+  async list(query: ListFormsQueryDto, user: ClinicUser) {
+    const categoryText = query.category ?? query.tab;
+    const category =
+      categoryText === "patient_intakes"
+        ? FormCategory.PATIENT_INTAKE
+        : categoryText === "clinical_intakes"
+          ? FormCategory.CLINICAL_INTAKE
+          : categoryText === "consents"
+            ? FormCategory.CONSENT
+            : categoryText === "PATIENT_INTAKE" ||
+                categoryText === "CLINICAL_INTAKE" ||
+                categoryText === "CONSENT"
+              ? categoryText
+              : undefined;
+    const tenantFormsWhere: Prisma.formWhereInput = {
+      status: Status.ACTIVE,
+      OR: [
+        { owner_type: FormOwnerType.PLATFORM },
+        { owner_type: FormOwnerType.ORGANIZATION, ...this.scope(user) },
+      ],
+    };
+    const where: Prisma.formWhereInput = {
+      ...tenantFormsWhere,
+      ...(category ? { category } : {}),
+    };
+    if (query.search)
+      where.translations = {
+        some: { title: { contains: query.search, mode: "insensitive" } },
+      };
+    const forms = await this.prisma.form.findMany({
+      where,
+      include: {
+        translations: true,
+        versions: {
+          orderBy: { version_no: "desc" },
+          include: { questions: true },
+        },
+      },
+      orderBy: { updated_at: "desc" },
+    });
+    const map = forms.map((form) => {
+      const version =
+        form.versions.find((v) => v.status === FormVersionStatus.DRAFT) ??
+        form.versions.find((v) => v.status === FormVersionStatus.PUBLISHED);
+      const title =
+        form.translations.find((t) => t.locale === "en")?.title ??
+        form.translations[0]?.title ??
+        "Untitled form";
+      const hasPublished = form.versions.some(
+        (v) => v.status === FormVersionStatus.PUBLISHED,
+      );
+      const status =
+        version?.status === FormVersionStatus.PUBLISHED
+          ? "Published"
+          : hasPublished
+            ? "In review"
+            : "Draft";
+      return {
+        id: form.uid,
+        uid: form.uid,
+        title,
+        name: title,
+        locales: form.translations.map((t) => t.locale.toUpperCase()),
+        usedBy: "—",
+        questionsCount:
+          version?.questions.filter((q) => q.type !== FormQuestionType.SECTION)
+            .length ?? 0,
+        questions: version?.questions.length ?? 0,
+        version: version ? `v${version.version_no}` : "—",
+        lastEditedDate: form.updated_at.toISOString(),
+        lastEdited: `${form.updated_at.toLocaleDateString()} · ${form.updated_by ?? "Clinic user"}`,
+        author: form.updated_by,
+        status,
+        category: form.category,
+      };
+    });
+    const [patientIntakes, clinicalIntakes, consents, submissions] =
+      await Promise.all([
+        this.prisma.form.count({
+          where: { ...tenantFormsWhere, category: FormCategory.PATIENT_INTAKE },
+        }),
+        this.prisma.form.count({
+          where: {
+            ...tenantFormsWhere,
+            category: FormCategory.CLINICAL_INTAKE,
+          },
+        }),
+        this.prisma.form.count({
+          where: { ...tenantFormsWhere, category: FormCategory.CONSENT },
+        }),
+        this.prisma.form_submission.count({
+          where: this.submissionScope(user),
+        }),
+      ]);
+    const counts = { patientIntakes, clinicalIntakes, consents, submissions };
+    const filtered = map.filter(
+      (row) =>
+        !query.status ||
+        query.status === "Any" ||
+        row.status.toLowerCase() === query.status.toLowerCase() ||
+        row.status === query.status.toUpperCase(),
+    );
+    const total = filtered.length;
+    const start = (query.page - 1) * query.limit;
+    return {
+      data: filtered.slice(start, start + query.limit),
+      meta: {
+        page: query.page,
+        limit: query.limit,
+        total,
+        totalPages: Math.ceil(total / query.limit),
+      },
+      counts,
+    };
+  }
+
+  async create(dto: CreateFormDto, user: ClinicUser) {
+    const title = dto.title.trim();
+    if (!title) throw new BadRequestException("Title is required");
+    const form = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.form.create({
+        data: {
+          uid: createUid(),
+          central_account_uid: user.centralAccountUid,
+          organization_uid: user.organizationUid,
+          owner_type: FormOwnerType.ORGANIZATION,
+          category: dto.category ?? FormCategory.PATIENT_INTAKE,
+          ...this.actor(user),
+          translations: {
+            create: [
+              {
+                uid: createUid(),
+                locale: "en",
+                title,
+                description: dto.description ?? null,
+              },
+              {
+                uid: createUid(),
+                locale: "es",
+                title,
+                description: dto.description ?? null,
+              },
+            ],
+          },
+          versions: {
+            create: {
+              uid: createUid(),
+              central_account_uid: user.centralAccountUid,
+              organization_uid: user.organizationUid,
+              version_no: 1,
+              status: FormVersionStatus.DRAFT,
+              ...this.actor(user),
+            },
+          },
+        },
+        include: { versions: true },
+      });
+      return created;
+    });
+    return this.builder(form.uid, user);
+  }
+
+  private async findForm(formId: string, user: ClinicUser) {
+    const record = await this.prisma.form.findFirst({
+      where: {
+        uid: formId,
+        status: Status.ACTIVE,
+        OR: [
+          { owner_type: FormOwnerType.PLATFORM },
+          { owner_type: FormOwnerType.ORGANIZATION, ...this.scope(user) },
+        ],
+      },
+      include: {
+        translations: true,
+        versions: {
+          orderBy: { version_no: "desc" },
+          include: {
+            questions: {
+              orderBy: { sort_order: "asc" },
+              include: {
+                translations: true,
+                options: {
+                  orderBy: { sort_order: "asc" },
+                  include: { translations: true },
+                },
+                screening_rules: {
+                  where: { is_active: true },
+                  orderBy: { priority: "asc" },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+    if (!record) throw new NotFoundException("Form not found");
+    return record;
+  }
+
+  async builder(formId: string, user: ClinicUser) {
+    const form = await this.findForm(formId, user);
+    const version =
+      form.versions.find((v) => v.status === FormVersionStatus.DRAFT) ??
+      form.versions.find((v) => v.status === FormVersionStatus.PUBLISHED) ??
+      form.versions[0];
+    const published = form.versions.find(
+      (v) => v.status === FormVersionStatus.PUBLISHED,
+    );
+    if (!version) throw new NotFoundException("Form version not found");
+    const title =
+      form.translations.find((t) => t.locale === "en")?.title ??
+      form.translations[0]?.title ??
+      "Untitled form";
+    return {
+      id: form.uid,
+      title,
+      draftLabel: `Draft v${version.version_no}${version.status === FormVersionStatus.PUBLISHED ? " · published" : " · unpublished"}`,
+      publishedMeta: published
+        ? `v${published.version_no} published ${published.published_at?.toLocaleDateString() ?? ""}`
+        : "Not yet published",
+      versionNumber: version.version_no,
+      estimatedMinutes: version.estimated_minutes,
+      items: version.questions.map((q) => {
+        const en = q.translations.find((t) => t.locale === "en");
+        const es = q.translations.find((t) => t.locale === "es");
+        const rule = q.screening_rules[0];
+        return {
+          id: q.uid,
+          type: typeFromDb[q.type],
+          label: { en: en?.label ?? "", es: es?.label ?? "" },
+          helpText: { en: en?.help_text ?? "", es: es?.help_text ?? "" },
+          required: q.required,
+          ...(q.settings &&
+          typeof q.settings === "object" &&
+          !Array.isArray(q.settings)
+            ? {
+                settings: Object.fromEntries(
+                  Object.entries(q.settings).map(([key, value]) => [
+                    key,
+                    String(value),
+                  ]),
+                ),
+              }
+            : {}),
+          ...(q.options.length
+            ? {
+                options: q.options.map((o) => ({
+                  en:
+                    o.translations.find((t) => t.locale === "en")?.label ??
+                    o.value,
+                  es:
+                    o.translations.find((t) => t.locale === "es")?.label ??
+                    o.value,
+                })),
+              }
+            : {}),
+          ...(rule ? { screeningCondition: rule.condition_expr } : {}),
+          screeningAction: actionFromDb[rule?.action ?? "NONE"],
+        };
+      }),
+    };
+  }
+
+  async saveDraft(formId: string, document: BuilderInput, user: ClinicUser) {
+    const form = await this.findForm(formId, user);
+    if (form.owner_type !== FormOwnerType.ORGANIZATION)
+      throw new BadRequestException("Platform-owned forms cannot be edited");
+    const formTitle = document.title?.trim();
+    if (!formTitle) throw new BadRequestException("Form name is required");
+    return this.prisma.$transaction(async (tx) => {
+      const existingDraft = form.versions.find(
+        (v) => v.status === FormVersionStatus.DRAFT,
+      );
+      let draftUid = existingDraft?.uid;
+      if (!draftUid) {
+        const latestNo = form.versions[0]?.version_no ?? 0;
+        const createdDraft = await tx.form_version.create({
+          data: {
+            uid: createUid(),
+            form_uid: form.uid,
+            central_account_uid: user.centralAccountUid,
+            organization_uid: user.organizationUid,
+            version_no: latestNo + 1,
+            status: FormVersionStatus.DRAFT,
+            ...this.actor(user),
+          },
+        });
+        draftUid = createdDraft.uid;
+      }
+      const existing = await tx.form_question.findMany({
+        where: { form_version_uid: draftUid },
+        select: { uid: true },
+      });
+      if (existing.length)
+        await tx.form_question.deleteMany({
+          where: { form_version_uid: draftUid },
+        });
+      for (const [index, item] of (document.items ?? []).entries()) {
+        const dbType = typeToDb[item.type];
+        if (!dbType)
+          throw new BadRequestException(
+            `Unsupported question type: ${item.type}`,
+          );
+        this.validateQuestionSettings(item);
+        const questionUid = createUid();
+        const question = await tx.form_question.create({
+          data: {
+            uid: questionUid,
+            form_version_uid: draftUid,
+            type: dbType,
+            sort_order: index,
+            required: Boolean(item.required),
+            settings: item.settings
+              ? (item.settings as Prisma.InputJsonValue)
+              : undefined,
+            translations: {
+              create: ["en", "es"].map((locale) => ({
+                uid: createUid(),
+                locale,
+                label: item.label?.[locale as "en" | "es"] ?? "",
+                help_text: item.helpText?.[locale as "en" | "es"] || null,
+              })),
+            },
+          },
+        });
+        for (const [optionIndex, option] of (item.options ?? []).entries())
+          await tx.form_question_option.create({
+            data: {
+              uid: createUid(),
+              form_question_uid: question.uid,
+              value: `option_${optionIndex + 1}`,
+              sort_order: optionIndex,
+              translations: {
+                create: ["en", "es"].map((locale) => ({
+                  uid: createUid(),
+                  locale,
+                  label: option[locale as "en" | "es"] ?? "",
+                })),
+              },
+            },
+          });
+        const action =
+          actionToDb[item.screeningAction ?? "none"] ?? ScreeningAction.NONE;
+        if (item.screeningCondition?.trim())
+          await tx.form_screening_rule.create({
+            data: {
+              uid: createUid(),
+              form_question_uid: question.uid,
+              condition_expr: item.screeningCondition.trim(),
+              action,
+              priority: index,
+              is_active: true,
+              created_by: user.uid,
+              created_by_user_type: CreatedByUserType.ORGANIZATION_USER,
+            },
+          });
+      }
+      await tx.form_version.update({
+        where: {
+          uid: draftUid,
+          central_account_uid: user.centralAccountUid,
+          organization_uid: user.organizationUid,
+          status: FormVersionStatus.DRAFT,
+        },
+        data: {
+          estimated_minutes: document.estimatedMinutes ?? 4,
+          updated_by: user.uid,
+          updated_by_user_type: CreatedByUserType.ORGANIZATION_USER,
+        },
+      });
+      await tx.form.update({
+        where: {
+          uid: form.uid,
+          central_account_uid: user.centralAccountUid,
+          organization_uid: user.organizationUid,
+        },
+        data: {
+          updated_by: user.uid,
+          updated_by_user_type: CreatedByUserType.ORGANIZATION_USER,
+          translations: {
+            updateMany: ["en", "es"].map((locale) => ({
+              where: { locale },
+              data: { title: formTitle },
+            })),
+          },
+        },
+      });
+      return this.builder(form.uid, user);
+    });
+  }
+
+  private validateQuestionSettings(item: BuilderItemInput) {
+    const settings = item.settings ?? {};
+    if (
+      item.type === "date" &&
+      settings.minDate &&
+      settings.maxDate &&
+      settings.minDate > settings.maxDate
+    ) {
+      throw new BadRequestException(
+        "The earliest allowed date must not be after the latest date",
+      );
+    }
+    if (
+      item.type === "number_with_unit" &&
+      settings.min &&
+      settings.max &&
+      Number(settings.min) > Number(settings.max)
+    ) {
+      throw new BadRequestException(
+        "The minimum value must not exceed the maximum value",
+      );
+    }
+    if (item.type === "file_upload") {
+      const size = Number(settings.maxFileSizeMb ?? 10);
+      if (!Number.isFinite(size) || size < 1 || size > 100) {
+        throw new BadRequestException(
+          "Maximum file size must be between 1 and 100 MB",
+        );
+      }
+      const extensions = (settings.allowedFileTypes ?? "pdf,jpg,jpeg,png")
+        .split(",")
+        .map((type) => type.trim());
+      if (
+        !extensions.length ||
+        extensions.some((type) => !/^[a-z0-9]{1,10}$/i.test(type))
+      ) {
+        throw new BadRequestException(
+          "Allowed file types must be comma-separated extensions",
+        );
+      }
+    }
+    if (
+      ["single_choice", "multiple_choice"].includes(item.type) &&
+      !item.options?.length
+    ) {
+      throw new BadRequestException(
+        "Choice questions need at least one option",
+      );
+    }
+  }
+
+  async publish(formId: string, user: ClinicUser) {
+    const form = await this.findForm(formId, user);
+    if (form.owner_type !== FormOwnerType.ORGANIZATION)
+      throw new BadRequestException("Platform-owned forms cannot be published");
+    const draft = form.versions.find(
+      (v) => v.status === FormVersionStatus.DRAFT,
+    );
+    if (!draft) throw new BadRequestException("No draft version to publish");
+    const snapshot = {
+      uid: draft.uid,
+      version: draft.version_no,
+      questions: draft.questions.map((q) => ({
+        uid: q.uid,
+        type: q.type,
+        sort_order: q.sort_order,
+        required: q.required,
+        settings: q.settings,
+        translations: q.translations,
+        options: q.options,
+        screening_rules: q.screening_rules,
+      })),
+    };
+    await this.prisma.$transaction(async (tx) => {
+      await tx.form_version.update({
+        where: {
+          uid: draft.uid,
+          central_account_uid: user.centralAccountUid,
+          organization_uid: user.organizationUid,
+          status: FormVersionStatus.DRAFT,
+        },
+        data: {
+          status: FormVersionStatus.PUBLISHED,
+          published_at: new Date(),
+          published_by: user.uid,
+          published_by_type: CreatedByUserType.ORGANIZATION_USER,
+          schema_snapshot: snapshot,
+          updated_by: user.uid,
+          updated_by_user_type: CreatedByUserType.ORGANIZATION_USER,
+        },
+      });
+      await tx.form.update({
+        where: {
+          uid: form.uid,
+          central_account_uid: user.centralAccountUid,
+          organization_uid: user.organizationUid,
+        },
+        data: {
+          latest_published_version_uid: draft.uid,
+          updated_by: user.uid,
+          updated_by_user_type: CreatedByUserType.ORGANIZATION_USER,
+        },
+      });
+    });
+    return this.builder(form.uid, user);
+  }
+
+  private submissionScope(user: ClinicUser) {
+    return {
+      central_account_uid: user.centralAccountUid,
+      organization_uid: user.organizationUid,
+      center_uid: user.centerUid,
+    };
+  }
+
+  async intakeList(query: IntakeFormsQueryDto, user: ClinicUser) {
+    const scope = this.submissionScope(user);
+    const statuses: Record<string, FormSubmissionStatus[]> = {
+      pending_review: [
+        FormSubmissionStatus.SUBMITTED,
+        FormSubmissionStatus.UNDER_REVIEW,
+      ],
+      awaiting_patient: [
+        FormSubmissionStatus.SENT,
+        FormSubmissionStatus.IN_PROGRESS,
+      ],
+      completed: [FormSubmissionStatus.SUBMITTED],
+    };
+    const base: Prisma.form_submissionWhereInput = {
+      ...scope,
+      ...(statuses[query.queue]
+        ? { status: { in: statuses[query.queue] } }
+        : {}),
+      ...(query.program
+        ? {
+            form: {
+              versions: {
+                some: {
+                  program_version: {
+                    program: {
+                      name: { equals: query.program, mode: "insensitive" },
+                    },
+                  },
+                },
+              },
+            },
+          }
+        : {}),
+      ...(query.provider ? { assigned_provider_uid: query.provider } : {}),
+      ...(query.state
+        ? {
+            patient: {
+              addresses: {
+                some: { state: { equals: query.state, mode: "insensitive" } },
+              },
+            },
+          }
+        : {}),
+    };
+    if (query.search)
+      base.OR = [
+        { uid: { contains: query.search, mode: "insensitive" } },
+        {
+          patient: {
+            first_name: { contains: query.search, mode: "insensitive" },
+          },
+        },
+        {
+          patient: {
+            last_name: { contains: query.search, mode: "insensitive" },
+          },
+        },
+        { patient: { email: { contains: query.search, mode: "insensitive" } } },
+        {
+          form: {
+            translations: {
+              some: { title: { contains: query.search, mode: "insensitive" } },
+            },
+          },
+        },
+      ];
+    const [
+      total,
+      all,
+      pending,
+      awaiting,
+      completed,
+      programs,
+      providers,
+      states,
+    ] = await Promise.all([
+      this.prisma.form_submission.count({ where: base }),
+      this.prisma.form_submission.count({ where: scope }),
+      this.prisma.form_submission.count({
+        where: { ...scope, status: { in: statuses.pending_review } },
+      }),
+      this.prisma.form_submission.count({
+        where: { ...scope, status: { in: statuses.awaiting_patient } },
+      }),
+      this.prisma.form_submission.count({
+        where: { ...scope, status: FormSubmissionStatus.SUBMITTED },
+      }),
+      this.prisma.form_submission.findMany({
+        where: scope,
+        distinct: ["form_uid"],
+        include: {
+          form: {
+            include: {
+              translations: true,
+              versions: {
+                include: { program_version: { include: { program: true } } },
+              },
+            },
+          },
+        },
+      }),
+      this.prisma.form_submission.findMany({
+        where: { ...scope, assigned_provider_uid: { not: null } },
+        distinct: ["assigned_provider_uid"],
+        include: { assigned_provider: true },
+      }),
+      this.prisma.patient_address.findMany({
+        where: {
+          center_uid: user.centerUid,
+          state: { not: null },
+          status: Status.ACTIVE,
+        },
+        distinct: ["state"],
+        select: { state: true },
+      }),
+    ]);
+    const rows = await this.prisma.form_submission.findMany({
+      where: base,
+      orderBy: { last_activity_at: query.sortOrder },
+      skip: (query.page - 1) * query.limit,
+      take: query.limit,
+      include: {
+        patient: {
+          include: {
+            addresses: {
+              where: { status: Status.ACTIVE },
+              orderBy: { is_default: "desc" },
+              take: 1,
+            },
+          },
+        },
+        form: {
+          include: {
+            translations: true,
+            versions: {
+              include: { program_version: { include: { program: true } } },
+            },
+          },
+        },
+        assigned_provider: true,
+      },
+    });
+    return {
+      data: rows.map((r) => ({
+        id: r.uid,
+        patientId: r.patient_uid,
+        patientName: `${r.patient.first_name} ${r.patient.last_name}`.trim(),
+        patientDob: r.patient.dob?.toISOString().slice(0, 10) ?? "",
+        patientState: r.patient.addresses[0]?.state ?? "",
+        templateName:
+          r.form.translations.find((t) => t.locale === "en")?.title ??
+          r.form.translations[0]?.title ??
+          "Form",
+        program:
+          r.form.versions.find((version) => version.program_version?.program)
+            ?.program_version?.program.name ?? "—",
+        status: r.status,
+        completionPercent: r.completion_percent,
+        sentAt: r.sent_at?.toISOString() ?? null,
+        submittedAt: r.submitted_at?.toISOString() ?? null,
+        assignedProvider: r.assigned_provider?.name ?? null,
+        lastActivity: r.last_activity_at.toISOString(),
+      })),
+      meta: {
+        page: query.page,
+        limit: query.limit,
+        total,
+        totalPages: Math.ceil(total / query.limit),
+      },
+      counts: {
+        all,
+        pendingReview: pending,
+        awaitingPatient: awaiting,
+        completed,
+      },
+      facets: {
+        programs: [
+          ...new Set(
+            programs.map(
+              (p) =>
+                p.form.versions.find(
+                  (version) => version.program_version?.program,
+                )?.program_version?.program.name ?? "—",
+            ),
+          ),
+        ],
+        providers: providers
+          .map((p) => p.assigned_provider?.name)
+          .filter((x): x is string => Boolean(x)),
+        states: states
+          .map((s) => s.state)
+          .filter((x): x is string => Boolean(x)),
+      },
+    };
+  }
+
+  async resend(submissionId: string, user: ClinicUser) {
+    const where = { uid: submissionId, ...this.submissionScope(user) };
+    const found = await this.prisma.form_submission.findFirst({ where });
+    if (!found) throw new NotFoundException("Intake submission not found");
+    if (
+      found.status !== FormSubmissionStatus.SENT &&
+      found.status !== FormSubmissionStatus.IN_PROGRESS &&
+      found.status !== FormSubmissionStatus.EXPIRED
+    )
+      throw new BadRequestException(
+        "Only awaiting-patient forms can be resent",
+      );
+    const now = new Date();
+    await this.prisma.form_submission.update({
+      where: { uid: found.uid, ...this.submissionScope(user) },
+      data: { sent_at: now, last_activity_at: now },
+    });
+    // TODO: Dispatch the intake link by the configured email/SMS notification provider.
+    return { ok: true };
+  }
+
+  async createSubmission(dto: CreateSubmissionDto, user: ClinicUser) {
+    const form = await this.findForm(dto.form_uid, user);
+    const versionUid = form.latest_published_version_uid;
+    if (!versionUid)
+      throw new BadRequestException("Form has no published version");
+    const patient = await this.prisma.patient.findFirst({
+      where: { uid: dto.patient_uid, ...this.submissionScope(user) },
+    });
+    if (!patient) throw new NotFoundException("Patient not found");
+    const record = await this.prisma.form_submission.create({
+      data: {
+        uid: createUid(),
+        ...this.submissionScope(user),
+        patient_uid: patient.uid,
+        form_uid: form.uid,
+        form_version_uid: versionUid,
+        assigned_provider_uid: dto.assigned_provider_uid,
+        status: FormSubmissionStatus.SENT,
+        sent_at: new Date(),
+        created_by: user.uid,
+        created_by_user_type: CreatedByUserType.ORGANIZATION_USER,
+      },
+    });
+    return { id: record.uid };
+  }
+}

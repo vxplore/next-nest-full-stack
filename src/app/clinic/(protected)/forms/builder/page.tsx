@@ -1,10 +1,5 @@
-import { FormBuilderPage } from "@/components/clinic/clinic-form-builder/form-builder-page";
+import { redirect } from "next/navigation";
 
-export default async function Page({
-  params,
-}: {
-  params: Promise<{ formId: string }>;
-}) {
-  const { formId } = await params;
-  return <FormBuilderPage formId={formId} />;
+export default function Page() {
+  redirect("/clinic/forms");
 }

@@ -14,10 +14,7 @@ export type QuestionType =
   | "signature";
 
 export type ScreeningAction =
-  | "none"
-  | "flag_for_provider"
-  | "visit_required"
-  | "auto_decline";
+  "none" | "flag_for_provider" | "visit_required" | "auto_decline";
 
 export type LocalizedText = {
   en: string;
@@ -31,6 +28,7 @@ export type BuilderItem = {
   helpText: LocalizedText;
   required: boolean;
   options?: LocalizedText[];
+  settings?: Record<string, string>;
   screeningCondition?: string;
   screeningAction: ScreeningAction;
 };
