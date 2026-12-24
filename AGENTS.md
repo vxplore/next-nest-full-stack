@@ -31,6 +31,7 @@ Consult `documentation/InspirelyMD Prototypes/` for project flows and portal pro
 - Use a consistent API response wrapper and centralized error handling with appropriate HTTP status codes.
 - Document APIs with Swagger, including request and response DTOs and authentication requirements.
 - Enforce authentication, authorization, and tenant boundaries in the backend.
+- Use nano Id of 8 characters for generating unique identifiers for entities.
 
 ### Frontend
 

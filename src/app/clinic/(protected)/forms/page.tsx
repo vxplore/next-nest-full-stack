@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 
 type FormStatus = "Published" | "In review" | "Draft";
 type TabKey = "patient_intakes" | "clinical_intakes" | "consents" | "submissions";
@@ -96,7 +97,10 @@ export default function ClinicFormsPage({
   showPagination = false,
 }: {
   showPagination?: boolean;
-}) {
+  }) {
+
+  const navigate = useRouter();
+
   const [activeTab, setActiveTab] = useState<TabKey>("patient_intakes");
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<"Any" | FormStatus>("Any");
@@ -171,6 +175,9 @@ export default function ClinicFormsPage({
           <button
             type="button"
             className="h-9 rounded-md bg-slate-900 px-3.5 text-[13px] font-medium text-white hover:bg-slate-800"
+            onClick={() => {
+              navigate.push("/clinic/forms/builder");
+            }}
           >
             + New form
           </button>

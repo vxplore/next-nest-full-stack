@@ -1,0 +1,684 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useMemo, useState } from "react";
+
+import type {
+  BuilderItem,
+  BuilderLocale,
+  FormBuilderDocument,
+  QuestionType,
+  ScreeningAction,
+} from "./types";
+import { fetchFormBuilder, publishFormVersion, saveFormDraft } from "@/lib/api/clinic/form-builder";
+
+const PALETTE: Array<{ type: QuestionType; label: string; defaultTitle: string }> = [
+  { type: "section", label: "Section", defaultTitle: "New section" },
+  { type: "short_text", label: "Short text", defaultTitle: "New short text question" },
+  { type: "number_with_unit", label: "Number with unit", defaultTitle: "New number question" },
+  { type: "yes_no", label: "Yes / No", defaultTitle: "New yes/no question" },
+  { type: "single_choice", label: "Single choice", defaultTitle: "New single choice question" },
+  { type: "multiple_choice", label: "Multiple choice", defaultTitle: "New multiple choice question" },
+  { type: "date", label: "Date", defaultTitle: "New date question" },
+  { type: "height_weight", label: "Height & weight", defaultTitle: "Height and weight" },
+  { type: "medication_list", label: "Medication list", defaultTitle: "Current medications" },
+  { type: "file_upload", label: "File upload", defaultTitle: "New file upload question" },
+  { type: "signature", label: "Signature", defaultTitle: "Patient signature" },
+];
+
+const TYPE_BADGE_LABELS: Record<QuestionType, string> = {
+  section: "Section",
+  short_text: "Short text",
+  number_with_unit: "Number with unit",
+  yes_no: "Yes / No",
+  single_choice: "Single choice",
+  multiple_choice: "Multiple choice",
+  date: "Date",
+  height_weight: "Height & weight",
+  medication_list: "Medication list",
+  file_upload: "File upload",
+  signature: "Signature",
+};
+
+const SCREENING_ACTIONS: Array<{
+  value: ScreeningAction;
+  title: string;
+  description: string;
+}> = [
+  { value: "none", title: "No rule", description: "" },
+  {
+    value: "flag_for_provider",
+    title: "Flag for provider",
+    description: "Highlight the answer in the summary",
+  },
+  {
+    value: "visit_required",
+    title: "Visit required",
+    description: "Book a live visit; skips the review queue",
+  },
+  {
+    value: "auto_decline",
+    title: "Auto-decline",
+    description: "Send the patient a kind message",
+  },
+];
+
+const FALLBACK_DOC: FormBuilderDocument = {
+  id: "glp-1-weight-loss-intake",
+  title: "GLP-1 weight loss intake",
+  draftLabel: "Draft v5 · unpublished",
+  publishedMeta:
+    "v4 published 11/02/2026 · Used by 3 products · Edits don't reach patients until you publish",
+  versionNumber: 5,
+  estimatedMinutes: 4,
+  items: [
+    {
+      id: "sec-1",
+      type: "section",
+      label: { en: "About you", es: "Sobre ti" },
+      helpText: { en: "", es: "" },
+      required: false,
+      screeningAction: "none",
+    },
+    {
+      id: "q-1",
+      type: "height_weight",
+      label: { en: "Your height and current weight", es: "Tu estatura y peso actual" },
+      helpText: { en: "", es: "" },
+      required: true,
+      screeningCondition: "BMI under 27",
+      screeningAction: "auto_decline",
+    },
+    {
+      id: "q-2",
+      type: "yes_no",
+      label: {
+        en: "Have you or a family member had medullary thyroid cancer or MEN2?",
+        es: "¿Tú o un familiar han tenido cáncer medular de tiroides o MEN2?",
+      },
+      helpText: { en: "", es: "" },
+      required: true,
+      screeningCondition: "Yes",
+      screeningAction: "auto_decline",
+    },
+    {
+      id: "q-3",
+      type: "yes_no",
+      label: {
+        en: "Are you pregnant, breastfeeding or planning a pregnancy?",
+        es: "¿Estás embarazada, amamantando o planeas un embarazo?",
+      },
+      helpText: { en: "", es: "" },
+      required: true,
+      screeningCondition: "Yes",
+      screeningAction: "auto_decline",
+    },
+    {
+      id: "q-4",
+      type: "multiple_choice",
+      label: {
+        en: "Do you have any of these conditions?",
+        es: "¿Tienes alguna de estas condiciones?",
+      },
+      helpText: { en: "", es: "" },
+      required: true,
+      options: [
+        { en: "Pancreatitis", es: "Pancreatitis" },
+        { en: "Gallbladder disease", es: "Enfermedad de la vesícula" },
+      ],
+      screeningCondition: "Pancreatitis or gallbladder",
+      screeningAction: "visit_required",
+    },
+  ],
+};
+
+function screeningBadge(item: BuilderItem) {
+  if (item.type === "section" || item.screeningAction === "none") return null;
+  const cond = item.screeningCondition || "Condition";
+  if (item.screeningAction === "auto_decline") {
+    return {
+      text: `Screening:${cond} — Auto-decline`,
+      className: "border-rose-200 bg-rose-50 text-rose-700",
+    };
+  }
+  if (item.screeningAction === "visit_required") {
+    return {
+      text: `Screening:${cond} — Visit required`,
+      className: "border-amber-200 bg-amber-50 text-amber-800",
+    };
+  }
+  return {
+    text: `Screening:${cond} — Flag for provider`,
+    className: "border-slate-200 bg-slate-100 text-slate-700",
+  };
+}
+
+export function FormBuilderPage({ formId }: { formId: string }) {
+  const [doc, setDoc] = useState<FormBuilderDocument>(FALLBACK_DOC);
+  const [selectedId, setSelectedId] = useState<string>(FALLBACK_DOC.items[0].id);
+  const [locale, setLocale] = useState<BuilderLocale>("en");
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [isPublishing, setIsPublishing] = useState(false);
+  const [banner, setBanner] = useState<string>("");
+  const [error, setError] = useState<string>("");
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchFormBuilder(formId, controller.signal)
+      .then((loaded) => {
+        setDoc(loaded);
+        if (loaded.items[0]) setSelectedId(loaded.items[0].id);
+      })
+      .catch((err: unknown) => {
+        if (controller.signal.aborted) return;
+        // Keep fallback template visible if builder API isn't mounted yet
+        setError(
+          err instanceof Error ? err.message : "Unable to load form draft.",
+        );
+      });
+    return () => controller.abort();
+  }, [formId]);
+
+  const questionCount = useMemo(
+    () => doc.items.filter((i) => i.type !== "section").length,
+    [doc.items],
+  );
+
+  const selectedItem = useMemo(
+    () => doc.items.find((i) => i.id === selectedId) ?? doc.items[0] ?? null,
+    [doc.items, selectedId],
+  );
+
+  function addItem(type: QuestionType) {
+    const spec = PALETTE.find((p) => p.type === type)!;
+    const newItem: BuilderItem = {
+      // eslint-disable-next-line react-hooks/purity
+      id: `item-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      type,
+      label: { en: spec.defaultTitle, es: spec.defaultTitle },
+      helpText: { en: "", es: "" },
+      required: type !== "section",
+      options:
+        type === "single_choice" || type === "multiple_choice"
+          ? [
+              { en: "Option 1", es: "Opción 1" },
+              { en: "Option 2", es: "Opción 2" },
+            ]
+          : undefined,
+      screeningCondition: "",
+      screeningAction: "none",
+    };
+
+    setDoc((prev) => ({ ...prev, items: [...prev.items, newItem] }));
+    setSelectedId(newItem.id);
+    setBanner("");
+  }
+
+  function moveItem(index: number, delta: -1 | 1) {
+    const target = index + delta;
+    if (target < 0 || target >= doc.items.length) return;
+    setDoc((prev) => {
+      const next = [...prev.items];
+      const [moved] = next.splice(index, 1);
+      next.splice(target, 0, moved);
+      return { ...prev, items: next };
+    });
+  }
+
+  function removeItem(id: string) {
+    setDoc((prev) => {
+      const next = prev.items.filter((item) => item.id !== id);
+      if (selectedId === id) {
+        setSelectedId(next[0]?.id ?? "");
+      }
+      return { ...prev, items: next };
+    });
+  }
+
+  function updateSelected(updater: (item: BuilderItem) => BuilderItem) {
+    if (!selectedItem) return;
+    setDoc((prev) => ({
+      ...prev,
+      items: prev.items.map((item) =>
+        item.id === selectedItem.id ? updater(item) : item,
+      ),
+    }));
+  }
+
+  async function handleSaveDraft() {
+    setIsSaving(true);
+    setError("");
+    setBanner("");
+    try {
+      const saved = await saveFormDraft(formId, doc);
+      setDoc(saved);
+      setBanner("Draft saved.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to save draft.");
+    } finally {
+      setIsSaving(false);
+    }
+  }
+
+  async function handlePublish() {
+    setIsPublishing(true);
+    setError("");
+    setBanner("");
+    try {
+      const published = await publishFormVersion(formId, doc);
+      setDoc(published);
+      setBanner(`Published v${published.versionNumber}.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to publish form.");
+    } finally {
+      setIsPublishing(false);
+    }
+  }
+
+  let questionNumber = 0;
+
+  return (
+    <div className="min-h-screen bg-slate-50/70 px-6 py-5 text-slate-900">
+      {/* Top header */}
+      <header className="mx-auto flex flex-wrap items-start justify-between gap-4 pb-5">
+        <div>
+          <Link
+            href="/clinic/forms"
+            className="text-[12px] font-medium text-slate-500 hover:text-slate-900"
+          >
+            ← Forms
+          </Link>
+          <div className="mt-1 flex flex-wrap items-center gap-2.5">
+            <h1 className="text-[22px] font-semibold tracking-tight text-slate-900">
+              {doc.title}
+            </h1>
+            <span className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-medium text-amber-800">
+              {doc.draftLabel}
+            </span>
+          </div>
+          <p className="mt-0.5 text-[12px] text-slate-500">{doc.publishedMeta}</p>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setPreviewOpen((v) => !v)}
+            className="h-9 rounded-md border border-slate-300 bg-white px-3.5 text-[13px] font-medium text-slate-800 hover:bg-slate-50"
+          >
+            {previewOpen ? "Back to editor" : "Preview as patient"}
+          </button>
+          <button
+            type="button"
+            onClick={handleSaveDraft}
+            disabled={isSaving}
+            className="h-9 rounded-md border border-slate-300 bg-white px-3.5 text-[13px] font-medium text-slate-800 hover:bg-slate-50 disabled:opacity-50"
+          >
+            {isSaving ? "Saving…" : "Save draft"}
+          </button>
+          <button
+            type="button"
+            onClick={handlePublish}
+            disabled={isPublishing}
+            className="h-9 rounded-md bg-slate-900 px-4 text-[13px] font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+          >
+            {isPublishing ? "Publishing…" : `Publish v${doc.versionNumber}`}
+          </button>
+        </div>
+      </header>
+
+      {(error || banner) && (
+        <div className="mx-auto mb-4 ">
+          {error && (
+            <div
+              role="alert"
+              className="rounded-md border border-rose-200 bg-rose-50 px-4 py-2 text-[12px] text-rose-700"
+            >
+              {error}
+            </div>
+          )}
+          {banner && (
+            <div
+              role="status"
+              className="rounded-md border border-emerald-200 bg-emerald-50 px-4 py-2 text-[12px] text-emerald-800"
+            >
+              {banner}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Main 3-column builder */}
+      <div className="mx-auto grid  grid-cols-1 items-start gap-5 lg:grid-cols-[210px_minmax(0,1fr)_330px]">
+        {/* Left: Add a question */}
+        <aside className="rounded-lg border border-slate-200 bg-white p-3.5">
+          <h2 className="mb-2.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+            Add a question
+          </h2>
+          <div className="space-y-1">
+            {PALETTE.map((item) => (
+              <button
+                key={item.type}
+                type="button"
+                onClick={() => addItem(item.type)}
+                className="flex w-full items-center gap-2.5 rounded-md border border-transparent px-2.5 py-2 text-left text-[13px] font-medium text-slate-700 hover:border-slate-200 hover:bg-slate-50"
+              >
+                <span className="text-slate-400">+</span>
+                <span>{item.label}</span>
+              </button>
+            ))}
+          </div>
+        </aside>
+
+        {/* Center: Question list */}
+        <main className="rounded-lg border border-slate-200 bg-white p-5">
+          <div className="mb-4 flex items-center justify-between gap-3">
+            <p className="text-[13px] font-semibold text-slate-800">
+              {questionCount} questions · about {doc.estimatedMinutes} minutes
+            </p>
+
+            <div className="inline-flex rounded-md border border-slate-200 bg-slate-50 p-0.5 text-[12px]">
+              <button
+                type="button"
+                onClick={() => setLocale("en")}
+                className={`rounded px-2.5 py-1 font-medium ${
+                  locale === "en"
+                    ? "bg-slate-900 text-white"
+                    : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                English
+              </button>
+              <button
+                type="button"
+                onClick={() => setLocale("es")}
+                className={`rounded px-2.5 py-1 font-medium ${
+                  locale === "es"
+                    ? "bg-slate-900 text-white"
+                    : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                Español
+              </button>
+            </div>
+          </div>
+
+          <div className="space-y-2.5">
+            {doc.items.map((item, idx) => {
+              const isSection = item.type === "section";
+              const indexLabel = isSection ? "§" : String(++questionNumber);
+              const isSelected = selectedItem?.id === item.id;
+              const badge = screeningBadge(item);
+
+              return (
+                <div
+                  key={item.id}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => setSelectedId(item.id)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      setSelectedId(item.id);
+                    }
+                  }}
+                  className={`flex cursor-pointer items-start justify-between gap-4 rounded-lg border px-4 py-3.5 transition-colors ${
+                    isSelected
+                      ? "border-slate-900 ring-1 ring-slate-900"
+                      : "border-slate-200 hover:border-slate-300"
+                  }`}
+                >
+                  <div className="flex items-start gap-3.5">
+                    <span className="mt-0.5 w-4 text-center text-[12px] font-medium text-slate-400">
+                      {indexLabel}
+                    </span>
+                    <div>
+                      <div className="text-[13px] font-semibold text-slate-900">
+                        {item.label[locale] || item.label.en}
+                        {item.required && (
+                          <span className="ml-1 text-rose-500">*</span>
+                        )}
+                      </div>
+                      <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                        <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700">
+                          {TYPE_BADGE_LABELS[item.type]}
+                        </span>
+                        {badge && (
+                          <span
+                            className={`rounded border px-2 py-0.5 text-[11px] font-medium ${badge.className}`}
+                          >
+                            {badge.text}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div
+                    className="flex items-center gap-1.5 text-[12px] text-slate-400"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <button
+                      type="button"
+                      aria-label="Move up"
+                      disabled={idx === 0}
+                      onClick={() => moveItem(idx, -1)}
+                      className="rounded px-1.5 py-0.5 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-30"
+                    >
+                      ↑
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Move down"
+                      disabled={idx === doc.items.length - 1}
+                      onClick={() => moveItem(idx, 1)}
+                      className="rounded px-1.5 py-0.5 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-30"
+                    >
+                      ↓
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Delete item"
+                      onClick={() => removeItem(item.id)}
+                      className="rounded px-1.5 py-0.5 text-rose-400 hover:bg-rose-50 hover:text-rose-600"
+                    >
+                      ×
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </main>
+
+        {/* Right: Question settings */}
+        <aside className="rounded-lg border border-slate-200 bg-white p-5">
+          <h2 className="text-[14px] font-semibold text-slate-900">
+            Question settings
+          </h2>
+
+          {!selectedItem ? (
+            <p className="mt-4 text-[12px] text-slate-500">
+              Select a question or section to edit its settings.
+            </p>
+          ) : (
+            <div className="mt-4 space-y-4">
+              <div>
+                <label className="block text-[12px] font-medium text-slate-700">
+                  Question
+                </label>
+                <input
+                  type="text"
+                  value={selectedItem.label[locale]}
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    updateSelected((item) => ({
+                      ...item,
+                      label: { ...item.label, [locale]: value },
+                    }));
+                  }}
+                  className="mt-1.5 h-9 w-full rounded-md border border-slate-300 px-3 text-[13px] text-slate-900 focus:border-slate-500 focus:outline-none"
+                />
+              </div>
+
+              <div className="grid grid-cols-[1fr_auto] items-end gap-3">
+                <div>
+                  <label className="block text-[12px] font-medium text-slate-700">
+                    Type
+                  </label>
+                  <select
+                    value={selectedItem.type}
+                    onChange={(e) => {
+                      const nextType = e.target.value as QuestionType;
+                      updateSelected((item) => ({
+                        ...item,
+                        type: nextType,
+                        required: nextType === "section" ? false : item.required,
+                      }));
+                    }}
+                    className="mt-1.5 h-9 w-full rounded-md border border-slate-300 bg-white px-2.5 text-[13px] text-slate-900 focus:border-slate-500 focus:outline-none"
+                  >
+                    {PALETTE.map((p) => (
+                      <option key={p.type} value={p.type}>
+                        {p.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="pb-1">
+                  <div className="text-[11px] font-medium text-slate-700">
+                    Required
+                  </div>
+                  <label className="mt-1 inline-flex cursor-pointer items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={selectedItem.required}
+                      disabled={selectedItem.type === "section"}
+                      onChange={(e) =>
+                        updateSelected((item) => ({
+                          ...item,
+                          required: e.target.checked,
+                        }))
+                      }
+                      className="h-4 w-4 accent-slate-900"
+                    />
+                    <span className="text-[12px] text-slate-600">
+                      {selectedItem.required ? "Patient must answer" : "Optional"}
+                    </span>
+                  </label>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[12px] font-medium text-slate-700">
+                  Help text
+                </label>
+                <textarea
+                  rows={3}
+                  value={selectedItem.helpText[locale]}
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    updateSelected((item) => ({
+                      ...item,
+                      helpText: { ...item.helpText, [locale]: value },
+                    }));
+                  }}
+                  placeholder="Shown under the question"
+                  className="mt-1.5 w-full rounded-md border border-slate-300 p-2.5 text-[13px] text-slate-900 placeholder:text-slate-400 focus:border-slate-500 focus:outline-none"
+                />
+              </div>
+
+              <div className="border-t border-slate-100 pt-4">
+                <div className="text-[12px] font-semibold text-slate-900">
+                  Screening rule
+                </div>
+                <p className="mt-0.5 text-[11px] text-slate-500">
+                  Runs before providers see the case.
+                </p>
+
+                {selectedItem.type === "section" ? (
+                  <div className="mt-3">
+                    <div className="text-[12px] font-medium text-slate-700">
+                      Rules
+                    </div>
+                    <p className="mt-0.5 text-[12px] text-slate-400">
+                      Sections don&apos;t have rules
+                    </p>
+                  </div>
+                ) : (
+                  <div className="mt-3 space-y-3">
+                    <div>
+                      <label className="block text-[12px] font-medium text-slate-700">
+                        When the answer
+                      </label>
+                      <input
+                        type="text"
+                        value={selectedItem.screeningCondition ?? ""}
+                        onChange={(e) =>
+                          updateSelected((item) => ({
+                            ...item,
+                            screeningCondition: e.target.value,
+                          }))
+                        }
+                        placeholder="Choose a condition"
+                        className="mt-1 h-9 w-full rounded-md border border-slate-300 px-3 text-[13px] text-slate-900 placeholder:text-slate-400"
+                      />
+                    </div>
+
+                    <div className="space-y-2">
+                      <div className="text-[12px] font-medium text-slate-700">
+                        Then
+                      </div>
+                      {SCREENING_ACTIONS.map((rule) => {
+                        const active = selectedItem.screeningAction === rule.value;
+                        return (
+                          <label
+                            key={rule.value}
+                            className={`flex cursor-pointer items-start gap-2.5 rounded-md border p-2.5 text-[12px] ${
+                              active
+                                ? "border-slate-900 bg-slate-50"
+                                : "border-slate-200 hover:bg-slate-50/70"
+                            }`}
+                          >
+                            <input
+                              type="radio"
+                              name="screeningAction"
+                              checked={active}
+                              onChange={() =>
+                                updateSelected((item) => ({
+                                  ...item,
+                                  screeningAction: rule.value,
+                                }))
+                              }
+                              className="mt-0.5 accent-slate-900"
+                            />
+                            <div>
+                              <div className="font-medium text-slate-900">
+                                {rule.title}
+                              </div>
+                              {rule.description && (
+                                <div className="text-[11px] text-slate-500">
+                                  {rule.description}
+                                </div>
+                              )}
+                            </div>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <p className="border-t border-slate-100 pt-3 text-[11px] leading-relaxed text-slate-500">
+                Automated screening — provider must verify. Rules are stored with
+                each result and can be audited.
+              </p>
+            </div>
+          )}
+        </aside>
+      </div>
+    </div>
+  );
+}

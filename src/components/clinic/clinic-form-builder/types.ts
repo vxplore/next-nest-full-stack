@@ -1,0 +1,46 @@
+export type BuilderLocale = "en" | "es";
+
+export type QuestionType =
+  | "section"
+  | "short_text"
+  | "number_with_unit"
+  | "yes_no"
+  | "single_choice"
+  | "multiple_choice"
+  | "date"
+  | "height_weight"
+  | "medication_list"
+  | "file_upload"
+  | "signature";
+
+export type ScreeningAction =
+  | "none"
+  | "flag_for_provider"
+  | "visit_required"
+  | "auto_decline";
+
+export type LocalizedText = {
+  en: string;
+  es: string;
+};
+
+export type BuilderItem = {
+  id: string;
+  type: QuestionType;
+  label: LocalizedText;
+  helpText: LocalizedText;
+  required: boolean;
+  options?: LocalizedText[];
+  screeningCondition?: string;
+  screeningAction: ScreeningAction;
+};
+
+export type FormBuilderDocument = {
+  id: string;
+  title: string;
+  draftLabel: string; // e.g. "Draft v5 · unpublished"
+  publishedMeta: string; // e.g. "v4 published 11/02/2026 · Used by 3 products"
+  versionNumber: number; // e.g. 5
+  estimatedMinutes: number;
+  items: BuilderItem[];
+};
