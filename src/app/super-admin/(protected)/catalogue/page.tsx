@@ -112,6 +112,10 @@ export default function CataloguePage() {
   const [categoriesLoaded, setCategoriesLoaded] = useState(false);
   const [allCategories, setAllCategories] = useState<ProgramCategory[]>([]);
   const [categoryListLoading, setCategoryListLoading] = useState(false);
+  const [categorySearch, setCategorySearch] = useState("");
+  const [categoryStatusFilter, setCategoryStatusFilter] = useState("ALL");
+  const [categoryPage, setCategoryPage] = useState(1);
+  const [categoryPageSize, setCategoryPageSize] = useState(10);
   const [categoryListError, setCategoryListError] = useState<string | null>(
     null,
   );
@@ -269,26 +273,27 @@ export default function CataloguePage() {
       if (!response.success || !response.data?.uid) {
         throw new Error("The categories API returned an invalid response.");
       }
+      const updatedCategory = response.data;
       setAllCategories((current) =>
         current
           .map((category) =>
-            category.uid === response.data?.uid ? response.data : category,
+            category.uid === updatedCategory.uid ? updatedCategory : category,
           )
           .sort((a, b) => a.name.localeCompare(b.name)),
       );
       setCategories((current) => {
         const activeCategories = current.filter(
-          (category) => category.uid !== response.data?.uid,
+          (category) => category.uid !== updatedCategory.uid,
         );
-        return response.data.status === "ACTIVE"
-          ? [...activeCategories, response.data].sort((a, b) =>
+        return updatedCategory.status === "ACTIVE"
+          ? [...activeCategories, updatedCategory].sort((a, b) =>
               a.name.localeCompare(b.name),
             )
           : activeCategories;
       });
       setEditingCategory(null);
       setCategoryModalOpen(false);
-      setCreatedMessage(`Category “${response.data.name}” updated.`);
+      setCreatedMessage(`Category “${updatedCategory.name}” updated.`);
     } catch (requestError) {
       setCategoryCreateError(
         requestError instanceof ApiError
@@ -442,6 +447,30 @@ export default function CataloguePage() {
     }
   }
 
+  const filteredCategories = useMemo(() => {
+    const normalizedSearch = categorySearch.trim().toLocaleLowerCase();
+    return allCategories.filter((category) => {
+      const matchesSearch =
+        !normalizedSearch ||
+        category.name.toLocaleLowerCase().includes(normalizedSearch) ||
+        category.code.toLocaleLowerCase().includes(normalizedSearch) ||
+        category.uid.toLocaleLowerCase().includes(normalizedSearch);
+      const matchesStatus =
+        categoryStatusFilter === "ALL" ||
+        category.status === categoryStatusFilter;
+      return matchesSearch && matchesStatus;
+    });
+  }, [allCategories, categorySearch, categoryStatusFilter]);
+  const categoryPageCount = Math.max(
+    1,
+    Math.ceil(filteredCategories.length / categoryPageSize),
+  );
+  const currentCategoryPage = Math.min(categoryPage, categoryPageCount);
+  const paginatedCategories = filteredCategories.slice(
+    (currentCategoryPage - 1) * categoryPageSize,
+    currentCategoryPage * categoryPageSize,
+  );
+
   const summary = useMemo(
     () => ({
       drafts: programs.filter((program) => program.status === "DRAFT").length,
@@ -587,7 +616,48 @@ export default function CataloguePage() {
             </Alert>
           )}
 
-          <div className="overflow-x-auto rounded-lg border border-slate-200">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-t-lg border border-b-0 border-slate-200 bg-slate-50/70 px-3 py-2.5">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <div className="relative w-full sm:w-60">
+                <IconSearch
+                  size={14}
+                  className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400"
+                />
+                <input
+                  type="search"
+                  aria-label="Search categories"
+                  placeholder="Search name, code, or UID"
+                  value={categorySearch}
+                  onChange={(event) => {
+                    setCategorySearch(event.currentTarget.value);
+                    setCategoryPage(1);
+                  }}
+                  className="h-8 w-full rounded-md border border-slate-200 bg-white pl-8 pr-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-slate-400 focus:outline-none"
+                />
+              </div>
+              <select
+                aria-label="Filter categories by status"
+                value={categoryStatusFilter}
+                onChange={(event) => {
+                  setCategoryStatusFilter(event.currentTarget.value);
+                  setCategoryPage(1);
+                }}
+                className="h-8 rounded-md border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 focus:border-slate-400 focus:outline-none"
+              >
+                <option value="ALL">Status: All</option>
+                <option value="ACTIVE">Active</option>
+                <option value="INACTIVE">Inactive</option>
+                <option value="PENDING">Pending</option>
+                <option value="SUSPENDED">Suspended</option>
+              </select>
+            </div>
+            <span className="text-[11px] text-slate-500">
+              {filteredCategories.length} categor
+              {filteredCategories.length === 1 ? "y" : "ies"}
+            </span>
+          </div>
+
+          <div className="overflow-x-auto rounded-b-lg border border-slate-200">
             <table className="w-full min-w-[720px] border-collapse text-left">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-medium text-slate-500">
@@ -607,17 +677,19 @@ export default function CataloguePage() {
                       </span>
                     </td>
                   </tr>
-                ) : allCategories.length === 0 ? (
+                ) : paginatedCategories.length === 0 ? (
                   <tr>
                     <td
                       colSpan={5}
                       className="px-3 py-8 text-center text-slate-500"
                     >
-                      No categories have been created yet.
+                      {categorySearch || categoryStatusFilter !== "ALL"
+                        ? "No categories match these filters."
+                        : "No categories have been created yet."}
                     </td>
                   </tr>
                 ) : (
-                  allCategories.map((category) => (
+                  paginatedCategories.map((category) => (
                     <tr key={category.uid} className="hover:bg-slate-50/70">
                       <td className="px-3 py-3 font-medium text-slate-900">
                         <div>{category.name}</div>
@@ -683,6 +755,54 @@ export default function CataloguePage() {
                 )}
               </tbody>
             </table>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1 text-xs text-slate-600">
+            <span>
+              {filteredCategories.length === 0
+                ? "Showing 0 categories"
+                : `Showing ${(currentCategoryPage - 1) * categoryPageSize + 1}–${Math.min(currentCategoryPage * categoryPageSize, filteredCategories.length)} of ${filteredCategories.length}`}
+            </span>
+            <div className="flex items-center gap-2">
+              <label htmlFor="category-page-size" className="text-slate-500">
+                Rows per page
+              </label>
+              <select
+                id="category-page-size"
+                value={categoryPageSize}
+                onChange={(event) => {
+                  setCategoryPageSize(Number(event.currentTarget.value));
+                  setCategoryPage(1);
+                }}
+                className="h-8 rounded-md border border-slate-200 bg-white px-2 text-xs text-slate-700"
+              >
+                <option value={5}>5</option>
+                <option value={10}>10</option>
+                <option value={25}>25</option>
+              </select>
+              <button
+                type="button"
+                className="h-8 rounded-md border border-slate-200 bg-white px-2.5 text-xs hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+                disabled={currentCategoryPage <= 1}
+                onClick={() => setCategoryPage((page) => Math.max(1, page - 1))}
+              >
+                Previous
+              </button>
+              <span className="tabular-nums">
+                {currentCategoryPage} / {categoryPageCount}
+              </span>
+              <button
+                type="button"
+                className="h-8 rounded-md border border-slate-200 bg-white px-2.5 text-xs hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+                disabled={currentCategoryPage >= categoryPageCount}
+                onClick={() =>
+                  setCategoryPage((page) =>
+                    Math.min(categoryPageCount, page + 1),
+                  )
+                }
+              >
+                Next
+              </button>
+            </div>
           </div>
         </div>
       </Modal>
