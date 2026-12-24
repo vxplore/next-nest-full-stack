@@ -17,6 +17,7 @@ import {
 import { createUid, withUidRetry } from "../../common/uid";
 import { PrismaService } from "../prisma/prisma.service";
 import {
+  buildCenterAssetKey,
   buildOnboardingDocumentKey,
   buildOrganizationDocumentKey,
   buildOrganizationImageKey,
@@ -394,6 +395,100 @@ export class FileUploadService {
     }
 
     return files.length;
+  }
+
+  async attachTempFilesToOrganization(
+    tx: Prisma.TransactionClient,
+    params: {
+      fileUploadUids: string[];
+      organizationUid: string;
+      organizationName?: string;
+      centralAccountUid?: string;
+      centerUid?: string;
+      categoryByFileUid?: Record<string, string>;
+      actor: FileActorContext;
+    },
+  ): Promise<Map<string, string>> {
+    const uniqueUids = Array.from(
+      new Set(params.fileUploadUids.map((u) => u.trim()).filter(Boolean)),
+    );
+    const targetKeys = new Map<string, string>();
+    if (uniqueUids.length === 0) return targetKeys;
+
+    const records = await tx.file_upload.findMany({
+      where: { uid: { in: uniqueUids } },
+    });
+    if (records.length !== uniqueUids.length) {
+      throw new BadRequestException(
+        "One or more uploaded file references were not found.",
+      );
+    }
+
+    const now = new Date();
+    for (const record of records) {
+      if (record.status !== FileUploadStatus.TEMPORARY) {
+        throw new BadRequestException(
+          `File ${record.uid} is not in TEMPORARY state.`,
+        );
+      }
+      if (record.expires_at && record.expires_at <= now) {
+        throw new BadRequestException(`File ${record.uid} has expired.`);
+      }
+      if (!this.matchesOwnership(record, params.actor)) {
+        throw new ForbiddenException(
+          `Ownership validation failed for file ${record.uid}.`,
+        );
+      }
+
+      const category =
+        params.categoryByFileUid?.[record.uid] ||
+        (record.mime_type.startsWith("image/") ? "images" : "documents");
+
+      const targetKey =
+        params.centralAccountUid && params.centerUid
+          ? buildCenterAssetKey({
+              centralAccountUid: params.centralAccountUid,
+              organizationUid: params.organizationUid,
+              centerUid: params.centerUid,
+              category,
+              filename: record.stored_filename,
+            })
+          : record.mime_type.startsWith("image/")
+            ? buildOrganizationImageKey(
+                params.organizationUid,
+                record.stored_filename,
+                params.organizationName,
+              )
+            : buildOrganizationDocumentKey(
+                params.organizationUid,
+                record.stored_filename,
+                params.organizationName,
+              );
+
+      await tx.file_upload.update({
+        where: { uid: record.uid },
+        data: {
+          organization_uid: params.organizationUid,
+          permanent_storage_key: targetKey,
+          status: FileUploadStatus.TRANSFERRING,
+          expires_at: null,
+        },
+      });
+
+      await this.outboxService.enqueueJob(tx, {
+        fileUploadUid: record.uid,
+        operation: FileOutboxOperation.MOVE,
+        sourceProvider: record.storage_provider,
+        targetProvider: record.storage_provider,
+        sourceKey: record.storage_key,
+        targetKey,
+        idempotencyKey: `org-attach:${params.organizationUid}:${record.uid}`,
+      });
+
+      targetKeys.set(record.uid, targetKey);
+    }
+
+    return targetKeys;
   }
 
   async cleanupExpiredUploads() {

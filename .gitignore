@@ -12,7 +12,8 @@
 /dist
 # testing
 /coverage
-
+/uploads/*
+/storage/
 # next.js
 /.next/
 /out/

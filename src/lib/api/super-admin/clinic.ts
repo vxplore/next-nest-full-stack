@@ -9,6 +9,8 @@ export type CreateClinicBasicsPayload = {
   timezone?: string;
   logoPath?: string;
   iconPath?: string;
+  logoFileUid?: string;
+  iconFileUid?: string;
   street: string;
   city: string;
   state: string;

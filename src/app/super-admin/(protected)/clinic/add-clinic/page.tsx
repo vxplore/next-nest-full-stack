@@ -702,6 +702,8 @@ export default function AddClinicPage() {
         timezone: draft.timezone.trim() || undefined,
         logoPath: draft.logoPath.trim() || draft.logoName.trim() || undefined,
         iconPath: draft.iconPath.trim() || draft.iconName.trim() || undefined,
+        logoFileUid: draft.logoFileUid.trim() || undefined,
+        iconFileUid: draft.iconFileUid.trim() || undefined,
         street: draft.street.trim(),
         city: draft.city.trim(),
         state: draft.state.trim(),

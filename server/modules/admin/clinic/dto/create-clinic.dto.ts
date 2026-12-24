@@ -75,6 +75,20 @@ export class CreateClinicBasicsDto {
   @MaxLength(500)
   iconPath?: string;
 
+  @ApiPropertyOptional({ maxLength: 64 })
+  @Transform(trimOptionalString)
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  logoFileUid?: string;
+
+  @ApiPropertyOptional({ maxLength: 64 })
+  @Transform(trimOptionalString)
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  iconFileUid?: string;
+
   @ApiProperty({ example: "123 Ocean Ave", maxLength: 255 })
   @Transform(trimString)
   @IsString()
