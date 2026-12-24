@@ -6,12 +6,18 @@ import {
   Status,
 } from "../../../../prisma/generated/prisma/client";
 import { createUid, isUidCollision, withUidRetry } from "../../../common/uid";
+import { FileOutboxService } from "../../file-upload/file-outbox.service";
+import { FileUploadService } from "../../file-upload/file-upload.service";
 import { PrismaService } from "../../prisma/prisma.service";
 import { CreateClinicBasicsDto } from "./dto/create-clinic.dto";
 
 @Injectable()
 export class ClinicService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly fileUploadService: FileUploadService,
+    private readonly fileOutboxService: FileOutboxService,
+  ) {}
 
   async createBasics(dto: CreateClinicBasicsDto, adminUid: string) {
     const addressJson = JSON.stringify({
@@ -23,7 +29,7 @@ export class ClinicService {
     });
 
     try {
-      return await withUidRetry(() =>
+      const result = await withUidRetry(() =>
         this.prisma.$transaction(async (transaction) => {
           const centralAccount = await transaction.central_account.create({
             data: {
@@ -65,7 +71,7 @@ export class ClinicService {
               created_by: adminUid,
               created_by_user_type: CreatedByUserType.SUPER_ADMIN,
             },
-            select: { uid: true },
+            select: { uid: true, name: true },
           });
 
           const center = await transaction.center.create({
@@ -86,13 +92,48 @@ export class ClinicService {
             select: { uid: true },
           });
 
+          const fileUids = [dto.logoFileUid, dto.iconFileUid].filter(
+            (uid): uid is string => Boolean(uid),
+          );
+          const categoryByFileUid: Record<string, string> = {
+            ...(dto.logoFileUid ? { [dto.logoFileUid]: "clinic_logo" } : {}),
+            ...(dto.iconFileUid ? { [dto.iconFileUid]: "clinic_icon" } : {}),
+          };
+          const attachedKeys =
+            fileUids.length > 0
+              ? await this.fileUploadService.attachTempFilesToOrganization(
+                  transaction,
+                  {
+                    fileUploadUids: fileUids,
+                    organizationUid: organization.uid,
+                    organizationName: organization.name,
+                    centralAccountUid: centralAccount.uid,
+                    centerUid: center.uid,
+                    categoryByFileUid,
+                    actor: {
+                      actorUid: adminUid,
+                      actorType: "PLATFORM_ADMIN",
+                    },
+                  },
+                )
+              : new Map<string, string>();
+
+          const resolvedLogoPath =
+            (dto.logoFileUid ? attachedKeys.get(dto.logoFileUid) : undefined) ??
+            dto.logoPath ??
+            null;
+          const resolvedIconPath =
+            (dto.iconFileUid ? attachedKeys.get(dto.iconFileUid) : undefined) ??
+            dto.iconPath ??
+            null;
+
           const branding = await transaction.center_branding.create({
             data: {
               uid: createUid(),
               center_uid: center.uid,
               website_url: dto.website ?? null,
-              icon_path: dto.iconPath ?? null,
-              logo_path: dto.logoPath ?? null,
+              icon_path: resolvedIconPath,
+              logo_path: resolvedLogoPath,
             },
             select: { uid: true },
           });
@@ -133,6 +174,14 @@ export class ClinicService {
           };
         }),
       );
+
+      if (dto.logoFileUid || dto.iconFileUid) {
+        await this.fileOutboxService
+          .processPendingJobs()
+          .catch(() => undefined);
+      }
+
+      return result;
     } catch (error) {
       if (
         typeof error === "object" &&

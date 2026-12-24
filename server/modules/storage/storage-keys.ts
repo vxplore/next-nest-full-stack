@@ -40,24 +40,62 @@ export function buildOnboardingDocumentKey(
   filename: string,
 ): string {
   return normalizeStorageKey(
-    `onboarding/${applicationUid}/documents/${sanitizeStorageFilename(filename)}`,
+    `uploads/onboarding/${applicationUid}/documents/${sanitizeStorageFilename(filename)}`,
   );
+}
+
+export function buildOrganizationFolderSegment(
+  organizationUid: string,
+  organizationName?: string,
+): string {
+  const safeName = organizationName
+    ? organizationName
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "")
+        .slice(0, 60)
+    : "";
+  return safeName ? `${safeName}-${organizationUid}` : organizationUid;
 }
 
 export function buildOrganizationDocumentKey(
   organizationUid: string,
   filename: string,
+  organizationName?: string,
 ): string {
+  const folder = buildOrganizationFolderSegment(
+    organizationUid,
+    organizationName,
+  );
   return normalizeStorageKey(
-    `organizations/${organizationUid}/documents/${sanitizeStorageFilename(filename)}`,
+    `uploads/organizations/${folder}/documents/${sanitizeStorageFilename(filename)}`,
+  );
+}
+
+export function buildCenterAssetKey(params: {
+  centralAccountUid: string;
+  organizationUid: string;
+  centerUid: string;
+  category: string;
+  filename: string;
+}): string {
+  const safeCategory = sanitizeStorageFilename(params.category) || "files";
+  return normalizeStorageKey(
+    `uploads/central_${params.centralAccountUid}/org_${params.organizationUid}/center_${params.centerUid}/${safeCategory}/${sanitizeStorageFilename(params.filename)}`,
   );
 }
 
 export function buildOrganizationImageKey(
   organizationUid: string,
   filename: string,
+  organizationName?: string,
 ): string {
+  const folder = buildOrganizationFolderSegment(
+    organizationUid,
+    organizationName,
+  );
   return normalizeStorageKey(
-    `organizations/${organizationUid}/images/${sanitizeStorageFilename(filename)}`,
+    `uploads/organizations/${folder}/images/${sanitizeStorageFilename(filename)}`,
   );
 }

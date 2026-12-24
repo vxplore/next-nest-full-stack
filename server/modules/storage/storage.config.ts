@@ -4,12 +4,7 @@ import { randomBytes } from "crypto";
 import path from "path";
 import { StorageProviderName } from "./storage.provider";
 
-const DEFAULT_LOCAL_ROOT = path.resolve(
-  process.cwd(),
-  "server",
-  "uploads",
-  "storage",
-);
+const DEFAULT_LOCAL_ROOT = path.resolve(process.cwd(), "storage");
 const DEFAULT_SIGNED_URL_TTL_SECONDS = 300;
 const DEFAULT_MULTIPART_THRESHOLD_BYTES = 5 * 1024 * 1024;
 
