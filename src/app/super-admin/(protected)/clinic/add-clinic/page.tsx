@@ -40,6 +40,11 @@ import {
   IconUpload,
 } from "@tabler/icons-react";
 import { getCountries, type CountryDetail } from "@/lib/api/countries";
+import {
+  deleteTemporaryFile,
+  getFileDownloadUrl,
+  uploadTemporaryFile,
+} from "@/lib/api/files";
 import { createClinicBasics } from "@/lib/api/super-admin/clinic";
 import { ApiError } from "@/lib/api/super-admin/client";
 import { toast } from "@/components/commons/toast-message";
@@ -85,7 +90,13 @@ type ClinicDraft = {
   country: string;
   timezone: string;
   logoName: string;
+  logoPath: string;
+  logoFileUid: string;
+  logoOwnershipToken: string;
   iconName: string;
+  iconPath: string;
+  iconFileUid: string;
+  iconOwnershipToken: string;
   street: string;
   city: string;
   state: string;
@@ -121,7 +132,13 @@ const initialDraft: ClinicDraft = {
   country: "US",
   timezone: "America/New_York",
   logoName: "",
+  logoPath: "",
+  logoFileUid: "",
+  logoOwnershipToken: "",
   iconName: "",
+  iconPath: "",
+  iconFileUid: "",
+  iconOwnershipToken: "",
   street: "",
   city: "",
   state: "",
@@ -227,6 +244,15 @@ function SectionCard({
   );
 }
 
+const MAX_IMAGE_BYTES = 10 * 1024 * 1024; // 10 MB
+
+type UploadedImageValue = {
+  name: string;
+  path: string;
+  fileUid: string;
+  ownershipToken: string;
+};
+
 function UploadField({
   label,
   description,
@@ -236,10 +262,85 @@ function UploadField({
 }: {
   label: string;
   description: string;
-  value: string;
-  onChange: (fileName: string) => void;
+  value: UploadedImageValue;
+  onChange: (next: UploadedImageValue) => void;
   accept: string;
 }) {
+  const [uploading, setUploading] = useState(false);
+  const [previewUrl, setPreviewUrl] = useState<string>("");
+
+  useEffect(() => {
+    if (!value.fileUid) {
+      setPreviewUrl("");
+      return;
+    }
+    let cancelled = false;
+    getFileDownloadUrl(value.fileUid, value.ownershipToken || undefined)
+      .then((res) => {
+        if (!cancelled) setPreviewUrl(res.url);
+      })
+      .catch(() => {
+        if (!cancelled) setPreviewUrl("");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [value.fileUid, value.ownershipToken]);
+
+  async function handleFileSelect(file: File | null) {
+    if (!file) return;
+
+    const allowedTypes = accept
+      .split(",")
+      .map((item) => item.trim().toLowerCase())
+      .filter(Boolean);
+    const fileType = file.type.trim().toLowerCase();
+
+    if (allowedTypes.length > 0 && !allowedTypes.includes(fileType)) {
+      toast.error(
+        `Invalid file type for ${label}. Allowed: ${allowedTypes.join(", ")}.`,
+      );
+      return;
+    }
+    if (file.size <= 0) {
+      toast.error("Selected file is empty.");
+      return;
+    }
+    if (file.size > MAX_IMAGE_BYTES) {
+      toast.error(`${label} must be 10 MB or smaller.`);
+      return;
+    }
+
+    setUploading(true);
+    try {
+      const uploaded = await uploadTemporaryFile(file);
+      onChange({
+        name: uploaded.originalFilename,
+        path: `temp/${uploaded.uid}/${uploaded.storedFilename}`,
+        fileUid: uploaded.uid,
+        ownershipToken: uploaded.ownershipToken,
+      });
+      toast.success(`${label} uploaded.`);
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : `Failed to upload ${label}.`;
+      toast.error(message);
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  async function handleRemove() {
+    if (value.fileUid) {
+      await deleteTemporaryFile(
+        value.fileUid,
+        value.ownershipToken || undefined,
+      ).catch(() => undefined);
+    }
+    setPreviewUrl("");
+    onChange({ name: "", path: "", fileUid: "", ownershipToken: "" });
+  }
+
   return (
     <div>
       <Text size="sm" fw={500} mb={6}>
@@ -251,39 +352,59 @@ function UploadField({
             <Paper
               withBorder
               radius="sm"
-              px="xs"
-              py={6}
-              className="flex h-10 w-14 shrink-0 items-center justify-center"
+              px={previewUrl ? 0 : "xs"}
+              py={previewUrl ? 0 : 6}
+              className="flex h-10 w-14 shrink-0 items-center justify-center overflow-hidden"
             >
-              <Text size="xs" fw={600} truncate>
-                {value ? value.slice(0, 8) : "+"}
-              </Text>
+              {previewUrl ? (
+                <img
+                  src={previewUrl}
+                  alt={value.name || label}
+                  className="h-full w-full object-contain"
+                />
+              ) : (
+                <Text size="xs" fw={600} truncate>
+                  {value.name ? value.name.slice(0, 8) : "+"}
+                </Text>
+              )}
             </Paper>
             <div className="min-w-0 flex-1">
               <Text size="xs" fw={600} truncate>
-                {value || "No file yet"}
+                {value.name || "No file yet"}
               </Text>
               <Text size="xs" c="dimmed" lineClamp={2}>
                 {description}
               </Text>
             </div>
           </Group>
-          <FileButton
-            accept={accept}
-            onChange={(file) => onChange(file?.name ?? "")}
-          >
-            {(props) => (
+          <Group gap="xs" wrap="nowrap" className="shrink-0">
+            {value.name && (
               <Button
-                {...props}
-                variant="default"
+                type="button"
+                variant="subtle"
+                color="red"
                 size="xs"
-                leftSection={<IconUpload size={14} />}
-                className="shrink-0"
+                disabled={uploading}
+                onClick={handleRemove}
               >
-                Upload
+                Remove
               </Button>
             )}
-          </FileButton>
+            <FileButton accept={accept} onChange={handleFileSelect}>
+              {(props) => (
+                <Button
+                  {...props}
+                  variant="default"
+                  size="xs"
+                  loading={uploading}
+                  leftSection={<IconUpload size={14} />}
+                  className="shrink-0"
+                >
+                  Upload
+                </Button>
+              )}
+            </FileButton>
+          </Group>
         </Group>
       </Paper>
     </div>
@@ -579,8 +700,8 @@ export default function AddClinicPage() {
         website: draft.website.trim() || undefined,
         country: draft.country.trim() || undefined,
         timezone: draft.timezone.trim() || undefined,
-        logoPath: draft.logoName.trim() || undefined,
-        iconPath: draft.iconName.trim() || undefined,
+        logoPath: draft.logoPath.trim() || draft.logoName.trim() || undefined,
+        iconPath: draft.iconPath.trim() || draft.iconName.trim() || undefined,
         street: draft.street.trim(),
         city: draft.city.trim(),
         state: draft.state.trim(),
@@ -854,16 +975,42 @@ export default function AddClinicPage() {
                 <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">
                   <UploadField
                     label="Logo"
-                    description="SVG or PNG, at least 400 × 120 px. Storefront, emails, invoices."
-                    value={draft.logoName}
-                    onChange={(value) => updateField("logoName", value)}
+                    description="SVG or PNG, max 10 MB. Storefront, emails, invoices."
+                    value={{
+                      name: draft.logoName,
+                      path: draft.logoPath,
+                      fileUid: draft.logoFileUid,
+                      ownershipToken: draft.logoOwnershipToken,
+                    }}
+                    onChange={(next) =>
+                      setDraft((current) => ({
+                        ...current,
+                        logoName: next.name,
+                        logoPath: next.path,
+                        logoFileUid: next.fileUid,
+                        logoOwnershipToken: next.ownershipToken,
+                      }))
+                    }
                     accept="image/png,image/svg+xml"
                   />
                   <UploadField
                     label="Icon"
-                    description="Square PNG, 512 × 512 px. Favicon and app icon."
-                    value={draft.iconName}
-                    onChange={(value) => updateField("iconName", value)}
+                    description="Square PNG, max 10 MB. Favicon and app icon."
+                    value={{
+                      name: draft.iconName,
+                      path: draft.iconPath,
+                      fileUid: draft.iconFileUid,
+                      ownershipToken: draft.iconOwnershipToken,
+                    }}
+                    onChange={(next) =>
+                      setDraft((current) => ({
+                        ...current,
+                        iconName: next.name,
+                        iconPath: next.path,
+                        iconFileUid: next.fileUid,
+                        iconOwnershipToken: next.ownershipToken,
+                      }))
+                    }
                     accept="image/png"
                   />
                 </SimpleGrid>
