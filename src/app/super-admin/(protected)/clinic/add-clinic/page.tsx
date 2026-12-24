@@ -2,7 +2,13 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import {
+  useEffect,
+  useMemo,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import {
   Alert,
   Anchor,
@@ -33,7 +39,7 @@ import {
   IconCircleX,
   IconUpload,
 } from "@tabler/icons-react";
-import { api } from "@/lib/api/super-admin/client";
+import { getCountries, type CountryDetail } from "@/lib/api/countries";
 
 const steps = [
   "Basics",
@@ -554,85 +560,64 @@ export default function AddClinicPage() {
   const [draftStatus, setDraftStatus] = useState("Loading saved draft...");
   const [notice, setNotice] = useState("");
   const [goLivePreviewComplete, setGoLivePreviewComplete] = useState(false);
-  const [countryOptions, setCountryOptions] = useState(fallbackCountryOptions);
-  const [timezoneOptions, setTimezoneOptions] = useState(
-    fallbackTimezoneOptions,
-  );
+  const [countries, setCountries] = useState<CountryDetail[]>([]);
 
   useEffect(() => {
     let cancelled = false;
-    api
-      .get<
-        Array<{
-          country_id: string;
-          name: string;
-          iso2: string;
-        }>
-      >("/countries")
-      .then((response) => {
+    getCountries()
+      .then((data) => {
         if (cancelled) return;
-        const options =
-          response.data
-            ?.filter((country) => country.iso2 && country.name)
-            .map((country) => ({
-              value: country.iso2,
-              label: country.name,
-            })) ?? [];
-        if (options.length > 0) setCountryOptions(options);
+        setCountries(data);
+        setDraft((current) => {
+          const selectedCountry = data.find(
+            (country) => country.iso2 === current.country,
+          );
+          const timezones = selectedCountry?.timezones ?? [];
+          if (
+            timezones.length === 0 ||
+            timezones.some((item) => item.iana_name === current.timezone)
+          ) {
+            return current;
+          }
+          const defaultTimezone =
+            timezones.find((item) => item.is_default) ?? timezones[0];
+          return defaultTimezone
+            ? { ...current, timezone: defaultTimezone.iana_name }
+            : current;
+        });
       })
       .catch(() => {
-        if (!cancelled) setCountryOptions(fallbackCountryOptions);
+        if (!cancelled) setCountries([]);
       });
     return () => {
       cancelled = true;
     };
   }, []);
 
-  useEffect(() => {
-    let cancelled = false;
+  const countryOptions = useMemo(() => {
+    const options = countries
+      .filter((country) => country.iso2 && country.name)
+      .map((country) => ({
+        value: country.iso2,
+        label: country.name,
+      }));
+    return options.length > 0 ? options : fallbackCountryOptions;
+  }, [countries]);
 
-    api
-      .get<{
-        country: { uid: string; name: string; code: string };
-        timezones: Array<{
-          uid: string;
-          timezone: string;
-          timezone_label: string | null;
-          is_default: boolean;
-        }>;
-      }>(`/countries/${encodeURIComponent(draft.country)}/timezones`)
-      .then((response) => {
-        if (cancelled) return;
-        const timezones = response.data?.timezones ?? [];
-        const options = timezones.map((item) => ({
-          value: item.timezone,
-          label: item.timezone_label
-            ? `${item.timezone} (${item.timezone_label})`
-            : item.timezone,
-        }));
-        setTimezoneOptions(
-          options.length > 0 ? options : fallbackTimezoneOptions,
-        );
-
-        const defaultTimezone = timezones.find((item) => item.is_default);
-        if (
-          defaultTimezone &&
-          !timezones.some((item) => item.timezone === draft.timezone)
-        ) {
-          setDraft((current) => ({
-            ...current,
-            timezone: defaultTimezone.timezone,
-          }));
-        }
-      })
-      .catch(() => {
-        if (!cancelled) setTimezoneOptions(fallbackTimezoneOptions);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [draft.country, draft.timezone]);
+  const timezoneOptions = useMemo(() => {
+    const selectedCountry = countries.find(
+      (country) => country.iso2 === draft.country,
+    );
+    const timezones = selectedCountry?.timezones ?? [];
+    const options = timezones.map((item) => ({
+      value: item.iana_name,
+      label:
+        item.display_name && item.display_name !== item.iana_name
+          ? `${item.iana_name} (${item.display_name})`
+          : item.iana_name,
+    }));
+    return options.length > 0 ? options : fallbackTimezoneOptions;
+  }, [countries, draft.country]);
 
   useEffect(() => {
     let cancelled = false;
@@ -935,7 +920,25 @@ export default function AddClinicPage() {
                     data={countryOptions}
                     value={draft.country}
                     onChange={(value) => {
-                      if (value) updateField("country", value);
+                      if (!value) return;
+                      const selectedCountry = countries.find(
+                        (country) => country.iso2 === value,
+                      );
+                      const timezones = selectedCountry?.timezones ?? [];
+                      const defaultTimezone =
+                        timezones.find((item) => item.is_default) ??
+                        timezones[0];
+                      setDraft((current) => ({
+                        ...current,
+                        country: value,
+                        timezone:
+                          defaultTimezone &&
+                          !timezones.some(
+                            (item) => item.iana_name === current.timezone,
+                          )
+                            ? defaultTimezone.iana_name
+                            : current.timezone,
+                      }));
                     }}
                     searchable
                     required
