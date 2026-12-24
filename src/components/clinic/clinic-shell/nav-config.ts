@@ -74,7 +74,7 @@ export const clinicNavItems: NavItem[] = [
     label: "Forms",
     href: "/clinic/forms",
     icon: IconClipboardList,
-    disabled: true,
+    disabled: false,
   },
   {
     label: "Prescriptions",

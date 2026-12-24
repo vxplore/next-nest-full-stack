@@ -8,30 +8,6 @@ datasource db {
   provider = "postgresql"
 }
 
-enum OwnerType {
-  PLATFORM
-  ORGANIZATION
-}
-
-enum ProgramStatus {
-  ACTIVE   @map("active")
-  INACTIVE @map("inactive")
-  ARCHIVED @map("archived")
-}
-
-enum ProgramVersionStatus {
-  DRAFT      @map("draft")
-  PUBLISHED  @map("published")
-  ARCHIVED   @map("archived")
-  DEPRECATED @map("deprecated")
-}
-
-enum ActorUserType {
-  SYSTEM @map("system")
-  STAFF  @map("staff")
-  ADMIN  @map("admin")
-}
-
 enum ProgramOwnerType {
   PLATFORM
   ORGANIZATION
