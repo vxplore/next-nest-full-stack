@@ -456,6 +456,7 @@ model organization_user {
   name                 String
   type                 OrganizationUserType @default(STAFF)
   email                String
+  phone                String?
   password_hash        String?
   status               Status               @default(ACTIVE)
   deleted_at           DateTime?
@@ -680,7 +681,6 @@ model center_branding {
   id          Int      @id @default(autoincrement())
   uid         String   @unique @default(uuid())
   center_uid  String   @unique
-  code        String   @unique
   center      center   @relation(fields: [center_uid], references: [uid], onDelete: Cascade)
   logo_path   String?
   icon_path   String?
