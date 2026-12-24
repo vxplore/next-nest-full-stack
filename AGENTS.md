@@ -31,6 +31,7 @@ Consult `documentation/InspirelyMD Prototypes/` for project flows and portal pro
 - Use a consistent API response wrapper and centralized error handling with appropriate HTTP status codes.
 - Document APIs with Swagger, including request and response DTOs and authentication requirements.
 - Enforce authentication, authorization, and tenant boundaries in the backend.
+- Use nano Id of 8 characters for generating unique identifiers for entities.
 
 ### Frontend
 
@@ -44,3 +45,4 @@ Consult `documentation/InspirelyMD Prototypes/` for project flows and portal pro
 - Follow the folder structure and naming conventions established in the project. Don't make large lines of code in a single page. Keep code modular and reusable.
 - All client-side apis should be called in lib/api/[module].ts
 - Add toasts alerts where it requires to show success, error, info, warning messages to the user.
+- Make sure the UI/UX is consistent. Follow the design from documentation\InspirelyMD Prototypes

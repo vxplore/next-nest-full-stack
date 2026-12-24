@@ -141,7 +141,7 @@ export class SubmitClinicOnboardingDto {
 
   @ApiProperty({ minLength: 12, maxLength: 72, writeOnly: true })
   @IsString()
-  @MinLength(12)
+  @MinLength(6)
   @MaxLength(72)
   password!: string;
 

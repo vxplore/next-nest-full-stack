@@ -1,3 +1,5 @@
+import { Put } from "@nestjs/common";
+
 export interface ApiResponse<T> {
   success: boolean;
   message?: string;
