@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   createForm,
+  deleteForm,
   fetchForms,
   type FormsLibraryRow,
   type FormsTab,
@@ -46,6 +47,7 @@ export default function ClinicFormsPage() {
   const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [error, setError] = useState("");
   const pageSize = 20;
 
@@ -79,6 +81,36 @@ export default function ClinicFormsPage() {
       });
     return () => controller.abort();
   }, [activeTab, search, statusFilter, page]);
+
+  async function handleDeleteForm(form: FormsLibraryRow) {
+    if (!window.confirm(`Delete “${form.title}”? This cannot be undone.`)) {
+      return;
+    }
+
+    setDeletingId(form.id);
+    setError("");
+    try {
+      await deleteForm(form.id);
+      setRows((current) => current.filter((row) => row.id !== form.id));
+      setTotal((current) => Math.max(0, current - 1));
+      const countKey =
+        form.category === "CLINICAL_INTAKE"
+          ? "clinicalIntakes"
+          : form.category === "CONSENT"
+            ? "consents"
+            : "patientIntakes";
+      setCounts((current) => ({
+        ...current,
+        [countKey]: Math.max(0, (current[countKey] ?? 0) - 1),
+      }));
+    } catch (cause) {
+      setError(
+        cause instanceof Error ? cause.message : "Unable to delete form.",
+      );
+    } finally {
+      setDeletingId(null);
+    }
+  }
 
   async function handleCreateForm() {
     setCreating(true);
@@ -233,17 +265,39 @@ export default function ClinicFormsPage() {
                     </span>
                   </td>
                   <td className="px-4 py-3.5 text-right">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        router.push(
-                          `/clinic/forms/${encodeURIComponent(row.id)}`,
-                        )
-                      }
-                      className="h-7 rounded-md border border-slate-300 bg-white px-3 text-[12px] font-medium text-slate-800 hover:bg-slate-50"
-                    >
-                      Edit
-                    </button>
+                    <div className="flex justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          router.push(
+                            `/clinic/forms/${encodeURIComponent(row.id)}`,
+                          )
+                        }
+                        className="h-7 rounded-md border border-slate-300 bg-white px-3 text-[12px] font-medium text-slate-800 hover:bg-slate-50"
+                      >
+                        Show
+                      </button>
+                      <button
+                        type="button"
+                        disabled={deletingId === row.id}
+                        onClick={() =>
+                          router.push(
+                            `/clinic/forms/${encodeURIComponent(row.id)}`,
+                          )
+                        }
+                        className="h-7 rounded-md border border-slate-300 bg-white px-3 text-[12px] font-medium text-slate-800 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        disabled={deletingId === row.id}
+                        onClick={() => void handleDeleteForm(row)}
+                        className="h-7 rounded-md border border-red-200 bg-white px-3 text-[12px] font-medium text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        {deletingId === row.id ? "Deleting…" : "Delete"}
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))

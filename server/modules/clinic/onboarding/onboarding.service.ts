@@ -11,6 +11,8 @@ import { PrismaService } from "../../prisma/prisma.service";
 import { createUid, withUidRetry } from "../../../common/uid";
 import { apiSuccess } from "../../../common/helper/api-response";
 import { OtpDeliveryService } from "../../../common/services/otp-delivery.service";
+import { FileUploadService } from "../../file-upload/file-upload.service";
+import { FileOutboxService } from "../../file-upload/file-outbox.service";
 import {
   SubmitClinicOnboardingDto,
   VerifyOnboardingOtpDto,
@@ -40,6 +42,8 @@ export class OnboardingService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly otpDeliveryService: OtpDeliveryService,
+    private readonly fileUploadService: FileUploadService,
+    private readonly fileOutboxService: FileOutboxService,
   ) {}
 
   private otpKey(email: string, phone: string): string {
@@ -324,6 +328,17 @@ export class OnboardingService {
           },
         });
 
+        if (dto.documentUploadUids?.length) {
+          await this.fileUploadService.attachToOnboarding(transaction, {
+            fileUploadUids: dto.documentUploadUids,
+            applicationUid: application.uid,
+            actor: {
+              actorType: "CUSTOMER",
+              ownershipToken: dto.uploadOwnershipToken,
+            },
+          });
+        }
+
         return apiSuccess(
           {
             uid: application.uid,
@@ -338,11 +353,14 @@ export class OnboardingService {
       }),
     );
     this.verifiedOtpTokens.delete(dto.verificationToken);
+    if (dto.documentUploadUids?.length) {
+      await this.fileOutboxService.processPendingJobs().catch(() => undefined);
+    }
     return result;
   }
 
   async approveOnboarding(centralAccountUid: string, adminUid: string) {
-    return withUidRetry(() =>
+    const result = await withUidRetry(() =>
       this.prisma.$transaction(async (transaction) => {
         const account = await transaction.central_account.findUnique({
           where: { uid: centralAccountUid },
@@ -450,6 +468,16 @@ export class OnboardingService {
               created_by_user_type: "PLATFORM_ADMIN",
             },
           });
+
+          if (attempt.organization_uid) {
+            await this.fileUploadService.transferOnboardingFilesToOrganization(
+              transaction,
+              {
+                applicationUid: attempt.onboarding_application_uid,
+                organizationUid: attempt.organization_uid,
+              },
+            );
+          }
         }
 
         return apiSuccess(
@@ -467,5 +495,8 @@ export class OnboardingService {
         );
       }),
     );
+
+    await this.fileOutboxService.processPendingJobs().catch(() => undefined);
+    return result;
   }
 }

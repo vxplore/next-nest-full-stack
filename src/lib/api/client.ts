@@ -1,4 +1,3 @@
-import { Put } from "@nestjs/common";
 
 export interface ApiResponse<T> {
   success: boolean;
@@ -126,16 +125,18 @@ export const api = {
       method: "POST",
       body: data === undefined ? undefined : JSON.stringify(data),
     }),
-  patch: <T>(path: string, data: unknown, options?: RequestInit) =>
-    request<T>(path, {
-      ...options,
-      method: "PATCH",
-      body: JSON.stringify(data),
-    }),
   put: <T>(path: string, data: unknown, options?: RequestInit) =>
     request<T>(path, {
       ...options,
       method: "PUT",
       body: JSON.stringify(data),
     }),
+  patch: <T>(path: string, data: unknown, options?: RequestInit) =>
+    request<T>(path, {
+      ...options,
+      method: "PATCH",
+      body: JSON.stringify(data),
+    }),
+  delete: <T>(path: string, options?: RequestInit) =>
+    request<T>(path, { ...options, method: "DELETE" }),
 };

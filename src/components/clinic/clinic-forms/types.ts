@@ -1,16 +1,8 @@
 export type IntakeFormStatus =
-  | "DRAFT"
-  | "SENT"
-  | "IN_PROGRESS"
-  | "SUBMITTED"
-  | "UNDER_REVIEW"
-  | "EXPIRED";
+  "DRAFT" | "SENT" | "IN_PROGRESS" | "SUBMITTED" | "UNDER_REVIEW" | "EXPIRED";
 
 export type IntakeQueueFilter =
-  | "all"
-  | "pending_review"
-  | "awaiting_patient"
-  | "completed";
+  "all" | "pending_review" | "awaiting_patient" | "completed";
 
 export type IntakeFormRow = {
   id: string;

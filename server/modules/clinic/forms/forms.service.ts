@@ -150,6 +150,7 @@ export class FormsService {
       return {
         id: form.uid,
         uid: form.uid,
+        category: form.category,
         title,
         name: title,
         locales: form.translations.map((t) => t.locale.toUpperCase()),
@@ -163,7 +164,6 @@ export class FormsService {
         lastEdited: `${form.updated_at.toLocaleDateString()} · ${form.updated_by ?? "Clinic user"}`,
         author: form.updated_by,
         status,
-        category: form.category,
       };
     });
     const [patientIntakes, clinicalIntakes, consents, submissions] =
@@ -289,6 +289,50 @@ export class FormsService {
     return record;
   }
 
+  async delete(formId: string, user: ClinicUser) {
+    const form = await this.prisma.form.findFirst({
+      where: {
+        uid: formId,
+        status: Status.ACTIVE,
+        owner_type: FormOwnerType.ORGANIZATION,
+        ...this.scope(user),
+      },
+      include: {
+        versions: {
+          select: { uid: true },
+        },
+      },
+    });
+    if (!form) throw new NotFoundException("Form not found");
+
+    const versionIds = form.versions.map((version) => version.uid);
+    const submissionCount = await this.prisma.form_submission.count({
+      where: {
+        form_uid: form.uid,
+        form_version_uid: { in: versionIds },
+      },
+    });
+    if (submissionCount > 0) {
+      throw new BadRequestException(
+        "Forms with patient submissions cannot be deleted",
+      );
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.form_translation.deleteMany({ where: { form_uid: form.uid } });
+      await tx.form_version.deleteMany({ where: { form_uid: form.uid } });
+      await tx.form.delete({
+        where: {
+          uid: form.uid,
+          central_account_uid: user.centralAccountUid,
+          organization_uid: user.organizationUid,
+        },
+      });
+    });
+
+    return { id: form.uid };
+  }
+
   async builder(formId: string, user: ClinicUser) {
     const form = await this.findForm(formId, user);
     const version =
@@ -365,7 +409,7 @@ export class FormsService {
       );
       let draftUid = existingDraft?.uid;
       if (!draftUid) {
-        const latestNo = form.versions[0]?.version_no ?? 0;
+        const latestNo = Math.max(0, ...form.versions.map((v) => v.version_no));
         const createdDraft = await tx.form_version.create({
           data: {
             uid: createUid(),

@@ -40,6 +40,9 @@ import {
   IconUpload,
 } from "@tabler/icons-react";
 import { getCountries, type CountryDetail } from "@/lib/api/countries";
+import { createClinicBasics } from "@/lib/api/super-admin/clinic";
+import { ApiError } from "@/lib/api/super-admin/client";
+import { toast } from "@/components/commons/toast-message";
 
 const steps = [
   "Basics",
@@ -73,8 +76,6 @@ type LabPartner = {
   description: string;
   enabled: boolean;
 };
-
-type SavedLabState = Pick<LabPartner, "id" | "enabled">;
 
 type ClinicDraft = {
   clinicName: string;
@@ -113,51 +114,43 @@ type ClinicDraft = {
 };
 
 const initialDraft: ClinicDraft = {
-  clinicName: "Coastal Renew MedSpa",
-  organizationName: "Coastal Renew Medical Group",
-  identifier: "CRM-0059",
-  website: "https://coastalrenew.example",
+  clinicName: "",
+  organizationName: "",
+  identifier: "",
+  website: "",
   country: "US",
   timezone: "America/New_York",
   logoName: "",
   iconName: "",
-  street: "4410 W Kennedy Blvd",
-  city: "Tampa",
-  state: "FL",
-  zip: "33609",
-  contactName: "Dana Whitfield",
-  contactEmail: "name@clinic.com",
-  contactPhone: "(555) 381-2204",
+  street: "",
+  city: "",
+  state: "",
+  zip: "",
+  contactName: "",
+  contactEmail: "",
+  contactPhone: "",
   serviceModel: "REVIEW_ONLY",
   payer: "B2B",
   reviewer: "INSPIRELYMD_NETWORK",
-  autoDecline: true,
-  attachNetworkProviders: true,
-  providerNpi: "1457389021",
-  providerEmail: "alicia.moreno@coastalrenew.example",
-  invitedProviders: [
-    {
-      name: "Kevin Brooks, NP",
-      npi: "1659204837",
-      specialty: "Nurse Practitioner",
-      location: "Tampa, FL",
-      status: "Awaiting InspirelyMD verification",
-    },
-  ],
-  examFee: "35",
+  autoDecline: false,
+  attachNetworkProviders: false,
+  providerNpi: "",
+  providerEmail: "",
+  invitedProviders: [],
+  examFee: "",
   pharmacies: {},
   labs: [
     {
       id: "inspire-lab",
       name: "Inspire Lab",
       description: "In-house · results in 24–48 h",
-      enabled: true,
+      enabled: false,
     },
     {
       id: "quest",
       name: "Quest Diagnostics",
       description: "Patient service centres nationwide",
-      enabled: true,
+      enabled: false,
     },
     {
       id: "labcorp",
@@ -173,12 +166,12 @@ const initialDraft: ClinicDraft = {
     },
   ],
   billingMethod: "CARD",
-  autoAuthorise: true,
+  autoAuthorise: false,
   cardOnFile: false,
   cardEnding: "",
   sendCardLinkNotice: false,
   revenueShare: false,
-  consentTemplates: [...consentOptions],
+  consentTemplates: [],
 };
 
 const stringKeys = [
@@ -204,114 +197,6 @@ const stringKeys = [
 ] as const;
 
 type StringDraftKey = (typeof stringKeys)[number];
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function readDraft(raw: string): {
-  draft: ClinicDraft;
-  currentStep: number;
-} {
-  const parsed: unknown = JSON.parse(raw);
-  if (!isRecord(parsed)) return { draft: initialDraft, currentStep: 0 };
-
-  const savedDraft = isRecord(parsed.draft) ? parsed.draft : parsed;
-  const draft: ClinicDraft = { ...initialDraft };
-  for (const key of stringKeys) {
-    if (typeof savedDraft[key] === "string") {
-      draft[key] = savedDraft[key] as ClinicDraft[StringDraftKey];
-    }
-  }
-
-  if (
-    savedDraft.serviceModel === "REVIEW_PRESCRIBE" ||
-    savedDraft.serviceModel === "REVIEW_ONLY"
-  ) {
-    draft.serviceModel = savedDraft.serviceModel;
-  }
-  if (savedDraft.payer === "B2B" || savedDraft.payer === "B2C") {
-    draft.payer = savedDraft.payer;
-  }
-  if (
-    savedDraft.reviewer === "OWN_PROVIDERS" ||
-    savedDraft.reviewer === "INSPIRELYMD_NETWORK"
-  ) {
-    draft.reviewer = savedDraft.reviewer;
-  }
-  if (
-    savedDraft.billingMethod === "CARD" ||
-    savedDraft.billingMethod === "INVOICE"
-  ) {
-    draft.billingMethod = savedDraft.billingMethod;
-  }
-
-  if (draft.serviceModel === "REVIEW_ONLY" && draft.payer === "B2C") {
-    draft.payer = "B2B";
-  }
-
-  for (const key of [
-    "autoDecline",
-    "attachNetworkProviders",
-    "autoAuthorise",
-    "cardOnFile",
-    "sendCardLinkNotice",
-    "revenueShare",
-  ] as const) {
-    if (typeof savedDraft[key] === "boolean") draft[key] = savedDraft[key];
-  }
-
-  if (Array.isArray(savedDraft.invitedProviders)) {
-    draft.invitedProviders = savedDraft.invitedProviders.filter(
-      (provider): provider is ProviderInvite =>
-        isRecord(provider) &&
-        typeof provider.name === "string" &&
-        typeof provider.npi === "string" &&
-        typeof provider.specialty === "string" &&
-        typeof provider.location === "string" &&
-        typeof provider.status === "string",
-    );
-  }
-  if (Array.isArray(savedDraft.labs)) {
-    const savedLabs = new Map(
-      savedDraft.labs
-        .filter(
-          (lab): lab is SavedLabState =>
-            isRecord(lab) &&
-            typeof lab.id === "string" &&
-            typeof lab.enabled === "boolean",
-        )
-        .map((lab) => [lab.id, lab.enabled]),
-    );
-    draft.labs = draft.labs.map((lab) => ({
-      ...lab,
-      enabled: savedLabs.get(lab.id) ?? lab.enabled,
-    }));
-  }
-  if (isRecord(savedDraft.pharmacies)) {
-    draft.pharmacies = Object.fromEntries(
-      Object.entries(savedDraft.pharmacies).filter(
-        (entry): entry is [string, boolean] => typeof entry[1] === "boolean",
-      ),
-    );
-  }
-  if (Array.isArray(savedDraft.consentTemplates)) {
-    draft.consentTemplates = savedDraft.consentTemplates.filter(
-      (template): template is string =>
-        typeof template === "string" && consentOptions.includes(template),
-    );
-  }
-
-  const currentStep =
-    typeof parsed.currentStep === "number" &&
-    Number.isInteger(parsed.currentStep) &&
-    parsed.currentStep >= 0 &&
-    parsed.currentStep < steps.length
-      ? parsed.currentStep
-      : 0;
-
-  return { draft, currentStep };
-}
 
 function SectionCard({
   title,
@@ -556,9 +441,8 @@ export default function AddClinicPage() {
   const router = useRouter();
   const [draft, setDraft] = useState<ClinicDraft>(initialDraft);
   const [currentStep, setCurrentStep] = useState(0);
-  const [draftLoaded, setDraftLoaded] = useState(false);
-  const [draftStatus, setDraftStatus] = useState("Loading saved draft...");
   const [notice, setNotice] = useState("");
+  const [submittingBasics, setSubmittingBasics] = useState(false);
   const [goLivePreviewComplete, setGoLivePreviewComplete] = useState(false);
   const [countries, setCountries] = useState<CountryDetail[]>([]);
 
@@ -620,42 +504,12 @@ export default function AddClinicPage() {
   }, [countries, draft.country]);
 
   useEffect(() => {
-    let cancelled = false;
-    queueMicrotask(() => {
-      if (cancelled) return;
-      try {
-        const saved = window.localStorage.getItem(draftStorageKey);
-        if (saved) {
-          const restored = readDraft(saved);
-          setDraft(restored.draft);
-          setCurrentStep(restored.currentStep);
-        }
-        setDraftStatus(saved ? "Draft saved automatically" : "Draft is ready");
-      } catch {
-        setDraftStatus("Draft storage is unavailable in this browser");
-      } finally {
-        setDraftLoaded(true);
-      }
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!draftLoaded) return;
-
     try {
-      window.localStorage.setItem(
-        draftStorageKey,
-        JSON.stringify({ draft, currentStep }),
-      );
+      window.localStorage.removeItem(draftStorageKey);
     } catch {
-      queueMicrotask(() => {
-        setDraftStatus("Draft storage is unavailable in this browser");
-      });
+      // Ignore storage errors when clearing legacy draft data.
     }
-  }, [draft, currentStep, draftLoaded]);
+  }, []);
 
   function updateField(name: StringDraftKey, value: string) {
     setDraft((current) => ({ ...current, [name]: value }));
@@ -693,16 +547,60 @@ export default function AddClinicPage() {
     setGoLivePreviewComplete(false);
   }
 
-  function handleSaveAndExit() {
-    try {
-      window.localStorage.setItem(
-        draftStorageKey,
-        JSON.stringify({ draft, currentStep }),
-      );
-    } catch {
-      setDraftStatus("Could not save this draft in the browser");
-    }
+  function handleExit() {
     router.push("/super-admin/clinic");
+  }
+
+  async function handleTempSubmitBasics() {
+    if (
+      !draft.clinicName.trim() ||
+      !draft.organizationName.trim() ||
+      !draft.identifier.trim() ||
+      !draft.street.trim() ||
+      !draft.city.trim() ||
+      !draft.state.trim() ||
+      !draft.zip.trim() ||
+      !draft.contactName.trim() ||
+      !draft.contactEmail.trim()
+    ) {
+      toast.error(
+        "Please fill in all required clinic, address, and contact fields.",
+      );
+      return;
+    }
+
+    setSubmittingBasics(true);
+    setNotice("");
+    try {
+      const saved = await createClinicBasics({
+        clinicName: draft.clinicName.trim(),
+        organizationName: draft.organizationName.trim(),
+        identifier: draft.identifier.trim(),
+        website: draft.website.trim() || undefined,
+        country: draft.country.trim() || undefined,
+        timezone: draft.timezone.trim() || undefined,
+        logoPath: draft.logoName.trim() || undefined,
+        iconPath: draft.iconName.trim() || undefined,
+        street: draft.street.trim(),
+        city: draft.city.trim(),
+        state: draft.state.trim(),
+        zip: draft.zip.trim(),
+        contactName: draft.contactName.trim(),
+        contactEmail: draft.contactEmail.trim(),
+        contactPhone: draft.contactPhone.trim() || undefined,
+      });
+      const message = `Temporary clinic basics saved (center: ${saved.centerUid}).`;
+      setNotice(message);
+      toast.success("Clinic basics saved to database.");
+    } catch (error) {
+      const message =
+        error instanceof ApiError || error instanceof Error
+          ? error.message
+          : "Failed to save clinic basics.";
+      toast.error(message);
+    } finally {
+      setSubmittingBasics(false);
+    }
   }
 
   function addProviderPreview() {
@@ -836,8 +734,8 @@ export default function AddClinicPage() {
           </Group>
         </div>
 
-        <Button variant="default" onClick={handleSaveAndExit}>
-          Save &amp; exit
+        <Button variant="default" onClick={handleExit}>
+          Cancel
         </Button>
       </Group>
 
@@ -888,7 +786,6 @@ export default function AddClinicPage() {
                   />
                   <TextInput
                     label="Organization name"
-                    description="The legal or parent organization that owns this clinic."
                     value={draft.organizationName}
                     onChange={(event) =>
                       updateField("organizationName", event.currentTarget.value)
@@ -1054,6 +951,17 @@ export default function AddClinicPage() {
                   />
                 </SimpleGrid>
               </SectionCard>
+
+              <Group justify="flex-end">
+                <Button
+                  type="button"
+                  loading={submittingBasics}
+                  onClick={handleTempSubmitBasics}
+                  className="btn-primary"
+                >
+                  Submit Basics (Temporary)
+                </Button>
+              </Group>
             </>
           )}
 
@@ -1614,12 +1522,6 @@ export default function AddClinicPage() {
                   {steps[currentStep]}
                 </Badge>
               </Group>
-              <Text size="xs" c="dimmed">
-                Progress saves automatically. You can leave and come back.
-              </Text>
-              <Text size="xs" c="dimmed">
-                {draftStatus}
-              </Text>
               <Group gap="xs" mt="xs">
                 {currentStep > 0 && (
                   <Button
@@ -1662,8 +1564,7 @@ export default function AddClinicPage() {
       </form>
 
       <Text ta="center" size="xs" c="dimmed" mt="lg">
-        Example values are prefilled · Draft is stored in this browser · No
-        clinic setup data is sent to the backend
+        No clinic setup data is sent to the backend
       </Text>
     </div>
   );

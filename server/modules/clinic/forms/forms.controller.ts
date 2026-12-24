@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   Post,
@@ -42,6 +43,15 @@ export class FormsController {
     return apiSuccess(
       await this.forms.create(body, this.user(request)),
       "Form created",
+    );
+  }
+
+  @Delete(":formId")
+  @ApiOperation({ summary: "Delete a clinic-owned form" })
+  async delete(@Param("formId") formId: string, @Req() request: ClinicRequest) {
+    return apiSuccess(
+      await this.forms.delete(formId, this.user(request)),
+      "Form deleted",
     );
   }
 

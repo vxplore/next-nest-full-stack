@@ -1,6 +1,8 @@
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 import { Transform } from "class-transformer";
 import {
+  ArrayMaxSize,
+  IsArray,
   IsEmail,
   IsNotEmpty,
   IsOptional,
@@ -163,4 +165,26 @@ export class SubmitClinicOnboardingDto {
   @IsString()
   @MaxLength(80)
   initialCenterTimezone?: string;
+
+  @ApiPropertyOptional({
+    type: [String],
+    description:
+      "Temporary file upload UIDs to attach to this onboarding application",
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(20)
+  @IsString({ each: true })
+  documentUploadUids?: string[];
+
+  @ApiPropertyOptional({
+    description:
+      "Ownership token for pre-authentication temporary file uploads",
+    maxLength: 128,
+  })
+  @Transform(optionalTrimmedString)
+  @IsOptional()
+  @IsString()
+  @MaxLength(128)
+  uploadOwnershipToken?: string;
 }

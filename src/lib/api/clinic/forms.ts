@@ -4,6 +4,7 @@ export type FormsTab =
   "patient_intakes" | "clinical_intakes" | "consents" | "submissions";
 export type FormsLibraryRow = {
   id: string;
+  category: "PATIENT_INTAKE" | "CLINICAL_INTAKE" | "CONSENT";
   title: string;
   name: string;
   locales: string[];
@@ -51,6 +52,15 @@ export async function fetchForms(params: {
     throw new Error(response.message || "Failed to load forms.");
   }
   return response.data;
+}
+
+export async function deleteForm(formId: string): Promise<void> {
+  const response = await api.delete<{ id: string }>(
+    `/clinic/forms/${encodeURIComponent(formId)}`,
+  );
+  if (!response.success) {
+    throw new Error(response.message || "Failed to delete form.");
+  }
 }
 
 export async function createForm(

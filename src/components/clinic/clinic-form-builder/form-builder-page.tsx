@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 
 import type {
   BuilderItem,
@@ -170,6 +170,171 @@ const FALLBACK_DOC: FormBuilderDocument = {
     },
   ],
 };
+
+function renderPatientQuestion(item: BuilderItem, locale: BuilderLocale) {
+  const label = item.label[locale] || item.label.en || "Question";
+  const helpText = item.helpText[locale] || item.helpText.en;
+  const fieldClassName =
+    "mt-2 h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 outline-none focus:border-slate-500";
+  let field: ReactNode;
+
+  switch (item.type) {
+    case "section":
+      return (
+        <div className="border-b border-slate-200 pb-2 pt-3">
+          <h2 className="text-base font-semibold text-slate-900">{label}</h2>
+          {helpText && (
+            <p className="mt-1 text-sm text-slate-600">{helpText}</p>
+          )}
+        </div>
+      );
+    case "short_text":
+      field = (
+        <input
+          type="text"
+          maxLength={Number(item.settings?.maxLength) || 500}
+          placeholder={
+            locale === "es" ? "Escribe tu respuesta" : "Enter your answer"
+          }
+          className={fieldClassName}
+        />
+      );
+      break;
+    case "number_with_unit":
+      field = (
+        <div className="flex items-center gap-2">
+          <input
+            type="number"
+            min={item.settings?.min}
+            max={item.settings?.max}
+            placeholder={
+              locale === "es" ? "Ingresa un número" : "Enter a number"
+            }
+            className={fieldClassName}
+          />
+          {item.settings?.unit && (
+            <span className="text-sm text-slate-600">{item.settings.unit}</span>
+          )}
+        </div>
+      );
+      break;
+    case "yes_no":
+      field = (
+        <div className="mt-3 flex gap-3">
+          {[locale === "es" ? "Sí" : "Yes", locale === "es" ? "No" : "No"].map(
+            (option) => (
+              <label
+                key={option}
+                className="flex min-w-28 items-center gap-2 rounded-lg border border-slate-300 px-4 py-3 text-sm"
+              >
+                <input
+                  type="radio"
+                  name={`preview-${item.id}`}
+                  className="accent-slate-900"
+                />
+                {option}
+              </label>
+            ),
+          )}
+        </div>
+      );
+      break;
+    case "single_choice":
+    case "multiple_choice":
+      field = (
+        <div className="mt-3 space-y-2">
+          {(item.options ?? []).map((option, index) => (
+            <label
+              key={`${item.id}-${index}`}
+              className="flex items-center gap-2 rounded-lg border border-slate-300 px-4 py-3 text-sm"
+            >
+              <input
+                type={item.type === "single_choice" ? "radio" : "checkbox"}
+                name={`preview-${item.id}`}
+                className="accent-slate-900"
+              />
+              {option[locale] ||
+                option.en ||
+                (locale === "es"
+                  ? `Opción ${index + 1}`
+                  : `Option ${index + 1}`)}
+            </label>
+          ))}
+        </div>
+      );
+      break;
+    case "date":
+      field = (
+        <input
+          type="date"
+          min={item.settings?.minDate}
+          max={item.settings?.maxDate}
+          className={fieldClassName}
+        />
+      );
+      break;
+    case "height_weight":
+      field = (
+        <div className="grid gap-3 sm:grid-cols-2">
+          {[
+            locale === "es" ? "Estatura" : "Height",
+            locale === "es" ? "Peso" : "Weight",
+          ].map((name) => (
+            <label key={name} className="block text-sm text-slate-700">
+              {name}
+              <input type="number" className={fieldClassName} />
+            </label>
+          ))}
+        </div>
+      );
+      break;
+    case "medication_list":
+      field = (
+        <textarea
+          rows={3}
+          placeholder={
+            locale === "es"
+              ? "Enumera tus medicamentos actuales"
+              : "List your current medications"
+          }
+          className="mt-2 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-slate-500"
+        />
+      );
+      break;
+    case "file_upload":
+      field = (
+        <input
+          type="file"
+          className="mt-2 block w-full rounded-lg border border-slate-300 p-3 text-sm"
+        />
+      );
+      break;
+    case "signature":
+      field = (
+        <input
+          type="text"
+          placeholder={
+            locale === "es"
+              ? "Escribe tu nombre completo"
+              : "Type your full name"
+          }
+          className={fieldClassName}
+        />
+      );
+      break;
+  }
+
+  return (
+    <div>
+      <label className="block text-sm font-medium text-slate-900">
+        {label}
+        {item.required && <span className="ml-1 text-rose-600">*</span>}
+      </label>
+      {helpText && <p className="mt-1 text-sm text-slate-500">{helpText}</p>}
+      {field}
+    </div>
+  );
+}
 
 function screeningBadge(item: BuilderItem) {
   if (item.type === "section" || item.screeningAction === "none") return null;
@@ -434,522 +599,573 @@ export function FormBuilderPage({ formId }: { formId: string }) {
         </div>
       )}
 
-      {/* Main 3-column builder */}
-      <div className="mx-auto grid  grid-cols-1 items-start gap-5 lg:grid-cols-[210px_minmax(0,1fr)_330px]">
-        {/* Left: Add a question */}
-        <aside className="rounded-lg border border-slate-200 bg-white p-3.5">
-          <h2 className="mb-2.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-            Add a question
-          </h2>
-          <div className="space-y-1">
-            {PALETTE.map((item) => (
-              <button
-                key={item.type}
-                type="button"
-                onClick={() => addItem(item.type)}
-                className="flex w-full items-center gap-2.5 rounded-md border border-transparent px-2.5 py-2 text-left text-[13px] font-medium text-slate-700 hover:border-slate-200 hover:bg-slate-50"
-              >
-                <span className="text-slate-400">+</span>
-                <span>{item.label}</span>
-              </button>
-            ))}
-          </div>
-        </aside>
-
-        {/* Center: Question list */}
-        <main className="rounded-lg border border-slate-200 bg-white p-5">
-          <div className="mb-4 flex items-center justify-between gap-3">
-            <p className="text-[13px] font-semibold text-slate-800">
-              {questionCount} questions · about {doc.estimatedMinutes} minutes
+      {previewOpen ? (
+        <main className="mx-auto w-full max-w-3xl rounded-xl border border-slate-200 bg-white px-5 py-7 shadow-sm sm:px-10 sm:py-10">
+          <div className="mb-8 border-b border-slate-200 pb-6">
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+              {locale === "es" ? "Formulario del paciente" : "Patient form"}
             </p>
-
-            <div className="inline-flex rounded-md border border-slate-200 bg-slate-50 p-0.5 text-[12px]">
+            <h1 className="mt-2 text-2xl font-semibold tracking-tight text-slate-900">
+              {doc.title || (locale === "es" ? "Formulario" : "Form")}
+            </h1>
+            <p className="mt-2 text-sm text-slate-600">
+              {locale === "es"
+                ? "Completa tus respuestas a continuación. Los campos con * son obligatorios."
+                : "Answer the questions below. Fields marked * are required."}
+            </p>
+            <div className="mt-5 inline-flex rounded-md border border-slate-200 bg-slate-50 p-0.5 text-xs">
               <button
                 type="button"
                 onClick={() => setLocale("en")}
-                className={`rounded px-2.5 py-1 font-medium ${
-                  locale === "en"
-                    ? "bg-slate-900 text-white"
-                    : "text-slate-600 hover:text-slate-900"
-                }`}
+                aria-pressed={locale === "en"}
+                className={`rounded px-3 py-1.5 font-medium ${locale === "en" ? "bg-slate-900 text-white" : "text-slate-600 hover:text-slate-900"}`}
               >
                 English
               </button>
               <button
                 type="button"
                 onClick={() => setLocale("es")}
-                className={`rounded px-2.5 py-1 font-medium ${
-                  locale === "es"
-                    ? "bg-slate-900 text-white"
-                    : "text-slate-600 hover:text-slate-900"
-                }`}
+                aria-pressed={locale === "es"}
+                className={`rounded px-3 py-1.5 font-medium ${locale === "es" ? "bg-slate-900 text-white" : "text-slate-600 hover:text-slate-900"}`}
               >
                 Español
               </button>
             </div>
           </div>
 
-          <div className="space-y-2.5">
-            {doc.items.map((item, idx) => {
-              const isSection = item.type === "section";
-              const indexLabel = isSection ? "§" : String(++questionNumber);
-              const isSelected = selectedItem?.id === item.id;
-              const badge = screeningBadge(item);
+          <form
+            onSubmit={(event) => event.preventDefault()}
+            className="space-y-7"
+          >
+            {doc.items.map((item) => (
+              <div key={item.id}>{renderPatientQuestion(item, locale)}</div>
+            ))}
+            <button
+              type="submit"
+              className="h-11 rounded-lg bg-slate-900 px-6 text-sm font-medium text-white hover:bg-slate-800"
+            >
+              {locale === "es" ? "Enviar formulario" : "Submit form"}
+            </button>
+          </form>
+        </main>
+      ) : (
+        /* Main 3-column builder */
+        <div className="mx-auto grid  grid-cols-1 items-start gap-5 lg:grid-cols-[210px_minmax(0,1fr)_330px]">
+          {/* Left: Add a question */}
+          <aside className="rounded-lg border border-slate-200 bg-white p-3.5">
+            <h2 className="mb-2.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+              Add a question
+            </h2>
+            <div className="space-y-1">
+              {PALETTE.map((item) => (
+                <button
+                  key={item.type}
+                  type="button"
+                  onClick={() => addItem(item.type)}
+                  className="flex w-full items-center gap-2.5 rounded-md border border-transparent px-2.5 py-2 text-left text-[13px] font-medium text-slate-700 hover:border-slate-200 hover:bg-slate-50"
+                >
+                  <span className="text-slate-400">+</span>
+                  <span>{item.label}</span>
+                </button>
+              ))}
+            </div>
+          </aside>
 
-              return (
-                <div
-                  key={item.id}
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => setSelectedId(item.id)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      setSelectedId(item.id);
-                    }
-                  }}
-                  className={`flex cursor-pointer items-start justify-between gap-4 rounded-lg border px-4 py-3.5 transition-colors ${
-                    isSelected
-                      ? "border-slate-900 ring-1 ring-slate-900"
-                      : "border-slate-200 hover:border-slate-300"
+          {/* Center: Question list */}
+          <main className="rounded-lg border border-slate-200 bg-white p-5">
+            <div className="mb-4 flex items-center justify-between gap-3">
+              <p className="text-[13px] font-semibold text-slate-800">
+                {questionCount} questions · about {doc.estimatedMinutes} minutes
+              </p>
+
+              <div className="inline-flex rounded-md border border-slate-200 bg-slate-50 p-0.5 text-[12px]">
+                <button
+                  type="button"
+                  onClick={() => setLocale("en")}
+                  className={`rounded px-2.5 py-1 font-medium ${
+                    locale === "en"
+                      ? "bg-slate-900 text-white"
+                      : "text-slate-600 hover:text-slate-900"
                   }`}
                 >
-                  <div className="flex items-start gap-3.5">
-                    <span className="mt-0.5 w-4 text-center text-[12px] font-medium text-slate-400">
-                      {indexLabel}
-                    </span>
-                    <div>
-                      <div className="text-[13px] font-semibold text-slate-900">
-                        {item.label[locale] || item.label.en}
-                        {item.required && (
-                          <span className="ml-1 text-rose-500">*</span>
-                        )}
-                      </div>
-                      <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                        <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700">
-                          {TYPE_BADGE_LABELS[item.type]}
-                        </span>
-                        {badge && (
-                          <span
-                            className={`rounded border px-2 py-0.5 text-[11px] font-medium ${badge.className}`}
-                          >
-                            {badge.text}
+                  English
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLocale("es")}
+                  className={`rounded px-2.5 py-1 font-medium ${
+                    locale === "es"
+                      ? "bg-slate-900 text-white"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  Español
+                </button>
+              </div>
+            </div>
+
+            <div className="space-y-2.5">
+              {doc.items.map((item, idx) => {
+                const isSection = item.type === "section";
+                const indexLabel = isSection ? "§" : String(++questionNumber);
+                const isSelected = selectedItem?.id === item.id;
+                const badge = screeningBadge(item);
+
+                return (
+                  <div
+                    key={item.id}
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => setSelectedId(item.id)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        setSelectedId(item.id);
+                      }
+                    }}
+                    className={`flex cursor-pointer items-start justify-between gap-4 rounded-lg border px-4 py-3.5 transition-colors ${
+                      isSelected
+                        ? "border-slate-900 ring-1 ring-slate-900"
+                        : "border-slate-200 hover:border-slate-300"
+                    }`}
+                  >
+                    <div className="flex items-start gap-3.5">
+                      <span className="mt-0.5 w-4 text-center text-[12px] font-medium text-slate-400">
+                        {indexLabel}
+                      </span>
+                      <div>
+                        <div className="text-[13px] font-semibold text-slate-900">
+                          {item.label[locale] || item.label.en}
+                          {item.required && (
+                            <span className="ml-1 text-rose-500">*</span>
+                          )}
+                        </div>
+                        <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                          <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700">
+                            {TYPE_BADGE_LABELS[item.type]}
                           </span>
-                        )}
+                          {badge && (
+                            <span
+                              className={`rounded border px-2 py-0.5 text-[11px] font-medium ${badge.className}`}
+                            >
+                              {badge.text}
+                            </span>
+                          )}
+                        </div>
                       </div>
                     </div>
-                  </div>
 
-                  <div
-                    className="flex items-center gap-1.5 text-[12px] text-slate-400"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <button
-                      type="button"
-                      aria-label="Move up"
-                      disabled={idx === 0}
-                      onClick={() => moveItem(idx, -1)}
-                      className="rounded px-1.5 py-0.5 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-30"
+                    <div
+                      className="flex items-center gap-1.5 text-[12px] text-slate-400"
+                      onClick={(e) => e.stopPropagation()}
                     >
-                      ↑
-                    </button>
-                    <button
-                      type="button"
-                      aria-label="Move down"
-                      disabled={idx === doc.items.length - 1}
-                      onClick={() => moveItem(idx, 1)}
-                      className="rounded px-1.5 py-0.5 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-30"
-                    >
-                      ↓
-                    </button>
-                    <button
-                      type="button"
-                      aria-label="Delete item"
-                      onClick={() => removeItem(item.id)}
-                      className="rounded px-1.5 py-0.5 text-rose-400 hover:bg-rose-50 hover:text-rose-600"
-                    >
-                      ×
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </main>
-
-        {/* Right: Question settings */}
-        <aside className="rounded-lg border border-slate-200 bg-white p-5">
-          <h2 className="text-[14px] font-semibold text-slate-900">
-            Question settings
-          </h2>
-
-          {!selectedItem ? (
-            <p className="mt-4 text-[12px] text-slate-500">
-              Select a question or section to edit its settings.
-            </p>
-          ) : (
-            <div className="mt-4 space-y-4">
-              <div>
-                <label className="block text-[12px] font-medium text-slate-700">
-                  Question
-                </label>
-                <input
-                  type="text"
-                  value={selectedItem.label[locale]}
-                  onChange={(e) => {
-                    const value = e.target.value;
-                    updateSelected((item) => ({
-                      ...item,
-                      label: { ...item.label, [locale]: value },
-                    }));
-                  }}
-                  className="mt-1.5 h-9 w-full rounded-md border border-slate-300 px-3 text-[13px] text-slate-900 focus:border-slate-500 focus:outline-none"
-                />
-              </div>
-
-              <div className="grid grid-cols-[1fr_auto] items-end gap-3">
-                <div>
-                  <label className="block text-[12px] font-medium text-slate-700">
-                    Type
-                  </label>
-                  <select
-                    value={selectedItem.type}
-                    onChange={(e) => {
-                      const nextType = e.target.value as QuestionType;
-                      updateSelected((item) => ({
-                        ...item,
-                        type: nextType,
-                        required:
-                          nextType === "section" ? false : item.required,
-                        options:
-                          (nextType === "single_choice" ||
-                            nextType === "multiple_choice") &&
-                          !item.options?.length
-                            ? [{ en: "Option 1", es: "Opción 1" }]
-                            : item.options,
-                      }));
-                    }}
-                    className="mt-1.5 h-9 w-full rounded-md border border-slate-300 bg-white px-2.5 text-[13px] text-slate-900 focus:border-slate-500 focus:outline-none"
-                  >
-                    {PALETTE.map((p) => (
-                      <option key={p.type} value={p.type}>
-                        {p.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="pb-1">
-                  <div className="text-[11px] font-medium text-slate-700">
-                    Required
-                  </div>
-                  <label className="mt-1 inline-flex cursor-pointer items-center gap-2">
-                    <input
-                      type="checkbox"
-                      checked={selectedItem.required}
-                      disabled={selectedItem.type === "section"}
-                      onChange={(e) =>
-                        updateSelected((item) => ({
-                          ...item,
-                          required: e.target.checked,
-                        }))
-                      }
-                      className="h-4 w-4 accent-slate-900"
-                    />
-                    <span className="text-[12px] text-slate-600">
-                      {selectedItem.required
-                        ? "Patient must answer"
-                        : "Optional"}
-                    </span>
-                  </label>
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-[12px] font-medium text-slate-700">
-                  Help text
-                </label>
-                <textarea
-                  rows={3}
-                  value={selectedItem.helpText[locale]}
-                  onChange={(e) => {
-                    const value = e.target.value;
-                    updateSelected((item) => ({
-                      ...item,
-                      helpText: { ...item.helpText, [locale]: value },
-                    }));
-                  }}
-                  placeholder="Shown under the question"
-                  className="mt-1.5 w-full rounded-md border border-slate-300 p-2.5 text-[13px] text-slate-900 placeholder:text-slate-400 focus:border-slate-500 focus:outline-none"
-                />
-              </div>
-
-              {(selectedItem.type === "single_choice" ||
-                selectedItem.type === "multiple_choice") && (
-                <section className="space-y-2 border-t border-slate-100 pt-4">
-                  <div className="flex items-center justify-between">
-                    <h3 className="text-[12px] font-semibold text-slate-900">
-                      Answer options
-                    </h3>
-                    <button
-                      type="button"
-                      onClick={addChoiceOption}
-                      className="text-[12px] font-medium text-slate-700 underline"
-                    >
-                      Add option
-                    </button>
-                  </div>
-                  {(selectedItem.options ?? []).map((option, index) => (
-                    <div key={index} className="flex items-center gap-2">
-                      <input
-                        aria-label={`Option ${index + 1}`}
-                        value={option[locale]}
-                        onChange={(event) =>
-                          updateChoiceOption(index, event.target.value)
-                        }
-                        placeholder={`Option ${index + 1}`}
-                        className="h-9 min-w-0 flex-1 rounded-md border border-slate-300 px-3 text-[13px] text-slate-900"
-                      />
                       <button
                         type="button"
-                        aria-label={`Remove option ${index + 1}`}
-                        onClick={() => removeChoiceOption(index)}
-                        disabled={(selectedItem.options?.length ?? 0) <= 1}
-                        className="rounded px-2 py-1 text-rose-600 disabled:opacity-40"
+                        aria-label="Move up"
+                        disabled={idx === 0}
+                        onClick={() => moveItem(idx, -1)}
+                        className="rounded px-1.5 py-0.5 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-30"
                       >
-                        Remove
+                        ↑
+                      </button>
+                      <button
+                        type="button"
+                        aria-label="Move down"
+                        disabled={idx === doc.items.length - 1}
+                        onClick={() => moveItem(idx, 1)}
+                        className="rounded px-1.5 py-0.5 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-30"
+                      >
+                        ↓
+                      </button>
+                      <button
+                        type="button"
+                        aria-label="Delete item"
+                        onClick={() => removeItem(item.id)}
+                        className="rounded px-1.5 py-0.5 text-rose-400 hover:bg-rose-50 hover:text-rose-600"
+                      >
+                        ×
                       </button>
                     </div>
-                  ))}
-                  <p className="text-[11px] text-slate-500">
-                    Editing {locale === "en" ? "English" : "Spanish"} labels.
-                  </p>
-                </section>
-              )}
-
-              {selectedItem.type === "date" && (
-                <section className="space-y-3 border-t border-slate-100 pt-4">
-                  <h3 className="text-[12px] font-semibold text-slate-900">
-                    Allowed date range
-                  </h3>
-                  <label className="block text-[12px] text-slate-700">
-                    Earliest date
-                    <input
-                      type="date"
-                      value={selectedItem.settings?.minDate ?? ""}
-                      onChange={(event) =>
-                        updateSetting("minDate", event.target.value)
-                      }
-                      className="mt-1 block h-9 w-full rounded-md border border-slate-300 px-3 text-[13px]"
-                    />
-                  </label>
-                  <label className="block text-[12px] text-slate-700">
-                    Latest date
-                    <input
-                      type="date"
-                      value={selectedItem.settings?.maxDate ?? ""}
-                      onChange={(event) =>
-                        updateSetting("maxDate", event.target.value)
-                      }
-                      className="mt-1 block h-9 w-full rounded-md border border-slate-300 px-3 text-[13px]"
-                    />
-                  </label>
-                </section>
-              )}
-
-              {selectedItem.type === "file_upload" && (
-                <section className="space-y-3 border-t border-slate-100 pt-4">
-                  <h3 className="text-[12px] font-semibold text-slate-900">
-                    File upload limits
-                  </h3>
-                  <label className="block text-[12px] text-slate-700">
-                    Maximum file size (MB)
-                    <input
-                      type="number"
-                      min="1"
-                      max="100"
-                      value={selectedItem.settings?.maxFileSizeMb ?? "10"}
-                      onChange={(event) =>
-                        updateSetting("maxFileSizeMb", event.target.value)
-                      }
-                      className="mt-1 block h-9 w-full rounded-md border border-slate-300 px-3 text-[13px]"
-                    />
-                  </label>
-                  <label className="block text-[12px] text-slate-700">
-                    Allowed file types
-                    <input
-                      type="text"
-                      value={
-                        selectedItem.settings?.allowedFileTypes ??
-                        "pdf,jpg,jpeg,png"
-                      }
-                      onChange={(event) =>
-                        updateSetting("allowedFileTypes", event.target.value)
-                      }
-                      placeholder="pdf,jpg,png"
-                      className="mt-1 block h-9 w-full rounded-md border border-slate-300 px-3 text-[13px]"
-                    />
-                  </label>
-                  <p className="text-[11px] text-slate-500">
-                    Comma-separated extensions, without dots.
-                  </p>
-                </section>
-              )}
-
-              {selectedItem.type === "short_text" && (
-                <section className="space-y-3 border-t border-slate-100 pt-4">
-                  <h3 className="text-[12px] font-semibold text-slate-900">
-                    Text limits
-                  </h3>
-                  <label className="block text-[12px] text-slate-700">
-                    Maximum characters
-                    <input
-                      type="number"
-                      min="1"
-                      max="5000"
-                      value={selectedItem.settings?.maxLength ?? "500"}
-                      onChange={(event) =>
-                        updateSetting("maxLength", event.target.value)
-                      }
-                      className="mt-1 block h-9 w-full rounded-md border border-slate-300 px-3 text-[13px]"
-                    />
-                  </label>
-                </section>
-              )}
-
-              {selectedItem.type === "number_with_unit" && (
-                <section className="space-y-3 border-t border-slate-100 pt-4">
-                  <h3 className="text-[12px] font-semibold text-slate-900">
-                    Number limits
-                  </h3>
-                  <label className="block text-[12px] text-slate-700">
-                    Minimum
-                    <input
-                      type="number"
-                      value={selectedItem.settings?.min ?? ""}
-                      onChange={(event) =>
-                        updateSetting("min", event.target.value)
-                      }
-                      className="mt-1 block h-9 w-full rounded-md border border-slate-300 px-3 text-[13px]"
-                    />
-                  </label>
-                  <label className="block text-[12px] text-slate-700">
-                    Maximum
-                    <input
-                      type="number"
-                      value={selectedItem.settings?.max ?? ""}
-                      onChange={(event) =>
-                        updateSetting("max", event.target.value)
-                      }
-                      className="mt-1 block h-9 w-full rounded-md border border-slate-300 px-3 text-[13px]"
-                    />
-                  </label>
-                  <label className="block text-[12px] text-slate-700">
-                    Unit
-                    <input
-                      type="text"
-                      value={selectedItem.settings?.unit ?? ""}
-                      onChange={(event) =>
-                        updateSetting("unit", event.target.value)
-                      }
-                      placeholder="e.g. kg, cm"
-                      className="mt-1 block h-9 w-full rounded-md border border-slate-300 px-3 text-[13px]"
-                    />
-                  </label>
-                </section>
-              )}
-
-              <div className="border-t border-slate-100 pt-4">
-                <div className="text-[12px] font-semibold text-slate-900">
-                  Screening rule
-                </div>
-                <p className="mt-0.5 text-[11px] text-slate-500">
-                  Runs before providers see the case.
-                </p>
-
-                {selectedItem.type === "section" ? (
-                  <div className="mt-3">
-                    <div className="text-[12px] font-medium text-slate-700">
-                      Rules
-                    </div>
-                    <p className="mt-0.5 text-[12px] text-slate-400">
-                      Sections don&apos;t have rules
-                    </p>
                   </div>
-                ) : (
-                  <div className="mt-3 space-y-3">
-                    <div>
-                      <label className="block text-[12px] font-medium text-slate-700">
-                        When the answer
-                      </label>
+                );
+              })}
+            </div>
+          </main>
+
+          {/* Right: Question settings */}
+          <aside className="rounded-lg border border-slate-200 bg-white p-5">
+            <h2 className="text-[14px] font-semibold text-slate-900">
+              Question settings
+            </h2>
+
+            {!selectedItem ? (
+              <p className="mt-4 text-[12px] text-slate-500">
+                Select a question or section to edit its settings.
+              </p>
+            ) : (
+              <div className="mt-4 space-y-4">
+                <div>
+                  <label className="block text-[12px] font-medium text-slate-700">
+                    Question
+                  </label>
+                  <input
+                    type="text"
+                    value={selectedItem.label[locale]}
+                    onChange={(e) => {
+                      const value = e.target.value;
+                      updateSelected((item) => ({
+                        ...item,
+                        label: { ...item.label, [locale]: value },
+                      }));
+                    }}
+                    className="mt-1.5 h-9 w-full rounded-md border border-slate-300 px-3 text-[13px] text-slate-900 focus:border-slate-500 focus:outline-none"
+                  />
+                </div>
+
+                <div className="grid grid-cols-[1fr_auto] items-end gap-3">
+                  <div>
+                    <label className="block text-[12px] font-medium text-slate-700">
+                      Type
+                    </label>
+                    <select
+                      value={selectedItem.type}
+                      onChange={(e) => {
+                        const nextType = e.target.value as QuestionType;
+                        updateSelected((item) => ({
+                          ...item,
+                          type: nextType,
+                          required:
+                            nextType === "section" ? false : item.required,
+                          options:
+                            (nextType === "single_choice" ||
+                              nextType === "multiple_choice") &&
+                            !item.options?.length
+                              ? [{ en: "Option 1", es: "Opción 1" }]
+                              : item.options,
+                        }));
+                      }}
+                      className="mt-1.5 h-9 w-full rounded-md border border-slate-300 bg-white px-2.5 text-[13px] text-slate-900 focus:border-slate-500 focus:outline-none"
+                    >
+                      {PALETTE.map((p) => (
+                        <option key={p.type} value={p.type}>
+                          {p.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="pb-1">
+                    <div className="text-[11px] font-medium text-slate-700">
+                      Required
+                    </div>
+                    <label className="mt-1 inline-flex cursor-pointer items-center gap-2">
                       <input
-                        type="text"
-                        value={selectedItem.screeningCondition ?? ""}
+                        type="checkbox"
+                        checked={selectedItem.required}
+                        disabled={selectedItem.type === "section"}
                         onChange={(e) =>
                           updateSelected((item) => ({
                             ...item,
-                            screeningCondition: e.target.value,
+                            required: e.target.checked,
                           }))
                         }
-                        placeholder="Choose a condition"
-                        className="mt-1 h-9 w-full rounded-md border border-slate-300 px-3 text-[13px] text-slate-900 placeholder:text-slate-400"
+                        className="h-4 w-4 accent-slate-900"
                       />
-                    </div>
-
-                    <div className="space-y-2">
-                      <div className="text-[12px] font-medium text-slate-700">
-                        Then
-                      </div>
-                      {SCREENING_ACTIONS.map((rule) => {
-                        const active =
-                          selectedItem.screeningAction === rule.value;
-                        return (
-                          <label
-                            key={rule.value}
-                            className={`flex cursor-pointer items-start gap-2.5 rounded-md border p-2.5 text-[12px] ${
-                              active
-                                ? "border-slate-900 bg-slate-50"
-                                : "border-slate-200 hover:bg-slate-50/70"
-                            }`}
-                          >
-                            <input
-                              type="radio"
-                              name="screeningAction"
-                              checked={active}
-                              onChange={() =>
-                                updateSelected((item) => ({
-                                  ...item,
-                                  screeningAction: rule.value,
-                                }))
-                              }
-                              className="mt-0.5 accent-slate-900"
-                            />
-                            <div>
-                              <div className="font-medium text-slate-900">
-                                {rule.title}
-                              </div>
-                              {rule.description && (
-                                <div className="text-[11px] text-slate-500">
-                                  {rule.description}
-                                </div>
-                              )}
-                            </div>
-                          </label>
-                        );
-                      })}
-                    </div>
+                      <span className="text-[12px] text-slate-600">
+                        {selectedItem.required
+                          ? "Patient must answer"
+                          : "Optional"}
+                      </span>
+                    </label>
                   </div>
-                )}
-              </div>
+                </div>
 
-              <p className="border-t border-slate-100 pt-3 text-[11px] leading-relaxed text-slate-500">
-                Automated screening — provider must verify. Rules are stored
-                with each result and can be audited.
-              </p>
-            </div>
-          )}
-        </aside>
-      </div>
+                <div>
+                  <label className="block text-[12px] font-medium text-slate-700">
+                    Help text
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={selectedItem.helpText[locale]}
+                    onChange={(e) => {
+                      const value = e.target.value;
+                      updateSelected((item) => ({
+                        ...item,
+                        helpText: { ...item.helpText, [locale]: value },
+                      }));
+                    }}
+                    placeholder="Shown under the question"
+                    className="mt-1.5 w-full rounded-md border border-slate-300 p-2.5 text-[13px] text-slate-900 placeholder:text-slate-400 focus:border-slate-500 focus:outline-none"
+                  />
+                </div>
+
+                {(selectedItem.type === "single_choice" ||
+                  selectedItem.type === "multiple_choice") && (
+                  <section className="space-y-2 border-t border-slate-100 pt-4">
+                    <div className="flex items-center justify-between">
+                      <h3 className="text-[12px] font-semibold text-slate-900">
+                        Answer options
+                      </h3>
+                      <button
+                        type="button"
+                        onClick={addChoiceOption}
+                        className="text-[12px] font-medium text-slate-700 underline"
+                      >
+                        Add option
+                      </button>
+                    </div>
+                    {(selectedItem.options ?? []).map((option, index) => (
+                      <div key={index} className="flex items-center gap-2">
+                        <input
+                          aria-label={`Option ${index + 1}`}
+                          value={option[locale]}
+                          onChange={(event) =>
+                            updateChoiceOption(index, event.target.value)
+                          }
+                          placeholder={`Option ${index + 1}`}
+                          className="h-9 min-w-0 flex-1 rounded-md border border-slate-300 px-3 text-[13px] text-slate-900"
+                        />
+                        <button
+                          type="button"
+                          aria-label={`Remove option ${index + 1}`}
+                          onClick={() => removeChoiceOption(index)}
+                          disabled={(selectedItem.options?.length ?? 0) <= 1}
+                          className="rounded px-2 py-1 text-rose-600 disabled:opacity-40"
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    ))}
+                    <p className="text-[11px] text-slate-500">
+                      Editing {locale === "en" ? "English" : "Spanish"} labels.
+                    </p>
+                  </section>
+                )}
+
+                {selectedItem.type === "date" && (
+                  <section className="space-y-3 border-t border-slate-100 pt-4">
+                    <h3 className="text-[12px] font-semibold text-slate-900">
+                      Allowed date range
+                    </h3>
+                    <label className="block text-[12px] text-slate-700">
+                      Earliest date
+                      <input
+                        type="date"
+                        value={selectedItem.settings?.minDate ?? ""}
+                        onChange={(event) =>
+                          updateSetting("minDate", event.target.value)
+                        }
+                        className="mt-1 block h-9 w-full rounded-md border border-slate-300 px-3 text-[13px]"
+                      />
+                    </label>
+                    <label className="block text-[12px] text-slate-700">
+                      Latest date
+                      <input
+                        type="date"
+                        value={selectedItem.settings?.maxDate ?? ""}
+                        onChange={(event) =>
+                          updateSetting("maxDate", event.target.value)
+                        }
+                        className="mt-1 block h-9 w-full rounded-md border border-slate-300 px-3 text-[13px]"
+                      />
+                    </label>
+                  </section>
+                )}
+
+                {selectedItem.type === "file_upload" && (
+                  <section className="space-y-3 border-t border-slate-100 pt-4">
+                    <h3 className="text-[12px] font-semibold text-slate-900">
+                      File upload limits
+                    </h3>
+                    <label className="block text-[12px] text-slate-700">
+                      Maximum file size (MB)
+                      <input
+                        type="number"
+                        min="1"
+                        max="100"
+                        value={selectedItem.settings?.maxFileSizeMb ?? "10"}
+                        onChange={(event) =>
+                          updateSetting("maxFileSizeMb", event.target.value)
+                        }
+                        className="mt-1 block h-9 w-full rounded-md border border-slate-300 px-3 text-[13px]"
+                      />
+                    </label>
+                    <label className="block text-[12px] text-slate-700">
+                      Allowed file types
+                      <input
+                        type="text"
+                        value={
+                          selectedItem.settings?.allowedFileTypes ??
+                          "pdf,jpg,jpeg,png"
+                        }
+                        onChange={(event) =>
+                          updateSetting("allowedFileTypes", event.target.value)
+                        }
+                        placeholder="pdf,jpg,png"
+                        className="mt-1 block h-9 w-full rounded-md border border-slate-300 px-3 text-[13px]"
+                      />
+                    </label>
+                    <p className="text-[11px] text-slate-500">
+                      Comma-separated extensions, without dots.
+                    </p>
+                  </section>
+                )}
+
+                {selectedItem.type === "short_text" && (
+                  <section className="space-y-3 border-t border-slate-100 pt-4">
+                    <h3 className="text-[12px] font-semibold text-slate-900">
+                      Text limits
+                    </h3>
+                    <label className="block text-[12px] text-slate-700">
+                      Maximum characters
+                      <input
+                        type="number"
+                        min="1"
+                        max="5000"
+                        value={selectedItem.settings?.maxLength ?? "500"}
+                        onChange={(event) =>
+                          updateSetting("maxLength", event.target.value)
+                        }
+                        className="mt-1 block h-9 w-full rounded-md border border-slate-300 px-3 text-[13px]"
+                      />
+                    </label>
+                  </section>
+                )}
+
+                {selectedItem.type === "number_with_unit" && (
+                  <section className="space-y-3 border-t border-slate-100 pt-4">
+                    <h3 className="text-[12px] font-semibold text-slate-900">
+                      Number limits
+                    </h3>
+                    <label className="block text-[12px] text-slate-700">
+                      Minimum
+                      <input
+                        type="number"
+                        value={selectedItem.settings?.min ?? ""}
+                        onChange={(event) =>
+                          updateSetting("min", event.target.value)
+                        }
+                        className="mt-1 block h-9 w-full rounded-md border border-slate-300 px-3 text-[13px]"
+                      />
+                    </label>
+                    <label className="block text-[12px] text-slate-700">
+                      Maximum
+                      <input
+                        type="number"
+                        value={selectedItem.settings?.max ?? ""}
+                        onChange={(event) =>
+                          updateSetting("max", event.target.value)
+                        }
+                        className="mt-1 block h-9 w-full rounded-md border border-slate-300 px-3 text-[13px]"
+                      />
+                    </label>
+                    <label className="block text-[12px] text-slate-700">
+                      Unit
+                      <input
+                        type="text"
+                        value={selectedItem.settings?.unit ?? ""}
+                        onChange={(event) =>
+                          updateSetting("unit", event.target.value)
+                        }
+                        placeholder="e.g. kg, cm"
+                        className="mt-1 block h-9 w-full rounded-md border border-slate-300 px-3 text-[13px]"
+                      />
+                    </label>
+                  </section>
+                )}
+
+                <div className="border-t border-slate-100 pt-4">
+                  <div className="text-[12px] font-semibold text-slate-900">
+                    Screening rule
+                  </div>
+                  <p className="mt-0.5 text-[11px] text-slate-500">
+                    Runs before providers see the case.
+                  </p>
+
+                  {selectedItem.type === "section" ? (
+                    <div className="mt-3">
+                      <div className="text-[12px] font-medium text-slate-700">
+                        Rules
+                      </div>
+                      <p className="mt-0.5 text-[12px] text-slate-400">
+                        Sections don&apos;t have rules
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="mt-3 space-y-3">
+                      <div>
+                        <label className="block text-[12px] font-medium text-slate-700">
+                          When the answer
+                        </label>
+                        <input
+                          type="text"
+                          value={selectedItem.screeningCondition ?? ""}
+                          onChange={(e) =>
+                            updateSelected((item) => ({
+                              ...item,
+                              screeningCondition: e.target.value,
+                            }))
+                          }
+                          placeholder="Choose a condition"
+                          className="mt-1 h-9 w-full rounded-md border border-slate-300 px-3 text-[13px] text-slate-900 placeholder:text-slate-400"
+                        />
+                      </div>
+
+                      <div className="space-y-2">
+                        <div className="text-[12px] font-medium text-slate-700">
+                          Then
+                        </div>
+                        {SCREENING_ACTIONS.map((rule) => {
+                          const active =
+                            selectedItem.screeningAction === rule.value;
+                          return (
+                            <label
+                              key={rule.value}
+                              className={`flex cursor-pointer items-start gap-2.5 rounded-md border p-2.5 text-[12px] ${
+                                active
+                                  ? "border-slate-900 bg-slate-50"
+                                  : "border-slate-200 hover:bg-slate-50/70"
+                              }`}
+                            >
+                              <input
+                                type="radio"
+                                name="screeningAction"
+                                checked={active}
+                                onChange={() =>
+                                  updateSelected((item) => ({
+                                    ...item,
+                                    screeningAction: rule.value,
+                                  }))
+                                }
+                                className="mt-0.5 accent-slate-900"
+                              />
+                              <div>
+                                <div className="font-medium text-slate-900">
+                                  {rule.title}
+                                </div>
+                                {rule.description && (
+                                  <div className="text-[11px] text-slate-500">
+                                    {rule.description}
+                                  </div>
+                                )}
+                              </div>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                <p className="border-t border-slate-100 pt-3 text-[11px] leading-relaxed text-slate-500">
+                  Automated screening — provider must verify. Rules are stored
+                  with each result and can be audited.
+                </p>
+              </div>
+            )}
+          </aside>
+        </div>
+      )}
     </div>
   );
 }
