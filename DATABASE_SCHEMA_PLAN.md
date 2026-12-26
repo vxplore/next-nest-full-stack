@@ -850,6 +850,109 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | updated_by_user_type? | —                 |
 | created_at            | 2026-12-12T00:00Z |
 
+**Prisma alignment:** Prisma uses structured questions and optional `schema_snapshot`, while this plan previously showed `schema_json`. Decide the authoritative published content and snapshot rules before implementation; do not maintain conflicting question definitions. Prisma also links a form version directly to an optional program version, whereas the planned `program_form_requirement` supports separate program requirements. Their relationship needs reconciliation.
+
+### form_translation
+
+**Usage:** Stores a form title and optional description for one language.
+
+| Column       | Example value     |
+| ------------ | ----------------- |
+| id           | 1                 |
+| uid          | FT01              |
+| form_uid     | F01               |
+| locale       | en                |
+| title        | Patient intake    |
+| description? | Intake questions  |
+| created_at   | 2026-12-12T00:00Z |
+| updated_at   | 2026-12-12T00:00Z |
+
+**Rules:** `form_uid` references `form.uid`; `(form_uid, locale)` is unique. The translation inherits its form's ownership. Prisma currently attaches translations to the form, not a version; decide how to preserve the title and description shown to patients when translations change.
+
+### form_question
+
+**Usage:** Defines a question or section in a specific form version.
+
+| Column           | Example value     |
+| ---------------- | ----------------- |
+| id               | 1                 |
+| uid              | FQ01              |
+| form_version_uid | FV01              |
+| type             | YES_NO            |
+| sort_order       | 1                 |
+| required         | true              |
+| settings?        | {}                |
+| created_at       | 2026-12-12T00:00Z |
+| updated_at       | 2026-12-12T00:00Z |
+
+**Rules:** `form_version_uid` references `form_version.uid`; the question inherits its version's ownership. Supported types follow Prisma's `FormQuestionType`. Define validated conditional-display rules separately from screening actions, including behavior for unknown answers. Published versions and the questions shown to a patient must remain reproducible; current Prisma relations alone do not enforce immutability.
+
+### form_question_translation
+
+**Usage:** Stores a question's label and optional help text for one language.
+
+| Column            | Example value     |
+| ----------------- | ----------------- |
+| id                | 1                 |
+| uid               | FQT01             |
+| form_question_uid | FQ01              |
+| locale            | en                |
+| label             | Example question  |
+| help_text?        | —                 |
+| created_at        | 2026-12-12T00:00Z |
+| updated_at        | 2026-12-12T00:00Z |
+
+**Rules:** `form_question_uid` references `form_question.uid`; `(form_question_uid, locale)` is unique. Preserve the translated content displayed for the submitted version.
+
+### form_question_option
+
+**Usage:** Defines a selectable value for a question.
+
+| Column            | Example value |
+| ----------------- | ------------- |
+| id                | 1             |
+| uid               | FQO01         |
+| form_question_uid | FQ01          |
+| value             | yes           |
+| sort_order        | 1             |
+
+**Rules:** `form_question_uid` references `form_question.uid`. Options belong to the same version as their question; validate their values and ordering for the question type.
+
+### form_question_option_translation
+
+**Usage:** Stores an option label for one language.
+
+| Column     | Example value |
+| ---------- | ------------- |
+| id         | 1             |
+| uid        | FQOT01        |
+| option_uid | FQO01         |
+| locale     | en            |
+| label      | Yes           |
+
+**Rules:** `option_uid` references `form_question_option.uid`; `(option_uid, locale)` is unique.
+
+### form_screening_rule
+
+**Usage:** Defines a screening action for an answer to a form question.
+
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | FSR01             |
+| form_question_uid     | FQ01              |
+| condition_expr        | example-condition |
+| action                | FLAG_FOR_PROVIDER |
+| priority              | 1                 |
+| is_active             | true              |
+| audit_note?           | —                 |
+| created_by?           | ADM01             |
+| created_by_user_type? | PLATFORM_ADMIN    |
+| created_at            | 2026-12-12T00:00Z |
+| updated_at            | 2026-12-12T00:00Z |
+
+**Rules:** `form_question_uid` references `form_question.uid`. Screening flags or actions do not replace a provider's clinical decision. Define approved rule authors, reviewers, condition validation and the exact rule version used for each result. Do not treat screening actions as conditional question-display rules.
+
 ### center_form_version
 
 **Usage:** Makes a form version available to a center.
@@ -1005,6 +1108,24 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | updated_by?           | —                 |
 | updated_by_user_type? | —                 |
 | created_at            | 2026-12-12T00:00Z |
+
+**Prisma alignment:** Prisma stores individual answers in `form_answer` and also stores submission status and locale. This plan's `answers_json`, case request and consent relationships require reconciliation with the current implementation; do not assume both representations are automatically synchronized.
+
+### form_answer
+
+**Usage:** Stores one answer to a question in a patient submission.
+
+| Column         | Example value     |
+| -------------- | ----------------- |
+| id             | 1                 |
+| uid            | FA01              |
+| submission_uid | SUB01             |
+| question_uid   | FQ01              |
+| value_json     | true              |
+| answered_at    | 2026-12-12T00:00Z |
+| updated_at     | 2026-12-12T00:00Z |
+
+**Rules:** `submission_uid` references `form_submission.uid` and `question_uid` references `form_question.uid`; `(submission_uid, question_uid)` is unique in Prisma. Validate that the question belongs to the submitted form version and that the answer matches its type. Define a protected amendment/versioning workflow for submitted answers; the current mutable answer record alone does not guarantee history.
 
 ### consent_evidence
 
