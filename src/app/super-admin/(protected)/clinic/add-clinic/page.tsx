@@ -561,7 +561,7 @@ function ReviewRow({
 export default function AddClinicPage() {
   const router = useRouter();
   const [draft, setDraft] = useState<ClinicDraft>(initialDraft);
-  const [currentStep, setCurrentStep] = useState(0);
+  const [currentStep, setCurrentStep] = useState(1);
   const [notice, setNotice] = useState("");
   const [submittingBasics, setSubmittingBasics] = useState(false);
   const [goLivePreviewComplete, setGoLivePreviewComplete] = useState(false);
