@@ -1207,6 +1207,9 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | --------------------- | ------------------ |
 | id                    | 1                  |
 | uid                   | DEG01              |
+| central_account_uid?  | —                  |
+| organization_uid?     | —                  |
+| center_uid?           | —                  |
 | name                  | Doctor of Medicine |
 | abbreviation          | MD                 |
 | status                | active             |
@@ -1217,7 +1220,7 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | created_at            | 2026-12-12T00:00Z  |
 | updated_at            | 2026-12-12T00:00Z  |
 
-**Rules:** `uid` is unique. Define and maintain the qualification reference list centrally.
+**Rules:** `uid` is unique. Null tenant UIDs identify a platform-shared qualification. For scoped qualifications, the account is required; an organization must belong to that account, and a center requires and must belong to that organization and account. Authorize access using the applicable tenant scope.
 
 ### provider_qualification — proposed
 
@@ -1250,6 +1253,9 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | --------------------- | ----------------- |
 | id                    | 1                 |
 | uid                   | SPEC01            |
+| central_account_uid?  | —                 |
+| organization_uid?     | —                 |
+| center_uid?           | —                 |
 | name                  | Family Medicine   |
 | status                | active            |
 | created_by            | —                 |
@@ -1259,7 +1265,7 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | created_at            | 2026-12-12T00:00Z |
 | updated_at            | 2026-12-12T00:00Z |
 
-**Rules:** `uid` is unique. Define and maintain the specialty reference list centrally.
+**Rules:** `uid` is unique. Null tenant UIDs identify a platform-shared specialty. For scoped specialties, the account is required; an organization must belong to that account, and a center requires and must belong to that organization and account. Authorize access using the applicable tenant scope.
 
 ### provider_specialty — proposed
 
