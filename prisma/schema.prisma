@@ -1242,7 +1242,7 @@ model document {
   @@index([onboarding_application_uid])
   @@index([organization_uid])
   @@index([expires_at])
-  @@map("document")
+  @@map("file_upload")
 }
 
 model file_storage_outbox {
