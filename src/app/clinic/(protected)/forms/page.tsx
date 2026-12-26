@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
-  createForm,
   deleteForm,
   fetchForms,
   type FormsLibraryRow,
@@ -46,7 +45,6 @@ export default function ClinicFormsPage() {
   const [total, setTotal] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);
-  const [creating, setCreating] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [error, setError] = useState("");
   const pageSize = 20;
@@ -113,16 +111,21 @@ export default function ClinicFormsPage() {
   }
 
   async function handleCreateForm() {
-    setCreating(true);
     setError("");
     try {
-      const id = await createForm("Untitled form", activeTab);
-      router.push(`/clinic/forms/${encodeURIComponent(id)}`);
+      router.push(
+        `/clinic/forms/new?category=${encodeURIComponent(
+          activeTab === "clinical_intakes"
+            ? "CLINICAL_INTAKE"
+            : activeTab === "consents"
+              ? "CONSENT"
+              : "PATIENT_INTAKE",
+        )}`,
+      );
     } catch (cause) {
       setError(
         cause instanceof Error ? cause.message : "Unable to create form.",
       );
-      setCreating(false);
     }
   }
 
@@ -158,11 +161,11 @@ export default function ClinicFormsPage() {
         </div>
         <button
           type="button"
-          disabled={creating || activeTab === "submissions"}
+          disabled={ activeTab === "submissions"}
           onClick={handleCreateForm}
           className="h-9 rounded-md bg-slate-900 px-3.5 text-[13px] font-medium text-white hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
         >
-          {creating ? "Creating..." : "+ New form"}
+          + New form
         </button>
       </div>
 
