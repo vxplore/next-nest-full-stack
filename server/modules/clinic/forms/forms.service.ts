@@ -50,6 +50,16 @@ type BuilderInput = {
   estimatedMinutes?: number;
   items?: BuilderItemInput[];
 };
+
+function getDisplayCondition(item: BuilderItemInput) {
+  if (item.displayCondition) return item.displayCondition;
+  const condition = item.settings?.displayCondition as unknown;
+  if (!condition || typeof condition !== "object" || Array.isArray(condition)) {
+    return undefined;
+  }
+  return condition as BuilderItemInput["displayCondition"];
+}
+
 const typeFromDb: Record<string, string> = {
   SECTION: "section",
   SHORT_TEXT: "short_text",
@@ -370,6 +380,87 @@ export class FormsService {
       form.translations.find((t) => t.locale === "en")?.title ??
       form.translations[0]?.title ??
       "Untitled form";
+    const items = version.questions.map((q) => {
+      const en = q.translations.find((t) => t.locale === "en");
+      const es = q.translations.find((t) => t.locale === "es");
+      const rule = q.screening_rules[0];
+      return {
+        id: q.uid,
+        type: typeFromDb[q.type],
+        label: { en: en?.label ?? "", es: es?.label ?? "" },
+        helpText: { en: en?.help_text ?? "", es: es?.help_text ?? "" },
+        required: q.required,
+        ...(q.settings &&
+        typeof q.settings === "object" &&
+        !Array.isArray(q.settings)
+          ? {
+              settings: Object.fromEntries(
+                Object.entries(q.settings)
+                  .filter(([key]) => key !== "displayCondition")
+                  .map(([key, value]) => [key, String(value)]),
+              ),
+            }
+          : {}),
+        ...(q.options.length
+          ? {
+              options: q.options.map((o) => ({
+                en:
+                  o.translations.find((t) => t.locale === "en")?.label ??
+                  o.value,
+                es:
+                  o.translations.find((t) => t.locale === "es")?.label ??
+                  o.value,
+              })),
+            }
+          : {}),
+        ...(rule ? { screeningCondition: rule.condition_expr } : {}),
+        screeningAction: actionFromDb[rule?.action ?? "NONE"],
+        ...(q.settings &&
+        typeof q.settings === "object" &&
+        !Array.isArray(q.settings) &&
+        "displayCondition" in q.settings
+          ? {
+              displayCondition: q.settings
+                .displayCondition as BuilderItemInput["displayCondition"],
+            }
+          : {}),
+      };
+    });
+    for (const [index, item] of items.entries()) {
+      const condition = item.displayCondition;
+      const conditionValue = condition?.value;
+      if (
+        !condition?.questionId ||
+        !conditionValue ||
+        items.some((candidate) => candidate.id === condition.questionId)
+      ) {
+        continue;
+      }
+      const earlierQuestions = items.slice(0, index);
+      const matchingSources = earlierQuestions.filter((candidate) => {
+        if (
+          candidate.type !== "yes_no" &&
+          candidate.type !== "single_choice" &&
+          candidate.type !== "multiple_choice"
+        ) {
+          return false;
+        }
+        const answers =
+          candidate.type === "yes_no"
+            ? ["Yes", "No", "Sí"]
+            : (candidate.options ?? []).flatMap((option) => [
+                option.en,
+                option.es,
+              ]);
+        return answers.includes(conditionValue);
+      });
+      if (matchingSources.length === 1) {
+        item.displayCondition = {
+          ...condition,
+          questionId: matchingSources[0].id,
+        };
+      }
+    }
     return {
       id: form.uid,
       title,
@@ -379,53 +470,7 @@ export class FormsService {
         : "Not yet published",
       versionNumber: version.version_no,
       estimatedMinutes: version.estimated_minutes,
-      items: version.questions.map((q) => {
-        const en = q.translations.find((t) => t.locale === "en");
-        const es = q.translations.find((t) => t.locale === "es");
-        const rule = q.screening_rules[0];
-        return {
-          id: q.uid,
-          type: typeFromDb[q.type],
-          label: { en: en?.label ?? "", es: es?.label ?? "" },
-          helpText: { en: en?.help_text ?? "", es: es?.help_text ?? "" },
-          required: q.required,
-          ...(q.settings &&
-          typeof q.settings === "object" &&
-          !Array.isArray(q.settings)
-            ? {
-                settings: Object.fromEntries(
-                  Object.entries(q.settings).map(([key, value]) => [
-                    key,
-                    String(value),
-                  ]),
-                ),
-              }
-            : {}),
-          ...(q.options.length
-            ? {
-                options: q.options.map((o) => ({
-                  en:
-                    o.translations.find((t) => t.locale === "en")?.label ??
-                    o.value,
-                  es:
-                    o.translations.find((t) => t.locale === "es")?.label ??
-                    o.value,
-                })),
-              }
-            : {}),
-          ...(rule ? { screeningCondition: rule.condition_expr } : {}),
-          screeningAction: actionFromDb[rule?.action ?? "NONE"],
-          ...(q.settings &&
-          typeof q.settings === "object" &&
-          !Array.isArray(q.settings) &&
-          "displayCondition" in q.settings
-            ? {
-                displayCondition: q.settings
-                  .displayCondition as BuilderItemInput["displayCondition"],
-              }
-            : {}),
-        };
-      }),
+      items,
     };
   }
 
@@ -435,7 +480,7 @@ export class FormsService {
       throw new BadRequestException("Platform-owned forms cannot be edited");
     const formTitle = document.title?.trim();
     if (!formTitle) throw new BadRequestException("Form name is required");
-    return this.prisma.$transaction(async (tx) => {
+    await this.prisma.$transaction(async (tx) => {
       const existingDraft = form.versions.find(
         (v) => v.status === FormVersionStatus.DRAFT,
       );
@@ -464,6 +509,11 @@ export class FormsService {
           where: { form_version_uid: draftUid },
         });
       const builderItems = document.items ?? [];
+      const questionUids = builderItems.map(() => createUid());
+      const questionUidByBuilderId = new Map<string, string>();
+      for (const [index, item] of builderItems.entries()) {
+        if (item.id) questionUidByBuilderId.set(item.id, questionUids[index]);
+      }
       for (const [index, item] of builderItems.entries()) {
         const dbType = typeToDb[item.type];
         if (!dbType)
@@ -471,7 +521,18 @@ export class FormsService {
             `Unsupported question type: ${item.type}`,
           );
         this.validateQuestionSettings(item, builderItems, index);
-        const questionUid = createUid();
+        const questionUid = questionUids[index];
+        const displayCondition = getDisplayCondition(item);
+        const sourceQuestionUid = displayCondition?.questionId
+          ? questionUidByBuilderId.get(displayCondition.questionId)
+          : undefined;
+        if (displayCondition && !sourceQuestionUid) {
+          throw new BadRequestException(
+            "Conditional display references a question that could not be saved",
+          );
+        }
+        const questionSettings = { ...item.settings };
+        delete questionSettings.displayCondition;
         const question = await tx.form_question.create({
           data: {
             uid: questionUid,
@@ -480,11 +541,16 @@ export class FormsService {
             sort_order: index,
             required: Boolean(item.required),
             settings:
-              item.settings || item.displayCondition
+              Object.keys(questionSettings).length || displayCondition
                 ? ({
-                    ...item.settings,
-                    ...(item.displayCondition
-                      ? { displayCondition: item.displayCondition }
+                    ...questionSettings,
+                    ...(displayCondition
+                      ? {
+                          displayCondition: {
+                            ...displayCondition,
+                            questionId: sourceQuestionUid,
+                          },
+                        }
                       : {}),
                   } as Prisma.InputJsonValue)
                 : undefined,
@@ -560,8 +626,8 @@ export class FormsService {
           },
         },
       });
-      return this.builder(form.uid, user);
     });
+    return this.builder(form.uid, user);
   }
 
   private validateQuestionSettings(
@@ -570,10 +636,7 @@ export class FormsService {
     itemIndex: number,
   ) {
     const settings = item.settings ?? {};
-    const condition =
-      item.displayCondition ??
-      (settings.displayCondition as
-        BuilderItemInput["displayCondition"] | undefined);
+    const condition = getDisplayCondition(item);
     if (condition) {
       if (!condition.questionId || !condition.value?.trim()) {
         throw new BadRequestException(
