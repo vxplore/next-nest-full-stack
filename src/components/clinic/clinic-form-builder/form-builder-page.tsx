@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 
 import type {
@@ -10,7 +10,10 @@ import type {
   QuestionType,
   ScreeningAction,
 } from "./types";
+import { deleteForm, type FormCategory } from "@/lib/api/clinic/forms";
 import {
+  createAndPublishForm,
+  createFormDraft,
   fetchFormBuilder,
   publishFormVersion,
   saveFormDraft,
@@ -357,8 +360,38 @@ function screeningBadge(item: BuilderItem) {
   };
 }
 
-export function FormBuilderPage({ formId }: { formId: string }) {
-  const [doc, setDoc] = useState<FormBuilderDocument>(FALLBACK_DOC);
+export function FormBuilderPage({
+  formId,
+  initialCategory = "PATIENT_INTAKE",
+}: {
+  formId: string;
+  initialCategory?: FormCategory;
+}) {
+  const router = useRouter();
+  const isNewForm = formId === "new";
+  const initialDocument: FormBuilderDocument = isNewForm
+    ? {
+        id: "new",
+        title: "Untitled form",
+        draftLabel: "Unsaved changes",
+        publishedMeta: "Not yet published",
+        versionNumber: 1,
+        estimatedMinutes: 4,
+        items: [],
+      }
+    : FALLBACK_DOC;
+  const [doc, setDoc] = useState<FormBuilderDocument>(initialDocument);
+  const [savedDoc, setSavedDoc] =
+    useState<FormBuilderDocument>(initialDocument);
+  const [savedFormId, setSavedFormId] = useState<string | null>(
+    isNewForm ? null : formId,
+  );
+  const [formCategory] = useState<FormCategory>(initialCategory);
+  const [discardChanges, setDiscardChanges] = useState(false);
+  const [pendingNavigation, setPendingNavigation] = useState<string | null>(
+    null,
+  );
+  const [initialLoadComplete, setInitialLoadComplete] = useState(isNewForm);
   const [selectedId, setSelectedId] = useState<string>(
     FALLBACK_DOC.items[0].id,
   );
@@ -370,10 +403,13 @@ export function FormBuilderPage({ formId }: { formId: string }) {
   const [error, setError] = useState<string>("");
 
   useEffect(() => {
+    if (isNewForm) return;
     const controller = new AbortController();
     fetchFormBuilder(formId, controller.signal)
       .then((loaded) => {
         setDoc(loaded);
+        setSavedDoc(loaded);
+        setInitialLoadComplete(true);
         if (loaded.items[0]) setSelectedId(loaded.items[0].id);
       })
       .catch((err: unknown) => {
@@ -384,12 +420,24 @@ export function FormBuilderPage({ formId }: { formId: string }) {
         );
       });
     return () => controller.abort();
-  }, [formId]);
+  }, [formId, isNewForm]);
 
   const questionCount = useMemo(
     () => doc.items.filter((i) => i.type !== "section").length,
     [doc.items],
   );
+  const hasUnsavedChanges =
+    initialLoadComplete &&
+    (savedFormId === null || JSON.stringify(doc) !== JSON.stringify(savedDoc));
+
+  function navigateBack() {
+    if (hasUnsavedChanges) {
+      setPendingNavigation("/clinic/forms");
+      setDiscardChanges(true);
+      return;
+    }
+    router.push("/clinic/forms");
+  }
 
   const selectedItem = useMemo(
     () => doc.items.find((i) => i.id === selectedId) ?? doc.items[0] ?? null,
@@ -484,31 +532,69 @@ export function FormBuilderPage({ formId }: { formId: string }) {
     }));
   }
 
-  async function handleSaveDraft() {
+  async function handleSaveDraft(): Promise<boolean> {
     setIsSaving(true);
     setError("");
     setBanner("");
     try {
-      const saved = await saveFormDraft(formId, doc);
+      if (!savedFormId) {
+        const saved = await createFormDraft(doc.title, formCategory, doc);
+        const createdId = saved.id;
+        setSavedFormId(createdId);
+        window.history.replaceState(
+          null,
+          "",
+          `/clinic/forms/${encodeURIComponent(createdId)}`,
+        );
+        setDoc(saved);
+        setSavedDoc(saved);
+        setBanner("Draft saved.");
+        return true;
+      }
+      const saved = await saveFormDraft(savedFormId, doc);
       setDoc(saved);
+      setSavedDoc(saved);
       setBanner("Draft saved.");
+      return true;
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to save draft.");
+      return false;
     } finally {
       setIsSaving(false);
     }
   }
 
-  async function handlePublish() {
+  async function handlePublish(): Promise<boolean> {
     setIsPublishing(true);
     setError("");
     setBanner("");
     try {
-      const published = await publishFormVersion(formId, doc);
+      if (!savedFormId) {
+        const published = await createAndPublishForm(
+          doc.title,
+          formCategory,
+          doc,
+        );
+        setSavedFormId(published.id);
+        window.history.replaceState(
+          null,
+          "",
+          `/clinic/forms/${encodeURIComponent(published.id)}`,
+        );
+        setDoc(published);
+        setSavedDoc(published);
+        setBanner(`Published v${published.versionNumber}.`);
+        return true;
+      }
+      const saved = await saveFormDraft(savedFormId, doc);
+      const published = await publishFormVersion(savedFormId, saved);
       setDoc(published);
+      setSavedDoc(published);
       setBanner(`Published v${published.versionNumber}.`);
+      return true;
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to publish form.");
+      return false;
     } finally {
       setIsPublishing(false);
     }
@@ -521,12 +607,13 @@ export function FormBuilderPage({ formId }: { formId: string }) {
       {/* Top header */}
       <header className="mx-auto flex flex-wrap items-start justify-between gap-4 pb-5">
         <div>
-          <Link
-            href="/clinic/forms"
+          <button
+            type="button"
+            onClick={navigateBack}
             className="text-[12px] font-medium text-slate-500 hover:text-slate-900"
           >
             ← Forms
-          </Link>
+          </button>
           <div className="mt-1 flex flex-wrap items-center gap-2.5">
             <label className="sr-only" htmlFor="form-title">
               Form name
@@ -596,6 +683,100 @@ export function FormBuilderPage({ formId }: { formId: string }) {
               {banner}
             </div>
           )}
+        </div>
+      )}
+
+      {discardChanges && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 px-4 py-6"
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setDiscardChanges(false);
+          }}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="unsaved-changes-title"
+            className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl"
+          >
+            <h2
+              id="unsaved-changes-title"
+              className="text-lg font-semibold text-slate-900"
+            >
+              You have unsaved changes
+            </h2>
+            <p className="mt-2 text-sm leading-relaxed text-slate-600">
+              Save your changes as a draft or publish them before leaving.
+              Cancel keeps you in the editor.
+            </p>
+            <div className="mt-6 flex flex-wrap justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setDiscardChanges(false)}
+                className="h-9 rounded-md border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  if (!savedFormId) {
+                    setDiscardChanges(false);
+                    if (pendingNavigation) router.push(pendingNavigation);
+                    return;
+                  }
+                  try {
+                    await deleteForm(savedFormId);
+                    setDiscardChanges(false);
+                    if (pendingNavigation) router.push(pendingNavigation);
+                  } catch (cause) {
+                    setError(
+                      cause instanceof Error
+                        ? cause.message
+                        : "Unable to discard this form.",
+                    );
+                  }
+                }}
+                className="h-9 rounded-md border border-rose-200 bg-white px-4 text-sm font-medium text-rose-700 hover:bg-rose-50"
+              >
+                Discard changes
+              </button>
+              <button
+                type="button"
+                disabled={isSaving || isPublishing}
+                onClick={async () => {
+                  const saved = await handleSaveDraft();
+                  if (saved) {
+                    setDiscardChanges(false);
+                    if (pendingNavigation) router.push(pendingNavigation);
+                  }
+                }}
+                className="h-9 rounded-md border border-slate-300 bg-white px-4 text-sm font-medium text-slate-800 hover:bg-slate-50 disabled:opacity-50"
+              >
+                {isSaving ? "Saving…" : "Save draft"}
+              </button>
+              <button
+                type="button"
+                disabled={isSaving || isPublishing}
+                onClick={async () => {
+                  const published = await handlePublish();
+                  if (published) {
+                    setDiscardChanges(false);
+                    if (pendingNavigation) router.push(pendingNavigation);
+                  }
+                }}
+                className="h-9 rounded-md bg-slate-900 px-4 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+              >
+                {isPublishing ? "Publishing…" : "Publish"}
+              </button>
+            </div>
+            {error && (
+              <p role="alert" className="mt-3 text-sm text-rose-700">
+                {error}
+              </p>
+            )}
+          </section>
         </div>
       )}
 

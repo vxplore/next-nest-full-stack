@@ -17,6 +17,24 @@ export async function fetchFormBuilder(
   return res.data;
 }
 
+export async function createFormDraft(
+  title: string,
+  category: "PATIENT_INTAKE" | "CLINICAL_INTAKE" | "CONSENT",
+  document: FormBuilderDocument,
+): Promise<FormBuilderDocument> {
+  const res = await api.post<FormBuilderDocument>("/clinic/forms/draft", {
+    title,
+    category,
+    document,
+  });
+
+  if (!res.success || !res.data) {
+    throw new Error(res.message || "Failed to save form draft.");
+  }
+
+  return res.data;
+}
+
 export async function saveFormDraft(
   formId: string,
   document: FormBuilderDocument,
@@ -30,6 +48,25 @@ export async function saveFormDraft(
     throw new Error(res.message || "Failed to save form draft.");
   }
 
+  return res.data;
+}
+
+export async function createAndPublishForm(
+  title: string,
+  category: "PATIENT_INTAKE" | "CLINICAL_INTAKE" | "CONSENT",
+  document: FormBuilderDocument,
+): Promise<FormBuilderDocument> {
+  const res = await api.post<FormBuilderDocument>(
+    "/clinic/forms/draft/publish",
+    {
+      title,
+      category,
+      document,
+    },
+  );
+  if (!res.success || !res.data) {
+    throw new Error(res.message || "Failed to publish form.");
+  }
   return res.data;
 }
 

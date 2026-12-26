@@ -37,12 +37,24 @@ export class FormsController {
     return apiSuccess(await this.forms.list(query, this.user(request)));
   }
 
-  @Post()
-  @ApiOperation({ summary: "Create a clinic form draft" })
-  async create(@Body() body: CreateFormDto, @Req() request: ClinicRequest) {
+  @Post("draft")
+  @ApiOperation({ summary: "Create a clinic form draft with its content" })
+  async createDraft(
+    @Body()
+    body: {
+      title: string;
+      category: CreateFormDto["category"];
+      document: Record<string, unknown>;
+    },
+    @Req() request: ClinicRequest,
+  ) {
     return apiSuccess(
-      await this.forms.create(body, this.user(request)),
-      "Form created",
+      await this.forms.createDraft(
+        { title: body.title, category: body.category },
+        this.user(request),
+        body.document as never,
+      ),
+      "Draft saved",
     );
   }
 
@@ -72,6 +84,27 @@ export class FormsController {
     return apiSuccess(
       await this.forms.saveDraft(formId, document as never, this.user(request)),
       "Draft saved",
+    );
+  }
+
+  @Post("draft/publish")
+  @ApiOperation({ summary: "Create and publish a clinic form" })
+  async createAndPublish(
+    @Body()
+    body: {
+      title: string;
+      category: CreateFormDto["category"];
+      document: Record<string, unknown>;
+    },
+    @Req() request: ClinicRequest,
+  ) {
+    return apiSuccess(
+      await this.forms.createAndPublish(
+        { title: body.title, category: body.category },
+        this.user(request),
+        body.document as never,
+      ),
+      "Form published",
     );
   }
 

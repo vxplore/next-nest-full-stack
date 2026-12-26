@@ -236,8 +236,8 @@ export default function OnboardingForm() {
       return;
     }
 
-    if (details.password.length < 12) {
-      setError("Choose a password with at least 12 characters.");
+    if (details.password.length < 6) {
+      setError("Choose a password with at least 6 characters.");
       return;
     }
 
@@ -589,7 +589,7 @@ export default function OnboardingForm() {
                     id="password"
                     label="Initial password"
                     type="password"
-                    placeholder="At least 12 characters"
+                    placeholder="At least 6 characters"
                     value={details.password}
                     onChange={(value) => updateField("password", value)}
                     required
@@ -918,7 +918,7 @@ function Field({
                 ? "new-password"
                 : undefined
         }
-        minLength={id === "password" ? 12 : undefined}
+        minLength={id === "password" ? 6 : undefined}
         maxLength={id === "password" ? 72 : undefined}
         onChange={(event) => onChange(event.target.value)}
         className="h-11 w-full rounded-md border border-border bg-surface px-3.5 text-sm text-ink placeholder:text-subtle transition-colors focus:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-link"

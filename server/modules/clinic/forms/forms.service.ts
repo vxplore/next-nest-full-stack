@@ -219,20 +219,12 @@ export class FormsService {
           category: dto.category ?? FormCategory.PATIENT_INTAKE,
           ...this.actor(user),
           translations: {
-            create: [
-              {
-                uid: createUid(),
-                locale: "en",
-                title,
-                description: dto.description ?? null,
-              },
-              {
-                uid: createUid(),
-                locale: "es",
-                title,
-                description: dto.description ?? null,
-              },
-            ],
+            create: ["en", "es"].map((locale) => ({
+              uid: createUid(),
+              locale,
+              title,
+              description: dto.description ?? null,
+            })),
           },
           versions: {
             create: {
@@ -245,11 +237,37 @@ export class FormsService {
             },
           },
         },
-        include: { versions: true },
       });
       return created;
     });
     return this.builder(form.uid, user);
+  }
+
+  async createDraft(
+    dto: CreateFormDto,
+    user: ClinicUser,
+    document: BuilderInput,
+  ) {
+    const form = await this.create(dto, user);
+    return this.saveDraft(
+      form.id,
+      { ...document, title: dto.title.trim() },
+      user,
+    );
+  }
+
+  async createAndPublish(
+    dto: CreateFormDto,
+    user: ClinicUser,
+    document: BuilderInput,
+  ) {
+    const form = await this.create(dto, user);
+    await this.saveDraft(
+      form.id,
+      { ...document, title: dto.title.trim() },
+      user,
+    );
+    return this.publish(form.id, user);
   }
 
   private async findForm(formId: string, user: ClinicUser) {

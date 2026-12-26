@@ -2,9 +2,18 @@ import { api } from "../client";
 
 export type FormsTab =
   "patient_intakes" | "clinical_intakes" | "consents" | "submissions";
+export type FormCategory = "PATIENT_INTAKE" | "CLINICAL_INTAKE" | "CONSENT";
+
+export function formCategoryFromTab(tab: FormsTab): FormCategory {
+  return tab === "clinical_intakes"
+    ? "CLINICAL_INTAKE"
+    : tab === "consents"
+      ? "CONSENT"
+      : "PATIENT_INTAKE";
+}
 export type FormsLibraryRow = {
   id: string;
-  category: "PATIENT_INTAKE" | "CLINICAL_INTAKE" | "CONSENT";
+  category: FormCategory;
   title: string;
   name: string;
   locales: string[];
@@ -63,16 +72,10 @@ export async function deleteForm(formId: string): Promise<void> {
   }
 }
 
-export async function createForm(
+export async function createFormShell(
   title: string,
-  tab: FormsTab,
-): Promise<string> {
-  const category =
-    tab === "clinical_intakes"
-      ? "CLINICAL_INTAKE"
-      : tab === "consents"
-        ? "CONSENT"
-        : "PATIENT_INTAKE";
+  category: FormCategory,
+): Promise<{ id: string }> {
   const response = await api.post<{ id: string }>("/clinic/forms", {
     title,
     category,
@@ -80,5 +83,5 @@ export async function createForm(
   if (!response.success || !response.data?.id) {
     throw new Error(response.message || "Failed to create form.");
   }
-  return response.data.id;
+  return response.data;
 }
