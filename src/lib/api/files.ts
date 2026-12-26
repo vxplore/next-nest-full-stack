@@ -31,6 +31,45 @@ export type OrganizationFileItem = {
   updated_at: string;
 };
 
+export type GlobalFileUploadResponse = {
+  uid: string;
+  originalFilename: string;
+  storedFilename: string;
+  mimeType: string;
+  fileSize: number;
+  folder: "pdf" | "images" | "documents";
+  storageKey: string;
+  status: string;
+  storageProvider: "LOCAL" | "S3";
+  ownershipToken: string;
+};
+
+export async function uploadGlobalFile(
+  file: File,
+  idempotencyKey?: string,
+): Promise<GlobalFileUploadResponse> {
+  const formData = new FormData();
+  formData.append("file", file);
+  if (idempotencyKey) {
+    formData.append("idempotencyKey", idempotencyKey);
+  }
+
+  const response = await fetch("/api/files/upload", {
+    method: "POST",
+    body: formData,
+    credentials: "include",
+  });
+  const payload = (await response.json()) as {
+    success: boolean;
+    message?: string;
+    data?: GlobalFileUploadResponse;
+  };
+  if (!response.ok || !payload.success || !payload.data) {
+    throw new Error(payload.message || "Unable to upload file.");
+  }
+  return payload.data;
+}
+
 export async function uploadTemporaryFile(
   file: File,
   idempotencyKey?: string,

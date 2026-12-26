@@ -99,3 +99,28 @@ export function buildOrganizationImageKey(
     `uploads/organizations/${folder}/images/${sanitizeStorageFilename(filename)}`,
   );
 }
+
+export type GlobalUploadFolder = "pdf" | "images" | "documents";
+
+export function resolveGlobalUploadFolder(
+  mimeType: string,
+): GlobalUploadFolder {
+  const normalized = mimeType.trim().toLowerCase();
+  if (normalized === "application/pdf") {
+    return "pdf";
+  }
+  if (normalized.startsWith("image/")) {
+    return "images";
+  }
+  return "documents";
+}
+
+export function buildGlobalUploadKey(
+  mimeType: string,
+  filename: string,
+): string {
+  const folder = resolveGlobalUploadFolder(mimeType);
+  return normalizeStorageKey(
+    `uploads/global/${folder}/${sanitizeStorageFilename(filename)}`,
+  );
+}

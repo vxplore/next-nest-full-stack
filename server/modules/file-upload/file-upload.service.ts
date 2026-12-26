@@ -18,10 +18,12 @@ import { createUid, withUidRetry } from "../../common/uid";
 import { PrismaService } from "../prisma/prisma.service";
 import {
   buildCenterAssetKey,
+  buildGlobalUploadKey,
   buildOnboardingDocumentKey,
   buildOrganizationDocumentKey,
   buildOrganizationImageKey,
   buildTempKey,
+  resolveGlobalUploadFolder,
   sanitizeStorageFilename,
 } from "../storage/storage-keys";
 import { STORAGE_PROVIDER, StorageProvider } from "../storage/storage.provider";
@@ -87,11 +89,10 @@ export class FileUploadService {
     return hours * 60 * 60 * 1000;
   }
 
-  async uploadTemporary(
-    file: UploadedFileInput | undefined,
-    actor: FileActorContext = {},
-    idempotencyKey?: string,
-  ) {
+  private validateUploadedFile(file: UploadedFileInput | undefined): {
+    file: UploadedFileInput;
+    mimeType: string;
+  } {
     if (!file || !file.buffer || file.size <= 0) {
       throw new BadRequestException("A non-empty file is required.");
     }
@@ -106,10 +107,109 @@ export class FileUploadService {
         `Unsupported file type: ${file.mimetype || "unknown"}`,
       );
     }
+    return { file, mimeType };
+  }
+
+  async uploadGlobal(
+    inputFile: UploadedFileInput | undefined,
+    actor: FileActorContext = {},
+    idempotencyKey?: string,
+  ) {
+    const { file, mimeType } = this.validateUploadedFile(inputFile);
+    const folder = resolveGlobalUploadFolder(mimeType);
 
     const normalizedIdempotencyKey = idempotencyKey?.trim() || undefined;
     if (normalizedIdempotencyKey) {
-      const existing = await this.prisma.file_upload.findUnique({
+      const existing = await this.prisma.document.findUnique({
+        where: { idempotency_key: normalizedIdempotencyKey },
+      });
+      if (existing && existing.status !== FileUploadStatus.DELETED) {
+        return {
+          uid: existing.uid,
+          originalFilename: existing.original_filename,
+          storedFilename: existing.stored_filename,
+          mimeType: existing.mime_type,
+          fileSize: existing.file_size,
+          folder: resolveGlobalUploadFolder(existing.mime_type),
+          storageKey: existing.storage_key,
+          status: existing.status,
+          storageProvider: existing.storage_provider,
+          ownershipToken: "",
+        };
+      }
+    }
+
+    const uid = createUid();
+    const safeOriginal = sanitizeStorageFilename(file.originalname);
+    const storedFilename = `${uid}-${safeOriginal}`;
+    const storageKey = buildGlobalUploadKey(mimeType, storedFilename);
+    const ownershipToken = randomBytes(24).toString("hex");
+    const ownershipTokenHash = sha256Hex(ownershipToken);
+    const checksum = sha256Hex(file.buffer);
+    const providerType =
+      this.storageProvider.providerName === "S3"
+        ? StorageProviderType.S3
+        : StorageProviderType.LOCAL;
+
+    await this.storageProvider.upload({
+      key: storageKey,
+      body: file.buffer,
+      mimeType,
+      metadata: { uploadUid: uid, folder },
+    });
+
+    try {
+      const created = await withUidRetry(() =>
+        this.prisma.document.create({
+          data: {
+            uid,
+            original_filename: file.originalname.slice(0, 255),
+            stored_filename: storedFilename,
+            mime_type: mimeType,
+            file_size: file.size,
+            storage_provider: providerType,
+            storage_key: storageKey,
+            permanent_storage_key: storageKey,
+            status: FileUploadStatus.ACTIVE,
+            uploaded_by: actor.actorUid ?? null,
+            uploaded_by_type: actor.actorType ?? "CUSTOMER",
+            organization_uid: actor.organizationUid ?? null,
+            ownership_token_hash: ownershipTokenHash,
+            idempotency_key: normalizedIdempotencyKey ?? null,
+            checksum,
+            expires_at: null,
+          },
+        }),
+      );
+
+      return {
+        uid: created.uid,
+        originalFilename: created.original_filename,
+        storedFilename: created.stored_filename,
+        mimeType: created.mime_type,
+        fileSize: created.file_size,
+        folder,
+        storageKey: created.storage_key,
+        status: created.status,
+        storageProvider: created.storage_provider,
+        ownershipToken,
+      };
+    } catch (error) {
+      await this.storageProvider.delete(storageKey).catch(() => undefined);
+      throw error;
+    }
+  }
+
+  async uploadTemporary(
+    inputFile: UploadedFileInput | undefined,
+    actor: FileActorContext = {},
+    idempotencyKey?: string,
+  ) {
+    const { file, mimeType } = this.validateUploadedFile(inputFile);
+
+    const normalizedIdempotencyKey = idempotencyKey?.trim() || undefined;
+    if (normalizedIdempotencyKey) {
+      const existing = await this.prisma.document.findUnique({
         where: { idempotency_key: normalizedIdempotencyKey },
       });
       if (existing && existing.status !== FileUploadStatus.DELETED) {
@@ -149,7 +249,7 @@ export class FileUploadService {
 
     try {
       const created = await withUidRetry(() =>
-        this.prisma.file_upload.create({
+        this.prisma.document.create({
           data: {
             uid,
             original_filename: file.originalname.slice(0, 255),
@@ -224,7 +324,7 @@ export class FileUploadService {
   }
 
   async deleteTemporary(uid: string, actor: FileActorContext) {
-    const record = await this.prisma.file_upload.findUnique({ where: { uid } });
+    const record = await this.prisma.document.findUnique({ where: { uid } });
     if (!record || record.status === FileUploadStatus.DELETED) {
       throw new NotFoundException("Temporary file upload not found.");
     }
@@ -240,7 +340,7 @@ export class FileUploadService {
     }
 
     await this.prisma.$transaction(async (tx) => {
-      await tx.file_upload.update({
+      await tx.document.update({
         where: { uid: record.uid },
         data: { status: FileUploadStatus.DELETING },
       });
@@ -271,7 +371,7 @@ export class FileUploadService {
     );
     if (uniqueUids.length === 0) return [];
 
-    const records = await tx.file_upload.findMany({
+    const records = await tx.document.findMany({
       where: { uid: { in: uniqueUids } },
     });
     if (records.length !== uniqueUids.length) {
@@ -303,7 +403,7 @@ export class FileUploadService {
         record.stored_filename,
       );
 
-      await tx.file_upload.update({
+      await tx.document.update({
         where: { uid: record.uid },
         data: {
           onboarding_application_uid: params.applicationUid,
@@ -336,7 +436,7 @@ export class FileUploadService {
       organizationUid: string;
     },
   ) {
-    const files = await tx.file_upload.findMany({
+    const files = await tx.document.findMany({
       where: {
         onboarding_application_uid: params.applicationUid,
         status: {
@@ -374,7 +474,7 @@ export class FileUploadService {
         },
       });
 
-      await tx.file_upload.update({
+      await tx.document.update({
         where: { uid: file.uid },
         data: {
           organization_uid: params.organizationUid,
@@ -415,7 +515,7 @@ export class FileUploadService {
     const targetKeys = new Map<string, string>();
     if (uniqueUids.length === 0) return targetKeys;
 
-    const records = await tx.file_upload.findMany({
+    const records = await tx.document.findMany({
       where: { uid: { in: uniqueUids } },
     });
     if (records.length !== uniqueUids.length) {
@@ -465,7 +565,7 @@ export class FileUploadService {
                 params.organizationName,
               );
 
-      await tx.file_upload.update({
+      await tx.document.update({
         where: { uid: record.uid },
         data: {
           organization_uid: params.organizationUid,
@@ -493,7 +593,7 @@ export class FileUploadService {
 
   async cleanupExpiredUploads() {
     const now = new Date();
-    const expired = await this.prisma.file_upload.findMany({
+    const expired = await this.prisma.document.findMany({
       where: {
         status: FileUploadStatus.TEMPORARY,
         expires_at: { lte: now },
@@ -507,7 +607,7 @@ export class FileUploadService {
 
     await this.prisma.$transaction(async (tx) => {
       for (const file of expired) {
-        await tx.file_upload.update({
+        await tx.document.update({
           where: { uid: file.uid },
           data: { status: FileUploadStatus.EXPIRED },
         });
@@ -527,7 +627,7 @@ export class FileUploadService {
   }
 
   async getSignedDownloadUrl(uid: string, actor: FileActorContext) {
-    const record = await this.prisma.file_upload.findUnique({ where: { uid } });
+    const record = await this.prisma.document.findUnique({ where: { uid } });
     if (
       !record ||
       record.status === FileUploadStatus.DELETED ||
@@ -566,7 +666,7 @@ export class FileUploadService {
       );
     }
 
-    const items = await this.prisma.file_upload.findMany({
+    const items = await this.prisma.document.findMany({
       where: {
         organization_uid: organizationUid,
         status: { notIn: [FileUploadStatus.DELETED, FileUploadStatus.EXPIRED] },

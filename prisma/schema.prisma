@@ -179,20 +179,6 @@ enum FormSubmissionStatus {
   EXPIRED
 }
 
-enum DocumentOwnerScope {
-  patient
-  provider
-  center
-  organization
-}
-
-enum DocumentActorType {
-  system
-  patient
-  provider
-  admin
-}
-
 model admin {
   id            Int               @id @default(autoincrement())
   uid           String            @unique @default(uuid())
@@ -320,7 +306,7 @@ model onboarding_application {
   events                onboarding_event[]
   provisioning_attempts onboarding_provisioning_attempt[]
   invitations           organization_user_invitation[]
-  file_uploads          file_upload[]
+  file_uploads          document[]
 
   @@index([initiated_by_platform_admin_uid])
   @@index([existing_central_account_uid])
@@ -455,7 +441,7 @@ model organization {
   forms                     form[]
   formVersions              form_version[]
   formSubmissions           form_submission[]
-  file_uploads              file_upload[]
+  file_uploads              document[]
   centerServiceModels       center_service_model[]
 
   // Composite key is used by child relations to enforce tenant consistency.
@@ -1296,46 +1282,6 @@ model form_submission {
   @@index([status, last_activity_at])
 }
 
-model document {
-  id  Int    @id @default(autoincrement())
-  uid String @unique @default(nanoid(8))
-
-  central_account_uid String?
-  organization_uid    String?
-  center_uid          String?
-
-  owner_scope  DocumentOwnerScope
-  patient_uid  String?
-  provider_uid String?
-
-  storage_provider   String  @db.VarChar(50)
-  opaque_storage_key String  @unique @db.VarChar(512)
-  original_filename  String  @db.VarChar(255)
-  checksum           String? @db.VarChar(128)
-  size               Int // bytes
-  mime_type          String  @db.VarChar(127)
-
-  status          Status    @default(ACTIVE)
-  retention_until DateTime? @db.Timestamptz(6)
-  legal_hold      Boolean   @default(false)
-
-  created_by           String?
-  created_by_user_type DocumentActorType
-  updated_by           String?
-  updated_by_user_type DocumentActorType?
-  created_at           DateTime           @default(now()) @db.Timestamptz(6)
-  updated_at           DateTime           @updatedAt @db.Timestamptz(6)
-
-  @@index([central_account_uid])
-  @@index([organization_uid])
-  @@index([center_uid])
-  @@index([patient_uid])
-  @@index([provider_uid])
-  @@index([owner_scope])
-  @@index([status])
-  @@map("document")
-}
-
 model form_answer {
   id             Int             @id @default(autoincrement())
   uid            String          @unique @default(uuid())
@@ -1386,7 +1332,7 @@ enum FileOutboxStatus {
   FAILED
 }
 
-model file_upload {
+model document {
   id  Int    @id @default(autoincrement())
   uid String @unique @default(uuid())
 
@@ -1428,7 +1374,7 @@ model file_upload {
   @@index([onboarding_application_uid])
   @@index([organization_uid])
   @@index([expires_at])
-  @@map("file_upload")
+  @@map("document")
 }
 
 model file_storage_outbox {
@@ -1436,7 +1382,7 @@ model file_storage_outbox {
   uid String @unique @default(uuid())
 
   file_upload_uid String
-  file_upload     file_upload @relation(fields: [file_upload_uid], references: [uid], onDelete: Cascade)
+  document        document @relation(fields: [file_upload_uid], references: [uid], onDelete: Cascade)
 
   operation       FileOutboxOperation
   source_provider StorageProviderType

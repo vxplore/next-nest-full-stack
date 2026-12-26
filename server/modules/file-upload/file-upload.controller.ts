@@ -33,6 +33,7 @@ import { SameOriginGuard } from "../admin/auth/same-origin.guard";
 import { ClinicAuthService } from "../clinic/auth/clinic-auth.service";
 import {
   FileUidParamDto,
+  GlobalUploadResponseDto,
   OrganizationUidParamDto,
   TempUploadResponseDto,
   UploadTempFileBodyDto,
@@ -112,6 +113,41 @@ export class FileUploadController {
     return actor;
   }
 
+  // global file upload (stores PDFs in pdf/ and images in images/)
+  @Post("upload")
+  @UseInterceptors(FileInterceptor("file"))
+  @ApiConsumes("multipart/form-data")
+  @ApiOperation({
+    summary:
+      "Global file upload (stores PDFs in pdf/ folder and images in images/ folder)",
+  })
+  @ApiBody({
+    schema: {
+      type: "object",
+      required: ["file"],
+      properties: {
+        file: { type: "string", format: "binary" },
+        idempotencyKey: { type: "string" },
+      },
+    },
+  })
+  @ApiOkResponse({ type: GlobalUploadResponseDto })
+  async uploadGlobal(
+    @UploadedFile() file: UploadedFileInput | undefined,
+    @Body(new ValidationPipe({ transform: true, whitelist: true }))
+    body: UploadTempFileBodyDto,
+    @Req() request: Request,
+  ) {
+    const actor = await this.resolveOptionalActor(request);
+    const result = await this.fileUploadService.uploadGlobal(
+      file,
+      actor,
+      body.idempotencyKey,
+    );
+    return apiSuccess(result, "File uploaded successfully.");
+  }
+
+  // upload temporary files
   @Post("temp")
   @UseInterceptors(FileInterceptor("file"))
   @ApiConsumes("multipart/form-data")
@@ -142,6 +178,7 @@ export class FileUploadController {
     return apiSuccess(result, "Temporary file uploaded.");
   }
 
+  // Delete temporary uploaded file
   @Delete("temp/:uid")
   @ApiOperation({ summary: "Delete a temporary uploaded file" })
   @ApiHeader({
@@ -163,6 +200,7 @@ export class FileUploadController {
     return apiSuccess(result, "Temporary file deleted.");
   }
 
+  // get single download file
   @Get(":uid/download-url")
   @ApiOperation({ summary: "Get a signed download URL for a file" })
   @ApiHeader({ name: "x-upload-token", required: false })
@@ -180,6 +218,7 @@ export class FileUploadController {
     return apiSuccess(result);
   }
 
+  // oganization belongs files
   @Get("organization/:organizationUid")
   @ApiOperation({ summary: "List files belonging to an organization" })
   async listOrganizationFiles(
@@ -198,6 +237,7 @@ export class FileUploadController {
     return apiSuccess(result);
   }
 
+  // failed storage outbox jobs
   @Post("admin/outbox/retry")
   @UseGuards(SameOriginGuard, AdminAuthGuard)
   @ApiCookieAuth("platform_admin_access")
@@ -207,6 +247,7 @@ export class FileUploadController {
     return apiSuccess(result, "Outbox retry completed.");
   }
 
+  // clear expired temporary uploads
   @Post("admin/cleanup-expired")
   @UseGuards(SameOriginGuard, AdminAuthGuard)
   @ApiCookieAuth("platform_admin_access")
@@ -216,3 +257,5 @@ export class FileUploadController {
     return apiSuccess(result, "Expired temporary uploads cleaned up.");
   }
 }
+
+//
