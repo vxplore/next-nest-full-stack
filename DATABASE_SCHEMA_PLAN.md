@@ -18,7 +18,7 @@ The fixed pharmacy relationships below use `admin.uid` in the current Prisma imp
 
 ## Tenant scope convention
 
-The tenant columns below describe a proposed design, not proof of implementation. Center-scoped records require `central_account_uid`, `organization_uid`, and `center_uid`. Account- and organization-scoped records carry only applicable levels. Platform-shared providers, pharmacies, patient portal accounts and reference data do not belong to one center. Organization-owned forms and programs require account and organization UIDs; platform-owned records leave them empty.
+The tenant columns below describe a proposed design, not proof of implementation. Center-scoped records require `central_account_uid`, `organization_uid`, and `center_uid`. Account- and organization-scoped records carry only applicable levels. Platform-shared providers, pharmacies, patient portal accounts and reference data do not belong to one center. Organization-owned forms and programs require account and organization UIDs; center-owned forms require all three tenant UIDs; platform-owned records leave them empty.
 
 Optional tenant UIDs on onboarding, finance, document, notification and integration records represent context when there is one applicable tenant. A platform-level or cross-tenant record may not have one tenant; related allocations and source records retain their own scope. A null tenant UID must never grant access to every tenant. Authorize access using the authenticated actor and authoritative relationships.
 
@@ -819,7 +819,8 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | uid                   | F01               |
 | central_account_uid?  | CA01              |
 | organization_uid?     | ORG01             |
-| owner_type            | ORGANIZATION      |
+| center_uid?           | C01               |
+| owner_type            | CENTER            |
 | category              | PATIENT_INTAKE    |
 | status                | active            |
 | created_by            | -                 |
@@ -838,6 +839,7 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | uid                   | FV01                                  |
 | central_account_uid?  | CA01                                  |
 | organization_uid?     | ORG01                                 |
+| center_uid?           | C01                                   |
 | form_uid              | F01                                   |
 | version_no            | 1                                     |
 | schema_json           | {schema_version: 1, sections: [...]}  |
@@ -855,7 +857,7 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 
 **Conditions and safety:** Validate stable keys, input types, option values, layout, supported JSON schema version, operators, dependency references and cycles before publishing. Support conditions based on answers and approved patient facts such as age or gender, with explicit behavior for missing or declined values. Do not infer clinical facts from gender. Evaluate visibility and required rules on both the client and server, and define what happens to answers when questions become hidden. Clinical screening is separate from visibility logic and requires approved rules and review; avoid executable code in JSON.
 
-**Current implementation gap:** Prisma currently uses structured question and answer tables and an optional `schema_snapshot` written at publication. JSON-only drafts, patient answer storage, conditional rendering and the transition from existing data require a separate implementation and migration; this plan change does not alter Prisma or existing APIs. Prisma also directly links a form version to an optional program version, while the planned `program_form_requirement` supports separate program requirements; reconcile those relationships during implementation.
+**Current implementation gap:** Prisma currently uses structured question and answer tables and an optional `schema_snapshot` written at publication. JSON-only drafts, patient answer storage, conditional rendering and the transition from existing data require a separate implementation and migration; this plan change does not alter Prisma or existing APIs. Prisma also directly links a form version to an optional program version, while the planned `program_form_requirement` supports separate program requirements; reconcile those relationships during implementation. Center ownership and `center_uid` on forms and versions are planned and also require Prisma and authorization changes.
 
 ### form_translation
 
@@ -893,6 +895,8 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | updated_by_user_type? | —                 |
 | created_at            | 2026-12-12T00:00Z |
 
+**Rules:** `center_uid` and `form_version_uid` reference their respective `uid` columns. A center can enable an eligible platform form, a form owned by its organization, or its own center-owned form. It cannot enable another center's private form. This record manages availability of a particular version; the form's `owner_type` and tenant UIDs define ownership.
+
 ### program_form_requirement
 
 **Usage:** Identifies forms required for a program.
@@ -914,7 +918,7 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | updated_by_user_type? | —                 |
 | created_at            | 2026-12-12T00:00Z |
 
-**Tenant and ownership rules:** `form.owner_type` is `PLATFORM` or `ORGANIZATION`. Platform forms have no tenant UIDs; organization forms require both account and organization UIDs. Program versions, form versions and program form requirements inherit their parent program's or form's tenant scope. Center-scoped program and form records require all three tenant UIDs. Validate that every organization belongs to the account and every center belongs to that organization and account; child scope must match its parent. A center may use a platform-shared record or a record owned by its own organization, never another organization's private record. Whether and how a shared record is published to a center remains to be defined.
+**Tenant and ownership rules:** `form.owner_type` is `PLATFORM`, `ORGANIZATION` or `CENTER`. A platform form has no tenant UIDs; an organization form requires its account and organization UIDs and has no center UID; a center form requires all three matching tenant UIDs. `form_version` inherits the form's exact ownership scope. Program versions and program requirements inherit their parent program's scope; a center-private form must not become a requirement for other centers through a shared program. Validate that every organization belongs to the account and every center belongs to that organization and account. Authorize use and editing by actor and scope; a null tenant UID does not grant access. A center may use eligible platform forms, its organization's forms and its own center-private forms, never another center's or organization's private form. Confirm how shared form versions are published and made available to centers.
 
 ### treatment_case
 
