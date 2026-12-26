@@ -885,7 +885,62 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | created_at       | 2026-12-12T00:00Z |
 | updated_at       | 2026-12-12T00:00Z |
 
-**Rules:** `form_version_uid` references `form_version.uid`; the question inherits its version's ownership. Supported types follow Prisma's `FormQuestionType`. Define validated conditional-display rules separately from screening actions, including behavior for unknown answers. Published versions and the questions shown to a patient must remain reproducible; current Prisma relations alone do not enforce immutability.
+**Rules:** `form_version_uid` references `form_version.uid`; the question inherits its version's ownership. Supported types follow Prisma's `FormQuestionType`. Conditional display is described by the proposed logic tables below, separately from screening actions. Published versions and the questions shown to a patient must remain reproducible; current Prisma relations alone do not enforce immutability.
+
+### form_question_logic — proposed
+
+**Usage:** Defines a conditional visibility or required rule for a target question in one form version.
+
+| Column               | Example value     |
+| -------------------- | ----------------- |
+| id                   | 1                 |
+| uid                  | QLOG0001          |
+| form_version_uid     | FV01              |
+| target_question_uid  | FQ02              |
+| effect               | SHOW_WHEN         |
+| created_at           | 2026-12-26T10:00Z |
+| updated_at           | 2026-12-26T10:00Z |
+
+**Rules:** Both UIDs reference their tables' `uid` columns and the target must belong to the specified form version. Allowed effects are `SHOW_WHEN` and `REQUIRE_WHEN`: a question with `SHOW_WHEN` is hidden unless its rule matches; a question with `REQUIRE_WHEN` is required only when visible and its rule matches. Without a visibility rule, the question is visible; without a required rule, use the question's `required` value. Allow at most one rule per target and effect. A hidden question is never required. A rule belongs to the form version and inherits its ownership; it does not grant patient or clinical permissions.
+
+### form_question_condition_group — proposed
+
+**Usage:** Groups conditions for one question logic rule using `ALL` or `ANY` matching.
+
+| Column             | Example value |
+| ------------------ | ------------- |
+| id                 | 1             |
+| uid                | QGRP0001      |
+| question_logic_uid | QLOG0001      |
+| parent_group_uid?  | —             |
+| match_type         | ALL           |
+| sort_order         | 0             |
+
+**Rules:** `question_logic_uid` references `form_question_logic.uid`; `parent_group_uid` optionally references another group's `uid`. Every logic rule has exactly one root group with no parent. A child group must belong to the same rule. `ALL` requires every child condition or group to match; `ANY` requires at least one. Groups must contain at least one condition or child group and cannot form a cycle. Nested groups allow combinations such as `(A AND B) OR C`. Validate this structure before publishing.
+
+### form_question_condition — proposed
+
+**Usage:** Compares a source question's answer to an expected value within a condition group.
+
+| Column                | Example value |
+| --------------------- | ------------- |
+| id                    | 1             |
+| uid                   | QCON0001      |
+| condition_group_uid   | QGRP0001      |
+| source_question_uid   | FQ01          |
+| operator              | EQUALS        |
+| expected_value?       | "FQO01"       |
+| sort_order            | 0             |
+
+**Rules:** `condition_group_uid` references `form_question_condition_group.uid`; `source_question_uid` references `form_question.uid`. The source and target must belong to the same form version. `expected_value` is JSON: for choice questions store the selected option UID (or an array of option UIDs for a multi-value operator); for number, date or text questions store a value of the appropriate type. The example `"FQO01"` represents the option labelled Yes. Verify that referenced options belong to the source question.
+
+Proposed operators include `EQUALS`, `NOT_EQUALS`, `INCLUDES`, `GREATER_THAN`, `LESS_THAN`, `IS_ANSWERED` and `IS_UNANSWERED`. Validate allowed operators and value types against the source question type. `IS_ANSWERED` and `IS_UNANSWERED` require no expected value. Define how to compare dates and normalized text before implementation.
+
+**Conditional rendering example:** Question FQ01 asks “Have you had a previous consultation?” Question FQ02 asks “When was it?” The rule above displays FQ02 only when FQ01's answer is the Yes option FQO01.
+
+**Execution and history:** Evaluate rules consistently in the patient interface and backend. For an unanswered or hidden source, comparisons do not match; `IS_UNANSWERED` can explicitly test the absence of an answer. Validate submitted answers against the server-calculated visible and required questions. Decide whether an answer is cleared or retained as inactive when its question becomes hidden; do not use an inactive answer in screening or submission decisions. Reject circular question dependencies and invalid or cross-version references. Preserve the rules in the published version and snapshot, and record the version and language shown to the patient.
+
+**Current implementation gap:** These three tables and conditional evaluation are proposed, not implemented in Prisma or the form renderer. The current draft save recreates question and option UIDs, so preserve stable references or remap and validate all conditions atomically before supporting them. Publishing, submission and screening must use the same frozen rule version.
 
 ### form_question_translation
 
