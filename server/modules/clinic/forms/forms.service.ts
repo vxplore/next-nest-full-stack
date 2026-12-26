@@ -312,6 +312,13 @@ export class FormsService {
       organization_uid: user.organizationUid,
     };
   }
+  private organizationFormScope(user: ClinicUser): Prisma.formWhereInput {
+    return {
+      owner_type: FormOwnerType.ORGANIZATION,
+      ...this.scope(user),
+      OR: [{ center_uid: user.centerUid }, { center_uid: null }],
+    };
+  }
   private actor(user: ClinicUser) {
     return {
       created_by: user.uid,
@@ -339,7 +346,7 @@ export class FormsService {
       status: Status.ACTIVE,
       OR: [
         { owner_type: FormOwnerType.PLATFORM },
-        { owner_type: FormOwnerType.ORGANIZATION, ...this.scope(user) },
+        this.organizationFormScope(user),
       ],
     };
     const where: Prisma.formWhereInput = {
@@ -455,6 +462,7 @@ export class FormsService {
           organization_uid: user.organizationUid,
           owner_type: FormOwnerType.ORGANIZATION,
           category: dto.category ?? FormCategory.PATIENT_INTAKE,
+          center_uid: user.centerUid,
           ...this.actor(user),
           translations: {
             create: ["en", "es"].map((locale) => ({
@@ -521,7 +529,7 @@ export class FormsService {
         status: Status.ACTIVE,
         OR: [
           { owner_type: FormOwnerType.PLATFORM },
-          { owner_type: FormOwnerType.ORGANIZATION, ...this.scope(user) },
+          this.organizationFormScope(user),
         ],
       },
       include: {
@@ -540,8 +548,7 @@ export class FormsService {
       where: {
         uid: formId,
         status: Status.ACTIVE,
-        owner_type: FormOwnerType.ORGANIZATION,
-        ...this.scope(user),
+        ...this.organizationFormScope(user),
       },
       include: {
         versions: {

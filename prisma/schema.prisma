@@ -464,6 +464,7 @@ model center {
   centerPrograms            center_program[]
   centerProgramPlans        center_program_plan[]
   centerProgramPlanVersions center_program_plan_version[]
+  forms                     form[]
   formSubmissions           form_submission[]
   centerServiceModels       center_service_model[]
 
@@ -1049,6 +1050,8 @@ model form {
   central_account              central_account? @relation(fields: [central_account_uid], references: [uid], onDelete: Restrict)
   organization_uid             String?
   organization                 organization?    @relation(fields: [organization_uid, central_account_uid], references: [uid, central_account_uid], onDelete: Restrict)
+  center_uid                   String?
+  center                       center?          @relation(fields: [center_uid, organization_uid, central_account_uid], references: [uid, organization_uid, central_account_uid], onDelete: Restrict)
   owner_type                   FormOwnerType
   category                     FormCategory     @default(PATIENT_INTAKE)
   slug                         String?
@@ -1067,6 +1070,7 @@ model form {
 
   @@index([central_account_uid])
   @@index([organization_uid])
+  @@index([center_uid])
   @@index([owner_type, category, status])
 }
 
@@ -1146,7 +1150,7 @@ model form_submission {
   submitted_at          DateTime?
   reviewed_at           DateTime?
   expires_at            DateTime?
-  answers               form_answer[]
+  answers               Json                 @default("{}")
   created_by            String?
   created_by_user_type  CreatedByUserType?
   created_at            DateTime             @default(now())
@@ -1156,20 +1160,6 @@ model form_submission {
   @@index([form_version_uid])
   @@index([assigned_provider_uid])
   @@index([status, last_activity_at])
-}
-
-model form_answer {
-  id             Int             @id @default(autoincrement())
-  uid            String          @unique @default(uuid())
-  submission_uid String
-  submission     form_submission @relation(fields: [submission_uid], references: [uid], onDelete: Cascade)
-  question_uid   String // ID of a question in the submission's form version schema.
-  value_json     Json
-  answered_at    DateTime        @default(now())
-  updated_at     DateTime        @updatedAt
-
-  @@unique([submission_uid, question_uid])
-  @@index([question_uid])
 }
 
 // -----------------------------------------------------------------------------

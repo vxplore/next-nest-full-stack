@@ -10,6 +10,7 @@ const user = {
   uid: "user_001",
   centralAccountUid: "account_001",
   organizationUid: "organization_001",
+  centerUid: "center_001",
 };
 
 function translation(uid, locale, label, helpText = null) {
@@ -191,6 +192,44 @@ test("FormsService.builder repairs a stale conditional reference using its uniqu
   );
   assert.equal(document.items[2].displayCondition.value, "Yes");
   assert.deepEqual(document.items[2].settings, { unit: "week(s)" });
+});
+
+test("FormsService.builder scopes organization-owned forms to the active center and legacy centerless forms", async () => {
+  const form = formFixture();
+  const prisma = prismaFixture(form);
+  let where;
+  prisma.form.findFirst = async (args) => {
+    where = args.where;
+    return form;
+  };
+
+  await new FormsService(prisma).builder(form.uid, user);
+
+  assert.deepEqual(where.OR[1], {
+    owner_type: "ORGANIZATION",
+    central_account_uid: user.centralAccountUid,
+    organization_uid: user.organizationUid,
+    OR: [{ center_uid: user.centerUid }, { center_uid: null }],
+  });
+});
+
+test("FormsService.create assigns new forms to the active center", async () => {
+  const form = formFixture();
+  const prisma = prismaFixture(form);
+  let createData;
+  prisma.$transaction = async (callback) =>
+    callback({
+      form: {
+        async create({ data }) {
+          createData = data;
+          return form;
+        },
+      },
+    });
+
+  await new FormsService(prisma).create({ title: "Center intake" }, user);
+
+  assert.equal(createData.center_uid, user.centerUid);
 });
 
 test("FormsService.saveDraft persists the full editor schema and conditional answer values as version JSON", async () => {
