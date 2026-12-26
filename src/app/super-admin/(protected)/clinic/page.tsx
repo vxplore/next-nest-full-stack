@@ -335,31 +335,31 @@ export default function CenterPage() {
                   <Table.Tr key={center.uid}>
                     <Table.Td>
                       <Text fw={600}>{center.name}</Text>
-                      <Text c="dimmed" size="xs">
+                      {/* <Text c="dimmed" size="xs">
                         {center.uid}
-                      </Text>
-                      {center.code && (
+                      </Text> */}
+                      {/* {center.code && (
                         <Text c="dimmed" size="xs">
                           Code: {center.code}
                         </Text>
-                      )}
+                      )} */}
                     </Table.Td>
                     <Table.Td>
                       <Text>
                         {center.central_account?.name ??
                           center.central_account_uid}
                       </Text>
-                      <Text c="dimmed" size="xs">
+                      {/* <Text c="dimmed" size="xs">
                         {center.central_account_uid}
-                      </Text>
+                      </Text> */}
                     </Table.Td>
                     <Table.Td>
                       <Text>
                         {center.organization?.name ?? center.organization_uid}
                       </Text>
-                      <Text c="dimmed" size="xs">
+                      {/* <Text c="dimmed" size="xs">
                         {center.organization_uid}
-                      </Text>
+                      </Text> */}
                     </Table.Td>
                     <Table.Td>
                       <Badge
@@ -376,7 +376,23 @@ export default function CenterPage() {
                       </Text>
                     </Table.Td>
                     <Table.Td>
-                      <Text size="sm">{center.address ?? "Not provided"}</Text>
+                      <Text size="sm">
+                        {center.address
+                          ? (() => {
+                              try {
+                                const address = JSON.parse(center.address);
+                                return (
+                                  [address.city, address.state]
+                                    .filter(Boolean)
+                                    .join(", ") || "Not provided"
+                                );
+                              } catch {
+                                return "Not provided";
+                              }
+                            })()
+                          : "Not provided"}
+                      </Text>
+
                       <Text c="dimmed" size="xs">
                         {center.timezone}
                       </Text>

@@ -19,6 +19,8 @@ import { AdminAuthGuard } from "../auth/auth.guard";
 import { ErrorResponseDto } from "../auth/dto/auth-response.dto";
 import { SameOriginGuard } from "../auth/same-origin.guard";
 import {
+  OrganizationUserAccessListQueryDto,
+  OrganizationUserAccessResponseDto,
   OrganizationUserListQueryDto,
   OrganizationUserOrganizationParamDto,
   OrganizationUserResponseDto,
@@ -26,7 +28,7 @@ import {
 import { OrganizationUserGuard } from "./organizationUser.guard";
 import { OrganizationUserService } from "./organizationUser.service";
 
-@ApiExtraModels(OrganizationUserResponseDto)
+@ApiExtraModels(OrganizationUserResponseDto, OrganizationUserAccessResponseDto)
 @ApiTags("Platform admin organization users")
 @ApiCookieAuth("platform_admin_access")
 @ApiResponse({
@@ -64,5 +66,29 @@ export class OrganizationUserController {
     @Query() query: OrganizationUserListQueryDto,
   ) {
     return apiSuccess(await this.service.list(query, params.organizationUid));
+  }
+
+  @Get("accesses")
+  @ApiOperation({
+    summary:
+      "List organization user center accesses with pagination and filters",
+  })
+  @ApiResponse({ status: 200, type: OrganizationUserAccessResponseDto })
+  async listAccesses(@Query() query: OrganizationUserAccessListQueryDto) {
+    return apiSuccess(await this.service.listAccesses(query));
+  }
+
+  @Get("accesses/by-organization/:organizationUid")
+  @ApiOperation({
+    summary: "List user center accesses associated with an organization",
+  })
+  @ApiResponse({ status: 200, type: OrganizationUserAccessResponseDto })
+  async listAccessesByOrganization(
+    @Param() params: OrganizationUserOrganizationParamDto,
+    @Query() query: OrganizationUserAccessListQueryDto,
+  ) {
+    return apiSuccess(
+      await this.service.listAccesses(query, params.organizationUid),
+    );
   }
 }

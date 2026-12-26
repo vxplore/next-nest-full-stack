@@ -65,7 +65,7 @@ export class FileOutboxService {
       },
       orderBy: [{ next_retry_at: "asc" }, { id: "asc" }],
       take: limit,
-      include: { file_upload: true },
+      include: { document: true },
     });
 
     let processed = 0;
@@ -122,7 +122,7 @@ export class FileOutboxService {
             },
           });
           if (exhausted) {
-            await tx.file_upload.update({
+            await tx.document.update({
               where: { uid: job.file_upload_uid },
               data: { status: FileUploadStatus.FAILED },
             });
@@ -148,7 +148,7 @@ export class FileOutboxService {
 
   private async executeJob(
     job: Prisma.file_storage_outboxGetPayload<{
-      include: { file_upload: true };
+      include: { document: true };
     }>,
   ): Promise<void> {
     switch (job.operation) {
@@ -177,7 +177,7 @@ export class FileOutboxService {
           ? FileUploadStatus.ATTACHED
           : FileUploadStatus.ACTIVE;
 
-        await this.prisma.file_upload.update({
+        await this.prisma.document.update({
           where: { uid: job.file_upload_uid },
           data: {
             storage_key: job.target_key,
@@ -201,11 +201,11 @@ export class FileOutboxService {
 
       case FileOutboxOperation.DELETE: {
         await this.storageProvider.delete(job.source_key);
-        await this.prisma.file_upload.update({
+        await this.prisma.document.update({
           where: { uid: job.file_upload_uid },
           data: {
             status:
-              job.file_upload.status === FileUploadStatus.EXPIRED
+              job.document.status === FileUploadStatus.EXPIRED
                 ? FileUploadStatus.EXPIRED
                 : FileUploadStatus.DELETED,
             deleted_at: new Date(),
@@ -229,7 +229,7 @@ export class FileOutboxService {
           await this.s3StorageProvider.upload({
             key: targetKey,
             body,
-            mimeType: job.file_upload.mime_type,
+            mimeType: job.document.mime_type,
           });
           const verified = await this.s3StorageProvider.exists(targetKey);
           if (!verified) {
@@ -239,7 +239,7 @@ export class FileOutboxService {
           }
         }
 
-        await this.prisma.file_upload.update({
+        await this.prisma.document.update({
           where: { uid: job.file_upload_uid },
           data: {
             storage_provider: StorageProviderType.S3,

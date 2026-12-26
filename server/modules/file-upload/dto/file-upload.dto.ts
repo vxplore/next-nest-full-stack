@@ -57,3 +57,37 @@ export class TempUploadResponseDto {
   })
   ownershipToken!: string;
 }
+
+export class GlobalUploadResponseDto {
+  @ApiProperty({ example: "a1b2c3d4" })
+  uid!: string;
+
+  @ApiProperty({ example: "license.pdf" })
+  originalFilename!: string;
+
+  @ApiProperty({ example: "a1b2c3d4-license.pdf" })
+  storedFilename!: string;
+
+  @ApiProperty({ example: "application/pdf" })
+  mimeType!: string;
+
+  @ApiProperty({ example: 102400 })
+  fileSize!: number;
+
+  @ApiProperty({ example: "pdf", enum: ["pdf", "images", "documents"] })
+  folder!: "pdf" | "images" | "documents";
+
+  @ApiProperty({ example: "uploads/global/pdf/a1b2c3d4-license.pdf" })
+  storageKey!: string;
+
+  @ApiProperty({ example: "ACTIVE" })
+  status!: string;
+
+  @ApiProperty({ example: "LOCAL" })
+  storageProvider!: string;
+
+  @ApiProperty({
+    description: "Ownership proof token for accessing the uploaded file",
+  })
+  ownershipToken!: string;
+}

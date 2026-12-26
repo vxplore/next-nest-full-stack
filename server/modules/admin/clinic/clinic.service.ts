@@ -146,19 +146,6 @@ export class ClinicService {
             select: { uid: true },
           });
 
-          await transaction.organization_user_organization_access.create({
-            data: {
-              uid: createUid(),
-              user_uid: owner.uid,
-              organization_uid: organization.uid,
-              central_account_uid: centralAccount.uid,
-              role: OrganizationAccessRole.ORG_ADMIN,
-              status: Status.PENDING,
-              created_by: adminUid,
-              created_by_user_type: CreatedByUserType.SUPER_ADMIN,
-            },
-          });
-
           await transaction.organization_user_access.create({
             data: {
               uid: createUid(),

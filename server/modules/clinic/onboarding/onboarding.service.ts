@@ -270,18 +270,6 @@ export class OnboardingService {
           select: { uid: true },
         });
 
-        await transaction.organization_user_organization_access.create({
-          data: {
-            uid: createUid(),
-            user_uid: owner.uid,
-            organization_uid: organization.uid,
-            central_account_uid: centralAccount.uid,
-            role: "ORG_ADMIN",
-            status: "PENDING",
-            created_by_user_type: "SYSTEM",
-          },
-        });
-
         await transaction.organization_user_access.create({
           data: {
             uid: createUid(),
@@ -368,7 +356,6 @@ export class OnboardingService {
             organizations: { include: { centers: true } },
             users: {
               include: {
-                organization_accesses: true,
                 center_accesses: true,
               },
             },
@@ -393,10 +380,6 @@ export class OnboardingService {
           account.users.some(
             (user) =>
               user.status !== "PENDING" ||
-              user.organization_accesses.length === 0 ||
-              user.organization_accesses.some(
-                (access) => access.status !== "PENDING",
-              ) ||
               user.center_accesses.length === 0 ||
               user.center_accesses.some(
                 (access) => access.status !== "PENDING",
@@ -436,10 +419,6 @@ export class OnboardingService {
         await transaction.organization_user.updateMany({
           where: { central_account_uid: account.uid, status: "PENDING" },
           data: { status: "ACTIVE" },
-        });
-        await transaction.organization_user_organization_access.updateMany({
-          where: { central_account_uid: account.uid, status: "PENDING" },
-          data: { status: "ACTIVE", valid_from: now },
         });
         await transaction.organization_user_access.updateMany({
           where: { central_account_uid: account.uid, status: "PENDING" },

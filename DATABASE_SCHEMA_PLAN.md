@@ -850,6 +850,164 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | updated_by_user_type? | —                 |
 | created_at            | 2026-12-12T00:00Z |
 
+**Prisma alignment:** Prisma uses structured questions and optional `schema_snapshot`, while this plan previously showed `schema_json`. Decide the authoritative published content and snapshot rules before implementation; do not maintain conflicting question definitions. Prisma also links a form version directly to an optional program version, whereas the planned `program_form_requirement` supports separate program requirements. Their relationship needs reconciliation.
+
+### form_translation
+
+**Usage:** Stores a form title and optional description for one language.
+
+| Column       | Example value     |
+| ------------ | ----------------- |
+| id           | 1                 |
+| uid          | FT01              |
+| form_uid     | F01               |
+| locale       | en                |
+| title        | Patient intake    |
+| description? | Intake questions  |
+| created_at   | 2026-12-12T00:00Z |
+| updated_at   | 2026-12-12T00:00Z |
+
+**Rules:** `form_uid` references `form.uid`; `(form_uid, locale)` is unique. The translation inherits its form's ownership. Prisma currently attaches translations to the form, not a version; decide how to preserve the title and description shown to patients when translations change.
+
+### form_question
+
+**Usage:** Defines a question or section in a specific form version.
+
+| Column           | Example value     |
+| ---------------- | ----------------- |
+| id               | 1                 |
+| uid              | FQ01              |
+| form_version_uid | FV01              |
+| type             | YES_NO            |
+| sort_order       | 1                 |
+| required         | true              |
+| settings?        | {}                |
+| created_at       | 2026-12-12T00:00Z |
+| updated_at       | 2026-12-12T00:00Z |
+
+**Rules:** `form_version_uid` references `form_version.uid`; the question inherits its version's ownership. Supported types follow Prisma's `FormQuestionType`. Conditional display is described by the proposed logic tables below, separately from screening actions. Published versions and the questions shown to a patient must remain reproducible; current Prisma relations alone do not enforce immutability.
+
+### form_question_logic — proposed
+
+**Usage:** Defines a conditional visibility or required rule for a target question in one form version.
+
+| Column               | Example value     |
+| -------------------- | ----------------- |
+| id                   | 1                 |
+| uid                  | QLOG0001          |
+| form_version_uid     | FV01              |
+| target_question_uid  | FQ02              |
+| effect               | SHOW_WHEN         |
+| created_at           | 2026-12-26T10:00Z |
+| updated_at           | 2026-12-26T10:00Z |
+
+**Rules:** Both UIDs reference their tables' `uid` columns and the target must belong to the specified form version. Allowed effects are `SHOW_WHEN` and `REQUIRE_WHEN`: a question with `SHOW_WHEN` is hidden unless its rule matches; a question with `REQUIRE_WHEN` is required only when visible and its rule matches. Without a visibility rule, the question is visible; without a required rule, use the question's `required` value. Allow at most one rule per target and effect. A hidden question is never required. A rule belongs to the form version and inherits its ownership; it does not grant patient or clinical permissions.
+
+### form_question_condition_group — proposed
+
+**Usage:** Groups conditions for one question logic rule using `ALL` or `ANY` matching.
+
+| Column             | Example value |
+| ------------------ | ------------- |
+| id                 | 1             |
+| uid                | QGRP0001      |
+| question_logic_uid | QLOG0001      |
+| parent_group_uid?  | —             |
+| match_type         | ALL           |
+| sort_order         | 0             |
+
+**Rules:** `question_logic_uid` references `form_question_logic.uid`; `parent_group_uid` optionally references another group's `uid`. Every logic rule has exactly one root group with no parent. A child group must belong to the same rule. `ALL` requires every child condition or group to match; `ANY` requires at least one. Groups must contain at least one condition or child group and cannot form a cycle. Nested groups allow combinations such as `(A AND B) OR C`. Validate this structure before publishing.
+
+### form_question_condition — proposed
+
+**Usage:** Compares a source question's answer to an expected value within a condition group.
+
+| Column                | Example value |
+| --------------------- | ------------- |
+| id                    | 1             |
+| uid                   | QCON0001      |
+| condition_group_uid   | QGRP0001      |
+| source_question_uid   | FQ01          |
+| operator              | EQUALS        |
+| expected_value?       | "FQO01"       |
+| sort_order            | 0             |
+
+**Rules:** `condition_group_uid` references `form_question_condition_group.uid`; `source_question_uid` references `form_question.uid`. The source and target must belong to the same form version. `expected_value` is JSON: for choice questions store the selected option UID (or an array of option UIDs for a multi-value operator); for number, date or text questions store a value of the appropriate type. The example `"FQO01"` represents the option labelled Yes. Verify that referenced options belong to the source question.
+
+Proposed operators include `EQUALS`, `NOT_EQUALS`, `INCLUDES`, `GREATER_THAN`, `LESS_THAN`, `IS_ANSWERED` and `IS_UNANSWERED`. Validate allowed operators and value types against the source question type. `IS_ANSWERED` and `IS_UNANSWERED` require no expected value. Define how to compare dates and normalized text before implementation.
+
+**Conditional rendering example:** Question FQ01 asks “Have you had a previous consultation?” Question FQ02 asks “When was it?” The rule above displays FQ02 only when FQ01's answer is the Yes option FQO01.
+
+**Execution and history:** Evaluate rules consistently in the patient interface and backend. For an unanswered or hidden source, comparisons do not match; `IS_UNANSWERED` can explicitly test the absence of an answer. Validate submitted answers against the server-calculated visible and required questions. Decide whether an answer is cleared or retained as inactive when its question becomes hidden; do not use an inactive answer in screening or submission decisions. Reject circular question dependencies and invalid or cross-version references. Preserve the rules in the published version and snapshot, and record the version and language shown to the patient.
+
+**Current implementation gap:** These three tables and conditional evaluation are proposed, not implemented in Prisma or the form renderer. The current draft save recreates question and option UIDs, so preserve stable references or remap and validate all conditions atomically before supporting them. Publishing, submission and screening must use the same frozen rule version.
+
+### form_question_translation
+
+**Usage:** Stores a question's label and optional help text for one language.
+
+| Column            | Example value     |
+| ----------------- | ----------------- |
+| id                | 1                 |
+| uid               | FQT01             |
+| form_question_uid | FQ01              |
+| locale            | en                |
+| label             | Example question  |
+| help_text?        | —                 |
+| created_at        | 2026-12-12T00:00Z |
+| updated_at        | 2026-12-12T00:00Z |
+
+**Rules:** `form_question_uid` references `form_question.uid`; `(form_question_uid, locale)` is unique. Preserve the translated content displayed for the submitted version.
+
+### form_question_option
+
+**Usage:** Defines a selectable value for a question.
+
+| Column            | Example value |
+| ----------------- | ------------- |
+| id                | 1             |
+| uid               | FQO01         |
+| form_question_uid | FQ01          |
+| value             | yes           |
+| sort_order        | 1             |
+
+**Rules:** `form_question_uid` references `form_question.uid`. Options belong to the same version as their question; validate their values and ordering for the question type.
+
+### form_question_option_translation
+
+**Usage:** Stores an option label for one language.
+
+| Column     | Example value |
+| ---------- | ------------- |
+| id         | 1             |
+| uid        | FQOT01        |
+| option_uid | FQO01         |
+| locale     | en            |
+| label      | Yes           |
+
+**Rules:** `option_uid` references `form_question_option.uid`; `(option_uid, locale)` is unique.
+
+### form_screening_rule
+
+**Usage:** Defines a screening action for an answer to a form question.
+
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | FSR01             |
+| form_question_uid     | FQ01              |
+| condition_expr        | example-condition |
+| action                | FLAG_FOR_PROVIDER |
+| priority              | 1                 |
+| is_active             | true              |
+| audit_note?           | —                 |
+| created_by?           | ADM01             |
+| created_by_user_type? | PLATFORM_ADMIN    |
+| created_at            | 2026-12-12T00:00Z |
+| updated_at            | 2026-12-12T00:00Z |
+
+**Rules:** `form_question_uid` references `form_question.uid`. Screening flags or actions do not replace a provider's clinical decision. Define approved rule authors, reviewers, condition validation and the exact rule version used for each result. Do not treat screening actions as conditional question-display rules.
+
 ### center_form_version
 
 **Usage:** Makes a form version available to a center.
@@ -1005,6 +1163,24 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | updated_by?           | —                 |
 | updated_by_user_type? | —                 |
 | created_at            | 2026-12-12T00:00Z |
+
+**Prisma alignment:** Prisma stores individual answers in `form_answer` and also stores submission status and locale. This plan's `answers_json`, case request and consent relationships require reconciliation with the current implementation; do not assume both representations are automatically synchronized.
+
+### form_answer
+
+**Usage:** Stores one answer to a question in a patient submission.
+
+| Column         | Example value     |
+| -------------- | ----------------- |
+| id             | 1                 |
+| uid            | FA01              |
+| submission_uid | SUB01             |
+| question_uid   | FQ01              |
+| value_json     | true              |
+| answered_at    | 2026-12-12T00:00Z |
+| updated_at     | 2026-12-12T00:00Z |
+
+**Rules:** `submission_uid` references `form_submission.uid` and `question_uid` references `form_question.uid`; `(submission_uid, question_uid)` is unique in Prisma. Validate that the question belongs to the submitted form version and that the answer matches its type. Define a protected amendment/versioning workflow for submitted answers; the current mutable answer record alone does not guarantee history.
 
 ### consent_evidence
 

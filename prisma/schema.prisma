@@ -179,20 +179,6 @@ enum FormSubmissionStatus {
   EXPIRED
 }
 
-enum DocumentOwnerScope {
-  patient
-  provider
-  center
-  organization
-}
-
-enum DocumentActorType {
-  system
-  patient
-  provider
-  admin
-}
-
 model admin {
   id            Int               @id @default(autoincrement())
   uid           String            @unique @default(uuid())
@@ -320,7 +306,7 @@ model onboarding_application {
   events                onboarding_event[]
   provisioning_attempts onboarding_provisioning_attempt[]
   invitations           organization_user_invitation[]
-  file_uploads          file_upload[]
+  file_uploads          document[]
 
   @@index([initiated_by_platform_admin_uid])
   @@index([existing_central_account_uid])
@@ -404,12 +390,11 @@ model central_account {
 
   organizations             organization[]
   centers                   center[]
-  users                     organization_user[]                     @relation("CentralAccountUsers")
+  users                     organization_user[]               @relation("CentralAccountUsers")
   user_sessions             organization_user_session[]
-  organization_accesses     organization_user_organization_access[]
   center_accesses           organization_user_access[]
   invitations               organization_user_invitation[]
-  onboarding_applications   onboarding_application[]                @relation("ExistingCentralAccount")
+  onboarding_applications   onboarding_application[]          @relation("ExistingCentralAccount")
   provisioning_attempts     onboarding_provisioning_attempt[]
   patients                  patient[]
   patientAddresses          patient_address[]
@@ -443,7 +428,6 @@ model organization {
 
   centers                   center[]
   user_accesses             organization_user_access[]
-  organization_accesses     organization_user_organization_access[]
   provisioning_attempts     onboarding_provisioning_attempt[]
   patients                  patient[]
   patientAddresses          patient_address[]
@@ -455,7 +439,7 @@ model organization {
   forms                     form[]
   formVersions              form_version[]
   formSubmissions           form_submission[]
-  file_uploads              file_upload[]
+  file_uploads              document[]
   centerServiceModels       center_service_model[]
 
   // Composite key is used by child relations to enforce tenant consistency.
@@ -523,13 +507,12 @@ model organization_user {
   created_by           String?
   created_by_user_type CreatedByUserType?
 
-  owned_central_accounts  central_account[]                       @relation("CentralAccountOwner")
+  owned_central_accounts  central_account[]                 @relation("CentralAccountOwner")
   center_accesses         organization_user_access[]
-  organization_accesses   organization_user_organization_access[]
-  provisioning_attempts   onboarding_provisioning_attempt[]       @relation("ProvisionedOwnerUser")
+  provisioning_attempts   onboarding_provisioning_attempt[] @relation("ProvisionedOwnerUser")
   sessions                organization_user_session[]
-  accepted_invitations    organization_user_invitation[]          @relation("InvitationAcceptedUser")
-  assignedFormSubmissions form_submission[]                       @relation("FormSubmissionAssignedProvider")
+  accepted_invitations    organization_user_invitation[]    @relation("InvitationAcceptedUser")
+  assignedFormSubmissions form_submission[]                 @relation("FormSubmissionAssignedProvider")
 
   @@unique([uid, central_account_uid])
   @@unique([central_account_uid, email])
@@ -566,35 +549,6 @@ model organization_user_access {
   @@unique([user_uid, center_uid])
   @@index([user_uid])
   @@index([center_uid])
-  @@index([organization_uid])
-  @@index([central_account_uid])
-  @@index([role, status])
-}
-
-model organization_user_organization_access {
-  id  Int    @id @default(autoincrement())
-  uid String @unique @default(uuid())
-
-  user_uid String
-  user     organization_user @relation(fields: [user_uid, central_account_uid], references: [uid, central_account_uid], onDelete: Cascade)
-
-  organization_uid String
-  organization     organization @relation(fields: [organization_uid, central_account_uid], references: [uid, central_account_uid], onDelete: Cascade)
-
-  central_account_uid String
-  central_account     central_account @relation(fields: [central_account_uid], references: [uid], onDelete: Cascade)
-
-  role                 OrganizationAccessRole @default(ORG_ADMIN)
-  status               Status                 @default(ACTIVE)
-  valid_from           DateTime?
-  valid_to             DateTime?
-  created_by           String?
-  created_by_user_type CreatedByUserType?
-  created_at           DateTime               @default(now())
-  updated_at           DateTime               @updatedAt
-
-  @@unique([user_uid, organization_uid])
-  @@index([user_uid])
   @@index([organization_uid])
   @@index([central_account_uid])
   @@index([role, status])
@@ -1296,46 +1250,6 @@ model form_submission {
   @@index([status, last_activity_at])
 }
 
-model document {
-  id  Int    @id @default(autoincrement())
-  uid String @unique @default(nanoid(8))
-
-  central_account_uid String?
-  organization_uid    String?
-  center_uid          String?
-
-  owner_scope  DocumentOwnerScope
-  patient_uid  String?
-  provider_uid String?
-
-  storage_provider   String  @db.VarChar(50)
-  opaque_storage_key String  @unique @db.VarChar(512)
-  original_filename  String  @db.VarChar(255)
-  checksum           String? @db.VarChar(128)
-  size               Int // bytes
-  mime_type          String  @db.VarChar(127)
-
-  status          Status    @default(ACTIVE)
-  retention_until DateTime? @db.Timestamptz(6)
-  legal_hold      Boolean   @default(false)
-
-  created_by           String?
-  created_by_user_type DocumentActorType
-  updated_by           String?
-  updated_by_user_type DocumentActorType?
-  created_at           DateTime           @default(now()) @db.Timestamptz(6)
-  updated_at           DateTime           @updatedAt @db.Timestamptz(6)
-
-  @@index([central_account_uid])
-  @@index([organization_uid])
-  @@index([center_uid])
-  @@index([patient_uid])
-  @@index([provider_uid])
-  @@index([owner_scope])
-  @@index([status])
-  @@map("document")
-}
-
 model form_answer {
   id             Int             @id @default(autoincrement())
   uid            String          @unique @default(uuid())
@@ -1386,7 +1300,7 @@ enum FileOutboxStatus {
   FAILED
 }
 
-model file_upload {
+model document {
   id  Int    @id @default(autoincrement())
   uid String @unique @default(uuid())
 
@@ -1428,7 +1342,7 @@ model file_upload {
   @@index([onboarding_application_uid])
   @@index([organization_uid])
   @@index([expires_at])
-  @@map("file_upload")
+  @@map("document")
 }
 
 model file_storage_outbox {
@@ -1436,7 +1350,7 @@ model file_storage_outbox {
   uid String @unique @default(uuid())
 
   file_upload_uid String
-  file_upload     file_upload @relation(fields: [file_upload_uid], references: [uid], onDelete: Cascade)
+  document        document @relation(fields: [file_upload_uid], references: [uid], onDelete: Cascade)
 
   operation       FileOutboxOperation
   source_provider StorageProviderType
