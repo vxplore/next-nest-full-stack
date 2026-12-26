@@ -5,7 +5,10 @@ import {
   getPagination,
 } from "../../../common/dto/pagination.dto";
 import { PrismaService } from "../../prisma/prisma.service";
-import { OrganizationUserListQueryDto } from "./dto/organizationUser.dto";
+import {
+  OrganizationUserAccessListQueryDto,
+  OrganizationUserListQueryDto,
+} from "./dto/organizationUser.dto";
 
 @Injectable()
 export class OrganizationUserService {
@@ -23,18 +26,9 @@ export class OrganizationUserService {
 
     if (selectedOrganizationUid) {
       filters.push({
-        OR: [
-          {
-            organization_accesses: {
-              some: { organization_uid: selectedOrganizationUid },
-            },
-          },
-          {
-            center_accesses: {
-              some: { organization_uid: selectedOrganizationUid },
-            },
-          },
-        ],
+        center_accesses: {
+          some: { organization_uid: selectedOrganizationUid },
+        },
       });
     }
 
@@ -101,6 +95,85 @@ export class OrganizationUserService {
         pending,
         centralAccounts: accountGroups.length,
       },
+    };
+  }
+
+  async listAccesses(
+    query: OrganizationUserAccessListQueryDto = {},
+    organizationUid?: string,
+  ) {
+    const { page, limit, skip } = getPagination(query);
+    const search = query.search?.trim();
+    const selectedOrganizationUid = organizationUid?.trim();
+    const centerUid = query.center_uid?.trim();
+    const filters: Prisma.organization_user_accessWhereInput[] = [];
+
+    if (search) {
+      filters.push({
+        OR: [
+          { uid: { contains: search, mode: "insensitive" } },
+          { user_uid: { contains: search, mode: "insensitive" } },
+          { center_uid: { contains: search, mode: "insensitive" } },
+          { user: { name: { contains: search, mode: "insensitive" } } },
+          { user: { email: { contains: search, mode: "insensitive" } } },
+          { center: { name: { contains: search, mode: "insensitive" } } },
+          { center: { code: { contains: search, mode: "insensitive" } } },
+        ],
+      });
+    }
+
+    const where: Prisma.organization_user_accessWhereInput = {
+      ...(selectedOrganizationUid
+        ? { organization_uid: selectedOrganizationUid }
+        : {}),
+      ...(centerUid ? { center_uid: centerUid } : {}),
+      ...(query.status ? { status: query.status } : {}),
+      ...(query.role ? { role: query.role } : {}),
+      ...(filters.length > 0 ? { AND: filters } : {}),
+    };
+
+    const [items, total] = await Promise.all([
+      this.prisma.organization_user_access.findMany({
+        where,
+        select: {
+          id: true,
+          uid: true,
+          user_uid: true,
+          center_uid: true,
+          organization_uid: true,
+          central_account_uid: true,
+          role: true,
+          status: true,
+          valid_from: true,
+          valid_to: true,
+          created_at: true,
+          updated_at: true,
+          user: {
+            select: {
+              uid: true,
+              name: true,
+              email: true,
+              type: true,
+            },
+          },
+          center: {
+            select: {
+              uid: true,
+              name: true,
+              code: true,
+            },
+          },
+        },
+        orderBy: [{ created_at: "desc" }, { uid: "asc" }],
+        skip,
+        take: limit,
+      }),
+      this.prisma.organization_user_access.count({ where }),
+    ]);
+
+    return {
+      items,
+      meta: buildPaginationMeta(page, limit, total),
     };
   }
 }

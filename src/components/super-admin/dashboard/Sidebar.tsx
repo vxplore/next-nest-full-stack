@@ -22,6 +22,8 @@ import {
   IconMapPinned,
   IconBriefcasePin,
   IconX,
+  IconUserSpark 
+  
 } from "@tabler/icons-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -46,6 +48,11 @@ const menuItems = [
     icon: IconUser,
   },
   {
+    name: "Organization User Access",
+    path: "/super-admin/organization-user-access",
+    icon: IconUserShield ,
+  },
+  {
     name: "Clinics",
     path: "/super-admin/clinic",
     icon: IconMapPinned,
@@ -58,7 +65,7 @@ const menuItems = [
   {
     name: "Manage Admin",
     path: "/super-admin/create-admin",
-    icon: IconUserShield,
+    icon: IconUserSpark,
   },
   { name: "Settings", path: "/super-admin/settings", icon: IconSettings },
 ];

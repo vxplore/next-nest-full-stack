@@ -107,7 +107,6 @@ export class ClinicAuthService {
       where: { uid: userUid },
       include: {
         central_account: { include: { organizations: true } },
-        organization_accesses: { include: { organization: true } },
         center_accesses: {
           include: { center: { include: { organization: true } } },
         },
@@ -125,9 +124,6 @@ export class ClinicAuthService {
       user.central_account.status === "PENDING" ||
       user.central_account.organizations.some(
         (organization) => organization.status === "PENDING",
-      ) ||
-      user.organization_accesses.some(
-        (access) => access.status === "PENDING",
       ) ||
       user.center_accesses.some(
         (access) =>
@@ -156,14 +152,7 @@ export class ClinicAuthService {
         access.center.status === "ACTIVE" &&
         access.center.organization.status === "ACTIVE" &&
         access.center.organization.central_account_uid ===
-          user.central_account_uid &&
-        user.organization_accesses.some(
-          (organizationAccess) =>
-            organizationAccess.organization_uid ===
-              access.center.organization_uid &&
-            organizationAccess.status === "ACTIVE" &&
-            organizationAccess.organization.status === "ACTIVE",
-        ),
+          user.central_account_uid,
     );
 
     if (!centerAccess) {
