@@ -7,6 +7,7 @@ import type {
   BuilderItem,
   BuilderLocale,
   FormBuilderDocument,
+  FormVersionHistoryItem,
   QuestionType,
   ScreeningAction,
 } from "./types";
@@ -15,7 +16,11 @@ import {
   createAndPublishForm,
   createFormDraft,
   fetchFormBuilder,
+  fetchFormVersion,
+  fetchFormVersionHistory,
   publishFormVersion,
+  deleteFormVersion,
+  restoreFormVersion,
   saveFormDraft,
 } from "@/lib/api/clinic/form-builder";
 
@@ -477,6 +482,21 @@ export function FormBuilderPage({
   const [previewAnswers, setPreviewAnswers] = useState<
     Record<string, string | string[]>
   >({});
+  const [versionHistoryOpen, setVersionHistoryOpen] = useState(false);
+  const [versionHistory, setVersionHistory] = useState<
+    FormVersionHistoryItem[]
+  >([]);
+  const [isLoadingVersionHistory, setIsLoadingVersionHistory] = useState(false);
+  const [versionHistoryError, setVersionHistoryError] = useState("");
+  const [versionPreview, setVersionPreview] =
+    useState<FormBuilderDocument | null>(null);
+  const [versionPreviewAnswers, setVersionPreviewAnswers] = useState<
+    Record<string, string | string[]>
+  >({});
+  const [deletingVersionId, setDeletingVersionId] = useState<string | null>(
+    null,
+  );
+  const [isVersionActionPending, setIsVersionActionPending] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [isPublishing, setIsPublishing] = useState(false);
   const [banner, setBanner] = useState<string>("");
@@ -698,6 +718,90 @@ export function FormBuilderPage({
     }
   }
 
+  async function openVersionHistory() {
+    if (!savedFormId) return;
+    setVersionHistoryError("");
+    setVersionPreview(null);
+    setDeletingVersionId(null);
+    if (hasUnsavedChanges) {
+      const saved = await handleSaveDraft();
+      if (!saved) return;
+    }
+    setVersionHistoryOpen(true);
+    setIsLoadingVersionHistory(true);
+    try {
+      setVersionHistory(await fetchFormVersionHistory(savedFormId));
+    } catch (err) {
+      setVersionHistoryError(
+        err instanceof Error ? err.message : "Unable to load version history.",
+      );
+    } finally {
+      setIsLoadingVersionHistory(false);
+    }
+  }
+
+  async function viewVersion(versionId: string) {
+    if (!savedFormId) return;
+    setVersionHistoryError("");
+    setIsVersionActionPending(true);
+    try {
+      const historicalDocument = await fetchFormVersion(savedFormId, versionId);
+      setVersionPreview(historicalDocument);
+      setVersionPreviewAnswers({});
+    } catch (err) {
+      setVersionHistoryError(
+        err instanceof Error ? err.message : "Unable to load this version.",
+      );
+    } finally {
+      setIsVersionActionPending(false);
+    }
+  }
+
+  async function editVersion(versionId: string) {
+    if (!savedFormId) return;
+    setVersionHistoryError("");
+    setIsVersionActionPending(true);
+    try {
+      const restoredDocument = await restoreFormVersion(savedFormId, versionId);
+      setDoc(restoredDocument);
+      setSavedDoc(restoredDocument);
+      if (restoredDocument.items[0]) {
+        setSelectedId(restoredDocument.items[0].id);
+      }
+      setPreviewAnswers({});
+      setPreviewOpen(false);
+      setVersionHistoryOpen(false);
+      setVersionPreview(null);
+      setBanner(`Restored as draft v${restoredDocument.versionNumber}.`);
+    } catch (err) {
+      setVersionHistoryError(
+        err instanceof Error ? err.message : "Unable to restore this version.",
+      );
+    } finally {
+      setIsVersionActionPending(false);
+    }
+  }
+
+  async function confirmDeleteVersion(versionId: string) {
+    if (!savedFormId) return;
+    setVersionHistoryError("");
+    setIsVersionActionPending(true);
+    try {
+      await deleteFormVersion(savedFormId, versionId);
+      setVersionHistory((current) =>
+        current.filter((version) => version.id !== versionId),
+      );
+      setDeletingVersionId(null);
+      if (versionPreview?.id === versionId) setVersionPreview(null);
+    } catch (err) {
+      setVersionHistoryError(
+        err instanceof Error ? err.message : "Unable to delete this version.",
+      );
+    } finally {
+      setIsVersionActionPending(false);
+    }
+  }
+
   let questionNumber = 0;
 
   return (
@@ -737,6 +841,16 @@ export function FormBuilderPage({
         </div>
 
         <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={openVersionHistory}
+            disabled={isSaving || isLoadingVersionHistory}
+            className="h-9 rounded-md border border-slate-300 bg-white px-3.5 text-[13px] font-medium text-slate-800 hover:bg-slate-50 disabled:opacity-50"
+          >
+            {isLoadingVersionHistory
+              ? "Loading versions…"
+              : "Version history"}
+          </button>
           <button
             type="button"
             onClick={() => setPreviewOpen((v) => !v)}
@@ -861,6 +975,258 @@ export function FormBuilderPage({
               <p role="alert" className="mt-3 text-sm text-rose-700">
                 {error}
               </p>
+            )}
+          </section>
+        </div>
+      )}
+
+      {versionHistoryOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 px-4 py-6"
+          role="presentation"
+          onMouseDown={(event) => {
+            if (
+              event.target === event.currentTarget &&
+              !isVersionActionPending
+            ) {
+              setVersionHistoryOpen(false);
+              setVersionPreview(null);
+            }
+          }}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="form-version-history-title"
+            className="max-h-[90vh] w-full max-w-5xl overflow-y-auto rounded-xl bg-white p-5 shadow-xl sm:p-7"
+          >
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h2
+                  id="form-version-history-title"
+                  className="text-lg font-semibold text-slate-900"
+                >
+                  {versionPreview ? "Version preview" : "Form version history"}
+                </h2>
+                <p className="mt-1 text-sm text-slate-600">
+                  {versionPreview
+                    ? `${versionPreview.title} · v${versionPreview.versionNumber}`
+                    : `Saved versions for ${doc.title || "this form"}`}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setVersionHistoryOpen(false);
+                  setVersionPreview(null);
+                }}
+                disabled={isVersionActionPending}
+                aria-label="Close version history"
+                className="rounded-md px-2 py-1 text-xl leading-none text-slate-500 hover:bg-slate-100 hover:text-slate-900 disabled:opacity-50"
+              >
+                ×
+              </button>
+            </div>
+
+            {versionHistoryError && (
+              <div
+                role="alert"
+                className="mt-4 rounded-md border border-rose-200 bg-rose-50 px-4 py-2 text-sm text-rose-700"
+              >
+                {versionHistoryError}
+              </div>
+            )}
+
+            {versionPreview ? (
+              <div className="mt-5">
+                <button
+                  type="button"
+                  onClick={() => setVersionPreview(null)}
+                  className="mb-4 text-sm font-medium text-slate-700 hover:text-slate-950"
+                >
+                  ← Back to versions
+                </button>
+                <div className="rounded-lg border border-slate-200 bg-white p-5 sm:p-8">
+                  <div className="mb-7 border-b border-slate-200 pb-5">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                      {locale === "es"
+                        ? "Vista previa histórica"
+                        : "Historical preview"}
+                    </p>
+                    <h3 className="mt-2 text-xl font-semibold text-slate-900">
+                      {versionPreview.title}
+                    </h3>
+                  </div>
+                  <div className="space-y-6">
+                    {versionPreview.items.map((item) => {
+                      const condition = item.displayCondition;
+                      if (
+                        condition &&
+                        !answerMatches(
+                          versionPreviewAnswers[condition.questionId],
+                          condition.value,
+                        )
+                      ) {
+                        return null;
+                      }
+                      return (
+                        <div key={item.id}>
+                          {renderPatientQuestion(
+                            item,
+                            locale,
+                            versionPreviewAnswers,
+                            (questionId, value) =>
+                              setVersionPreviewAnswers((current) => ({
+                                ...current,
+                                [questionId]: value,
+                              })),
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            ) : isLoadingVersionHistory ? (
+              <p className="py-12 text-center text-sm text-slate-500">
+                Loading version history…
+              </p>
+            ) : versionHistory.length === 0 ? (
+              <p className="py-12 text-center text-sm text-slate-500">
+                No saved versions found.
+              </p>
+            ) : (
+              <div className="mt-5 overflow-x-auto">
+                <table className="w-full min-w-[760px] border-collapse text-left text-sm">
+                  <thead>
+                    <tr className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500">
+                      <th className="px-3 py-3 font-medium">Version</th>
+                      <th className="px-3 py-3 font-medium">Status</th>
+                      <th className="px-3 py-3 font-medium">Date</th>
+                      <th className="px-3 py-3 font-medium">Edited by</th>
+                      <th className="px-3 py-3 font-medium">Questions</th>
+                      <th className="px-3 py-3 font-medium">Responses</th>
+                      <th className="px-3 py-3 text-right font-medium">
+                        Actions
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {versionHistory.map((version) => {
+                      const versionDate =
+                        version.publishedAt ?? version.updatedAt;
+                      const dateLabel = new Intl.DateTimeFormat(undefined, {
+                        dateStyle: "medium",
+                        timeStyle: "short",
+                      }).format(new Date(versionDate));
+                      const statusLabel =
+                        version.status === "PUBLISHED" &&
+                        version.isLatestPublished
+                          ? "Published · current"
+                          : version.status.charAt(0) +
+                            version.status.slice(1).toLowerCase();
+                      return (
+                        <tr
+                          key={version.id}
+                          className="border-b border-slate-100 last:border-0"
+                        >
+                          <td className="px-3 py-3 font-semibold text-slate-900">
+                            v{version.versionNumber}
+                          </td>
+                          <td className="px-3 py-3">
+                            <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700">
+                              {statusLabel}
+                            </span>
+                          </td>
+                          <td className="px-3 py-3 text-slate-600">
+                            {dateLabel}
+                          </td>
+                          <td className="px-3 py-3 text-slate-600">
+                            {version.editedBy}
+                          </td>
+                          <td className="px-3 py-3 text-slate-600">
+                            {version.questionCount}
+                          </td>
+                          <td className="px-3 py-3 text-slate-600">
+                            {version.submissionsCount}
+                          </td>
+                          <td className="px-3 py-3">
+                            <div className="flex justify-end gap-2">
+                              {deletingVersionId === version.id ? (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => setDeletingVersionId(null)}
+                                    disabled={isVersionActionPending}
+                                    className="rounded-md border border-slate-300 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                                  >
+                                    Cancel
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      confirmDeleteVersion(version.id)
+                                    }
+                                    disabled={isVersionActionPending}
+                                    className="rounded-md bg-rose-700 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-rose-800 disabled:opacity-50"
+                                  >
+                                    {isVersionActionPending
+                                      ? "Deleting…"
+                                      : "Confirm"}
+                                  </button>
+                                </>
+                              ) : (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => viewVersion(version.id)}
+                                    disabled={isVersionActionPending}
+                                    className="rounded-md border border-slate-300 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                                  >
+                                    View
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => editVersion(version.id)}
+                                    disabled={
+                                      isVersionActionPending || !version.canEdit
+                                    }
+                                    className="rounded-md border border-slate-300 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                                  >
+                                    Edit
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setDeletingVersionId(version.id)
+                                    }
+                                    disabled={
+                                      isVersionActionPending ||
+                                      !version.canDelete
+                                    }
+                                    title={
+                                      version.canDelete
+                                        ? "Delete this version"
+                                        : version.submissionsCount > 0
+                                          ? "Versions used by patient submissions cannot be deleted"
+                                          : version.isUsedByProgram
+                                            ? "Versions used by a program cannot be deleted"
+                                            : "The last remaining version cannot be deleted"
+                                    }
+                                    className="rounded-md border border-rose-200 px-2.5 py-1.5 text-xs font-medium text-rose-700 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-40"
+                                  >
+                                    Delete
+                                  </button>
+                                </>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
             )}
           </section>
         </div>

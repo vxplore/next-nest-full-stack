@@ -75,6 +75,55 @@ export class FormsController {
     return apiSuccess(await this.forms.builder(formId, this.user(request)));
   }
 
+  @Get(":formId/versions")
+  @ApiOperation({ summary: "List versions of a clinic form" })
+  async versionHistory(
+    @Param("formId") formId: string,
+    @Req() request: ClinicRequest,
+  ) {
+    return apiSuccess(
+      await this.forms.versionHistory(formId, this.user(request)),
+    );
+  }
+
+  @Get(":formId/versions/:versionId")
+  @ApiOperation({ summary: "View a saved clinic form version" })
+  async versionDocument(
+    @Param("formId") formId: string,
+    @Param("versionId") versionId: string,
+    @Req() request: ClinicRequest,
+  ) {
+    return apiSuccess(
+      await this.forms.versionDocument(formId, versionId, this.user(request)),
+    );
+  }
+
+  @Post(":formId/versions/:versionId/restore")
+  @ApiOperation({ summary: "Restore a form version as a new draft" })
+  async restoreVersion(
+    @Param("formId") formId: string,
+    @Param("versionId") versionId: string,
+    @Req() request: ClinicRequest,
+  ) {
+    return apiSuccess(
+      await this.forms.restoreVersion(formId, versionId, this.user(request)),
+      "Version restored as a draft",
+    );
+  }
+
+  @Delete(":formId/versions/:versionId")
+  @ApiOperation({ summary: "Delete an unused clinic form version" })
+  async deleteVersion(
+    @Param("formId") formId: string,
+    @Param("versionId") versionId: string,
+    @Req() request: ClinicRequest,
+  ) {
+    return apiSuccess(
+      await this.forms.deleteVersion(formId, versionId, this.user(request)),
+      "Version deleted",
+    );
+  }
+
   @Put(":formId/draft")
   async saveDraft(
     @Param("formId") formId: string,

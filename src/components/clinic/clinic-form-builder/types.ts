@@ -47,3 +47,19 @@ export type FormBuilderDocument = {
   estimatedMinutes: number;
   items: BuilderItem[];
 };
+
+export type FormVersionHistoryItem = {
+  id: string;
+  versionNumber: number;
+  status: "DRAFT" | "PUBLISHED" | "ARCHIVED";
+  createdAt: string;
+  updatedAt: string;
+  publishedAt: string | null;
+  editedBy: string;
+  questionCount: number;
+  submissionsCount: number;
+  isUsedByProgram: boolean;
+  isLatestPublished: boolean;
+  canEdit: boolean;
+  canDelete: boolean;
+};

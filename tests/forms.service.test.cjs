@@ -46,6 +46,10 @@ function formFixture(questions = [], status = "DRAFT") {
     version_no: 1,
     status,
     estimated_minutes: 4,
+    created_at: new Date("2026-01-01T00:00:00.000Z"),
+    updated_at: new Date("2026-01-01T00:00:00.000Z"),
+    published_at:
+      status === "PUBLISHED" ? new Date("2026-01-02T00:00:00.000Z") : null,
     schema_snapshot: {
       schemaVersion: 1,
       uid: "version_001",
@@ -56,20 +60,50 @@ function formFixture(questions = [], status = "DRAFT") {
   return {
     uid: "form_001",
     owner_type: "ORGANIZATION",
+    latest_published_version_uid: status === "PUBLISHED" ? "version_001" : null,
     translations: [{ locale: "en", title: "Intake" }],
     versions: [version],
   };
 }
 
 function prismaFixture(form) {
-  return {
+  const applyFormData = (data) => {
+    const { translations, ...scalars } = data;
+    Object.assign(form, scalars);
+    if (translations?.updateMany) {
+      for (const update of translations.updateMany) {
+        const translation = form.translations.find(
+          (item) => item.locale === update.where.locale,
+        );
+        if (translation) Object.assign(translation, update.data);
+      }
+    }
+  };
+  const prisma = {
     form: {
       async findFirst() {
         return form;
       },
-      async update() {},
+      async update({ data }) {
+        applyFormData(data);
+      },
     },
     form_version: {},
+    organization_user: {
+      async findMany({ where }) {
+        return where.uid.in.map((uid) => ({
+          uid,
+          name: "Clinic editor",
+          email: "editor@example.test",
+        }));
+      },
+    },
+    form_submission: {
+      async count() {
+        return prisma.submissionCount ?? 0;
+      },
+    },
+    submissionCount: 0,
     async $transaction(callback) {
       return callback({
         form_version: {
@@ -80,18 +114,32 @@ function prismaFixture(form) {
             form.versions.push(data);
             return data;
           },
+          async updateMany({ where, data }) {
+            for (const version of form.versions) {
+              if (
+                version.form_uid === where.form_uid &&
+                version.status === where.status
+              ) {
+                Object.assign(version, data);
+              }
+            }
+          },
+          async delete({ where }) {
+            const index = form.versions.findIndex(
+              (version) => version.uid === where.uid,
+            );
+            if (index >= 0) form.versions.splice(index, 1);
+          },
         },
         form: {
           async update({ data }) {
-            if (data.latest_published_version_uid) {
-              form.latest_published_version_uid =
-                data.latest_published_version_uid;
-            }
+            applyFormData(data);
           },
         },
       });
     },
   };
+  return prisma;
 }
 
 test("FormsService.builder repairs a stale conditional reference using its unique earlier answer source", async () => {
@@ -249,4 +297,105 @@ test("FormsService.publish publishes the version JSON schema without changing it
   assert.equal(form.latest_published_version_uid, "version_001");
   assert.deepEqual(form.versions[0].schema_snapshot.questions, [question]);
   assert.equal(published.items[0].label.en, "Patient name");
+});
+
+test("FormsService.versionHistory returns version metadata and excludes sections from question counts", async () => {
+  const form = formFixture([
+    schemaQuestion({
+      uid: "section_001",
+      type: "SECTION",
+      label: "About you",
+      required: false,
+    }),
+    schemaQuestion({
+      uid: "question_001",
+      type: "SHORT_TEXT",
+      label: "Patient name",
+    }),
+  ]);
+  form.versions[0].updated_by = user.uid;
+
+  const [version] = await new FormsService(prismaFixture(form)).versionHistory(
+    form.uid,
+    user,
+  );
+
+  assert.equal(version.versionNumber, 1);
+  assert.equal(version.editedBy, "Clinic editor");
+  assert.equal(version.questionCount, 1);
+  assert.equal(version.canDelete, false);
+});
+
+test("FormsService.restoreVersion archives the current draft and copies the selected snapshot into a new draft", async () => {
+  const form = formFixture([
+    schemaQuestion({
+      uid: "historical_question",
+      type: "SHORT_TEXT",
+      label: "Historical question",
+    }),
+  ]);
+  const existingDraft = form.versions[0];
+  existingDraft.form_uid = form.uid;
+  const published = {
+    ...existingDraft,
+    uid: "version_002",
+    version_no: 2,
+    status: "PUBLISHED",
+    published_at: new Date("2026-02-01T00:00:00.000Z"),
+    schema_snapshot: {
+      ...existingDraft.schema_snapshot,
+      uid: "version_002",
+      version: 2,
+    },
+  };
+  form.versions.push(published);
+  form.latest_published_version_uid = published.uid;
+
+  const restored = await new FormsService(prismaFixture(form)).restoreVersion(
+    form.uid,
+    published.uid,
+    user,
+  );
+
+  assert.equal(existingDraft.status, "ARCHIVED");
+  assert.equal(published.status, "PUBLISHED");
+  assert.equal(form.versions.length, 3);
+  assert.equal(restored.versionNumber, 3);
+  assert.equal(restored.items[0].label.en, "Historical question");
+  assert.notEqual(restored.id, published.uid);
+  assert.equal(form.latest_published_version_uid, published.uid);
+});
+
+test("FormsService.deleteVersion updates the published pointer and refuses versions with submissions", async () => {
+  const form = formFixture([], "PUBLISHED");
+  const secondVersion = {
+    ...form.versions[0],
+    uid: "version_002",
+    version_no: 2,
+    status: "PUBLISHED",
+  };
+  form.versions.push(secondVersion);
+  form.latest_published_version_uid = secondVersion.uid;
+  const prisma = prismaFixture(form);
+  const service = new FormsService(prisma);
+
+  prisma.submissionCount = 1;
+  await assert.rejects(
+    service.deleteVersion(form.uid, secondVersion.uid, user),
+    /patient submissions/,
+  );
+  assert.equal(form.versions.length, 2);
+
+  prisma.submissionCount = 0;
+  secondVersion.program_version_uid = "program_version_001";
+  await assert.rejects(
+    service.deleteVersion(form.uid, secondVersion.uid, user),
+    /used by a program/,
+  );
+  assert.equal(form.versions.length, 2);
+
+  secondVersion.program_version_uid = null;
+  await service.deleteVersion(form.uid, secondVersion.uid, user);
+  assert.equal(form.versions.length, 1);
+  assert.equal(form.latest_published_version_uid, "version_001");
 });

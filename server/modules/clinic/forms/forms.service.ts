@@ -95,6 +95,30 @@ type FormSchema = {
   version: number;
   questions: FormSchemaQuestion[];
 };
+type FormVersionRecord = {
+  uid: string;
+  version_no: number;
+  status: FormVersionStatus;
+  estimated_minutes: number;
+  program_version_uid: string | null;
+  schema_snapshot: Prisma.JsonValue;
+  published_at: Date | null;
+  created_by: string | null;
+  updated_by: string | null;
+  created_at: Date;
+  updated_at: Date;
+};
+type FormRecord = {
+  uid: string;
+  owner_type: FormOwnerType;
+  latest_published_version_uid: string | null;
+  translations: Array<{
+    locale: string;
+    title: string;
+    description?: string | null;
+  }>;
+  versions: FormVersionRecord[];
+};
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -561,10 +585,14 @@ export class FormsService {
       form.versions.find((v) => v.status === FormVersionStatus.DRAFT) ??
       form.versions.find((v) => v.status === FormVersionStatus.PUBLISHED) ??
       form.versions[0];
+    if (!version) throw new NotFoundException("Form version not found");
+    return this.builderDocument(form, version);
+  }
+
+  private builderDocument(form: FormRecord, version: FormVersionRecord) {
     const published = form.versions.find(
       (v) => v.status === FormVersionStatus.PUBLISHED,
     );
-    if (!version) throw new NotFoundException("Form version not found");
     const title =
       form.translations.find((t) => t.locale === "en")?.title ??
       form.translations[0]?.title ??
@@ -678,6 +706,204 @@ export class FormsService {
       estimatedMinutes: version.estimated_minutes,
       items,
     };
+  }
+
+  async versionHistory(formId: string, user: ClinicUser) {
+    const form = await this.findForm(formId, user);
+    const submissionCounts = await Promise.all(
+      form.versions.map((version) =>
+        this.prisma.form_submission.count({
+          where: { form_uid: form.uid, form_version_uid: version.uid },
+        }),
+      ),
+    );
+    const editorUids = [
+      ...new Set(
+        form.versions
+          .map((version) => version.updated_by ?? version.created_by)
+          .filter((uid): uid is string => Boolean(uid)),
+      ),
+    ];
+    const editors = editorUids.length
+      ? await this.prisma.organization_user.findMany({
+          where: {
+            uid: { in: editorUids },
+            central_account_uid: user.centralAccountUid,
+          },
+          select: { uid: true, name: true, email: true },
+        })
+      : [];
+    const editorNames = new Map(
+      editors.map((editor) => [
+        editor.uid,
+        editor.name.trim() || editor.email || "Clinic user",
+      ]),
+    );
+
+    return form.versions.map((version, index) => {
+      const schema = readFormSchema(
+        version.schema_snapshot,
+        version.uid,
+        version.version_no,
+      );
+      const submissionsCount = submissionCounts[index] ?? 0;
+      const editorUid = version.updated_by ?? version.created_by;
+      return {
+        id: version.uid,
+        versionNumber: version.version_no,
+        status: version.status,
+        createdAt: version.created_at.toISOString(),
+        updatedAt: version.updated_at.toISOString(),
+        publishedAt: version.published_at?.toISOString() ?? null,
+        editedBy: editorUid
+          ? (editorNames.get(editorUid) ?? "Clinic user")
+          : "—",
+        questionCount: schema.questions.filter(
+          (question) => question.type !== "SECTION",
+        ).length,
+        submissionsCount,
+        isUsedByProgram: Boolean(version.program_version_uid),
+        isLatestPublished: form.latest_published_version_uid === version.uid,
+        canEdit: form.owner_type === FormOwnerType.ORGANIZATION,
+        canDelete:
+          form.owner_type === FormOwnerType.ORGANIZATION &&
+          form.versions.length > 1 &&
+          !version.program_version_uid &&
+          submissionsCount === 0,
+      };
+    });
+  }
+
+  async versionDocument(formId: string, versionId: string, user: ClinicUser) {
+    const form = await this.findForm(formId, user);
+    const version = form.versions.find(
+      (candidate) => candidate.uid === versionId,
+    );
+    if (!version) throw new NotFoundException("Form version not found");
+    return this.builderDocument(form, version);
+  }
+
+  async restoreVersion(formId: string, versionId: string, user: ClinicUser) {
+    const form = await this.findForm(formId, user);
+    if (form.owner_type !== FormOwnerType.ORGANIZATION) {
+      throw new BadRequestException("Platform-owned forms cannot be edited");
+    }
+    const source = form.versions.find((version) => version.uid === versionId);
+    if (!source) throw new NotFoundException("Form version not found");
+    const drafts = form.versions.filter(
+      (version) => version.status === FormVersionStatus.DRAFT,
+    );
+    if (drafts.length === 1 && drafts[0].uid === source.uid) {
+      return this.builderDocument(form, source);
+    }
+
+    readFormSchema(source.schema_snapshot, source.uid, source.version_no);
+    const uid = createUid();
+    const versionNumber =
+      Math.max(0, ...form.versions.map((version) => version.version_no)) + 1;
+    const schema = {
+      ...(source.schema_snapshot as Prisma.InputJsonObject),
+      schemaVersion: 1,
+      uid,
+      version: versionNumber,
+    } as Prisma.InputJsonValue;
+
+    await this.prisma.$transaction(async (tx) => {
+      if (drafts.length) {
+        await tx.form_version.updateMany({
+          where: {
+            form_uid: form.uid,
+            status: FormVersionStatus.DRAFT,
+          },
+          data: {
+            status: FormVersionStatus.ARCHIVED,
+            updated_by: user.uid,
+            updated_by_user_type: CreatedByUserType.ORGANIZATION_USER,
+          },
+        });
+      }
+      await tx.form_version.create({
+        data: {
+          uid,
+          form_uid: form.uid,
+          central_account_uid: user.centralAccountUid,
+          organization_uid: user.organizationUid,
+          version_no: versionNumber,
+          status: FormVersionStatus.DRAFT,
+          estimated_minutes: source.estimated_minutes,
+          schema_snapshot: schema,
+          ...this.actor(user),
+        },
+      });
+      await tx.form.update({
+        where: {
+          uid: form.uid,
+          central_account_uid: user.centralAccountUid,
+          organization_uid: user.organizationUid,
+        },
+        data: {
+          updated_by: user.uid,
+          updated_by_user_type: CreatedByUserType.ORGANIZATION_USER,
+        },
+      });
+    });
+    return this.builder(formId, user);
+  }
+
+  async deleteVersion(formId: string, versionId: string, user: ClinicUser) {
+    const form = await this.findForm(formId, user);
+    if (form.owner_type !== FormOwnerType.ORGANIZATION) {
+      throw new BadRequestException("Platform-owned forms cannot be edited");
+    }
+    const version = form.versions.find(
+      (candidate) => candidate.uid === versionId,
+    );
+    if (!version) throw new NotFoundException("Form version not found");
+    if (form.versions.length <= 1) {
+      throw new BadRequestException(
+        "The only version of a form cannot be deleted",
+      );
+    }
+    const submissionsCount = await this.prisma.form_submission.count({
+      where: { form_uid: form.uid, form_version_uid: version.uid },
+    });
+    if (submissionsCount > 0) {
+      throw new BadRequestException(
+        "This version cannot be deleted because it has patient submissions",
+      );
+    }
+    if (version.program_version_uid) {
+      throw new BadRequestException(
+        "This version cannot be deleted because it is used by a program",
+      );
+    }
+
+    const fallbackPublishedVersion =
+      form.latest_published_version_uid === version.uid
+        ? (form.versions.find(
+            (candidate) =>
+              candidate.uid !== version.uid &&
+              candidate.status === FormVersionStatus.PUBLISHED,
+          ) ?? null)
+        : null;
+    await this.prisma.$transaction(async (tx) => {
+      if (form.latest_published_version_uid === version.uid) {
+        await tx.form.update({
+          where: {
+            uid: form.uid,
+            central_account_uid: user.centralAccountUid,
+            organization_uid: user.organizationUid,
+          },
+          data: {
+            latest_published_version_uid: fallbackPublishedVersion?.uid ?? null,
+            updated_by: user.uid,
+            updated_by_user_type: CreatedByUserType.ORGANIZATION_USER,
+          },
+        });
+      }
+      await tx.form_version.delete({ where: { uid: version.uid } });
+    });
+    return { id: version.uid };
   }
 
   async saveDraft(formId: string, document: BuilderInput, user: ClinicUser) {
