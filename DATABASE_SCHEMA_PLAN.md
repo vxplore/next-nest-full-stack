@@ -3663,17 +3663,13 @@ References: [PostgreSQL transaction isolation](https://www.postgresql.org/docs/c
 
 ### provider_session
 
-**Usage:** Tracks a provider's refresh session for one selected clinic engagement.
+**Usage:** Tracks a provider's refresh session independently of clinic selection, including during onboarding before the provider connects to a clinic.
 
 | Column                   | Example value     |
 | ------------------------ | ----------------- |
 | id                       | 1                 |
 | uid                      | DSES01            |
-| central_account_uid      | CA01              |
-| organization_uid         | ORG01             |
-| center_uid               | C01               |
 | provider_uid             | DR01              |
-| provider_engagement_uid  | ENG01             |
 | refresh_token_hash       | secure-hash       |
 | family_uid               | FAM02             |
 | replaced_by_session_uid? | —                 |
@@ -3684,6 +3680,8 @@ References: [PostgreSQL transaction isolation](https://www.postgresql.org/docs/c
 | updated_by?              | —                 |
 | updated_by_user_type?    | —                 |
 | created_at               | 2026-12-12T00:00Z |
+
+**Rules:** `provider_uid` references `provider.uid`. Switching clinics does not create a new session. Each clinic-scoped request identifies its clinic context, and the backend must validate the provider's applicable active engagement and permissions for that request. The selected context does not itself grant access.
 
 ### patient_otp_challenge — proposed redesign
 
