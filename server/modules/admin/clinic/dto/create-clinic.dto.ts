@@ -1,13 +1,21 @@
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 import { Transform } from "class-transformer";
 import {
+  IsBoolean,
   IsEmail,
+  IsEnum,
   IsNotEmpty,
   IsOptional,
   IsString,
   Matches,
   MaxLength,
 } from "class-validator";
+import {
+  CenterServiceModelStatus,
+  CenterServicePayerType,
+  CenterServiceType,
+  ProviderReviewMode,
+} from "../../../../../prisma/generated/prisma/client";
 
 const trimString = ({ value }: { value: unknown }) =>
   typeof value === "string" ? value.trim() : value;
@@ -167,4 +175,74 @@ export class CreateClinicBasicsResponseDto {
 
   @ApiProperty({ type: CreateClinicBasicsDataDto })
   data!: CreateClinicBasicsDataDto;
+}
+
+export class SaveClinicServiceModelDto {
+  @ApiProperty({
+    enum: CenterServiceType,
+    example: CenterServiceType.REVIEW_AND_PRESCRIBE,
+  })
+  @IsEnum(CenterServiceType)
+  serviceType!: CenterServiceType;
+
+  @ApiProperty({
+    enum: CenterServicePayerType,
+    example: CenterServicePayerType.PATIENT,
+  })
+  @IsEnum(CenterServicePayerType)
+  payerType!: CenterServicePayerType;
+
+  @ApiProperty({
+    enum: ProviderReviewMode,
+    example: ProviderReviewMode.NETWORK,
+  })
+  @IsEnum(ProviderReviewMode)
+  providerReviewMode!: ProviderReviewMode;
+
+  @ApiProperty({ example: false })
+  @IsBoolean()
+  autoDeclineEnabled!: boolean;
+}
+
+export class SaveClinicServiceModelDataDto {
+  @ApiProperty()
+  uid!: string;
+
+  @ApiProperty()
+  centralAccountUid!: string;
+
+  @ApiProperty()
+  organizationUid!: string;
+
+  @ApiProperty()
+  centerUid!: string;
+
+  @ApiProperty({ example: 1 })
+  versionNo!: number;
+
+  @ApiProperty({ enum: CenterServiceType })
+  serviceType!: CenterServiceType;
+
+  @ApiProperty({ enum: CenterServicePayerType })
+  payerType!: CenterServicePayerType;
+
+  @ApiProperty({ enum: ProviderReviewMode })
+  providerReviewMode!: ProviderReviewMode;
+
+  @ApiProperty()
+  autoDeclineEnabled!: boolean;
+
+  @ApiProperty({ enum: CenterServiceModelStatus })
+  status!: CenterServiceModelStatus;
+}
+
+export class SaveClinicServiceModelResponseDto {
+  @ApiProperty({ example: true })
+  success!: boolean;
+
+  @ApiPropertyOptional({ example: "Clinic service model saved successfully" })
+  message?: string;
+
+  @ApiProperty({ type: SaveClinicServiceModelDataDto })
+  data!: SaveClinicServiceModelDataDto;
 }
