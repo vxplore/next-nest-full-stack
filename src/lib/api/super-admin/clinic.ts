@@ -67,6 +67,25 @@ export type SaveClinicServiceModelResponse = {
   status: CenterServiceModelStatus;
 };
 
+export type CheckClinicIdentifierResponse = {
+  identifier: string;
+  available: boolean;
+};
+
+export async function checkClinicIdentifier(
+  identifier: string,
+  signal?: AbortSignal,
+): Promise<CheckClinicIdentifierResponse> {
+  const response = await api.get<CheckClinicIdentifierResponse>(
+    `/admin/clinics/check-identity/${encodeURIComponent(identifier)}`,
+    { signal },
+  );
+  if (!response.success || !response.data) {
+    throw new Error(response.message || "Failed to check clinic identifier.");
+  }
+  return response.data;
+}
+
 export async function saveClinicServiceModel(
   centerUid: string,
   payload: SaveClinicServiceModelPayload,

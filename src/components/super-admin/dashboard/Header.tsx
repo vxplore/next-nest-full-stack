@@ -20,6 +20,7 @@ const pageNames: Record<string, string> = {
   "/super-admin/settings": "Settings",
   "/super-admin/create-admin": "Admin Management",
   "/super-admin/clinic/add-clinic": "Add Clinic",
+  "/super-admin/organization-user-access":"Organization User Access"
 };
 
 function CurrentDate() {

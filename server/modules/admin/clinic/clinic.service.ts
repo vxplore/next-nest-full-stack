@@ -298,4 +298,17 @@ export class ClinicService {
       status: saved.status,
     };
   }
+
+  async checkClinicIdentifier(identifier: string) {
+    const normalizedIdentifier = identifier.trim();
+    const existing = await this.prisma.center.findFirst({
+      where: { code: normalizedIdentifier },
+      select: { uid: true },
+    });
+
+    return {
+      identifier: normalizedIdentifier,
+      available: !existing,
+    };
+  }
 }

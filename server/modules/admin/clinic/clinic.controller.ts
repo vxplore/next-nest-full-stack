@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Get,
   Param,
   Patch,
   Post,
@@ -26,6 +27,8 @@ import { SameOriginGuard } from "../auth/same-origin.guard";
 import { SuperAdminGuard } from "../pharmacy/super-admin.guard";
 import { ClinicService } from "./clinic.service";
 import {
+  CheckClinicIdentifierParamsDto,
+  CheckClinicIdentifierResponseDto,
   CreateClinicBasicsDto,
   CreateClinicBasicsResponseDto,
   SaveClinicServiceModelDto,
@@ -35,6 +38,7 @@ import {
 @ApiExtraModels(
   CreateClinicBasicsResponseDto,
   SaveClinicServiceModelResponseDto,
+  CheckClinicIdentifierResponseDto,
 )
 @ApiTags("Platform admin clinics")
 @ApiCookieAuth("platform_admin_access")
@@ -79,6 +83,32 @@ export class ClinicController {
     return apiSuccess(
       await this.service.saveServiceModel(centerUid, dto, request.admin.uid),
       "Clinic service model saved successfully",
+    );
+  }
+
+  // Check identifier
+
+  @Get("check-identity/:identifier")
+  @ApiOperation({
+    summary: "Check clinic identifier availability",
+    description: "Checks whether the given clinic identifier already exists.",
+  })
+  @ApiParam({
+    name: "identifier",
+    description: "Clinic identifier to check",
+    example: "CLINIC001",
+  })
+  @ApiOkResponse({
+    description: "Identifier availability checked successfully",
+    type: CheckClinicIdentifierResponseDto,
+  })
+  async checkClinicIdentifier(@Param() params: CheckClinicIdentifierParamsDto) {
+    const result = await this.service.checkClinicIdentifier(params.identifier);
+    return apiSuccess(
+      result,
+      result.available
+        ? "Identifier is available"
+        : "Identifier is already in use",
     );
   }
 }

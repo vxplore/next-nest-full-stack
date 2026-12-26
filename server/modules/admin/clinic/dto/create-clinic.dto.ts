@@ -246,3 +246,32 @@ export class SaveClinicServiceModelResponseDto {
   @ApiProperty({ type: SaveClinicServiceModelDataDto })
   data!: SaveClinicServiceModelDataDto;
 }
+
+export class CheckClinicIdentifierParamsDto {
+  @ApiProperty({ example: "CLINIC001", maxLength: 100 })
+  @Transform(trimString)
+  @IsString()
+  @IsNotEmpty()
+  @Matches(/\S/, { message: "Identifier must not be blank" })
+  @MaxLength(100)
+  identifier!: string;
+}
+
+export class CheckClinicIdentifierDataDto {
+  @ApiProperty({ example: "CLINIC001" })
+  identifier!: string;
+
+  @ApiProperty({ example: true })
+  available!: boolean;
+}
+
+export class CheckClinicIdentifierResponseDto {
+  @ApiProperty({ example: true })
+  success!: boolean;
+
+  @ApiPropertyOptional({ example: "Identifier is available" })
+  message?: string;
+
+  @ApiProperty({ type: CheckClinicIdentifierDataDto })
+  data!: CheckClinicIdentifierDataDto;
+}

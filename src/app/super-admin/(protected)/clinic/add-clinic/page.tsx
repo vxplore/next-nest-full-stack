@@ -19,6 +19,7 @@ import {
   Divider,
   FileButton,
   Group,
+  Loader,
   NumberInput,
   Paper,
   Radio,
@@ -46,6 +47,7 @@ import {
   uploadTemporaryFile,
 } from "@/lib/api/files";
 import {
+  checkClinicIdentifier,
   createClinicBasics,
   saveClinicServiceModel,
   type CreateClinicBasicsResponse,
@@ -575,6 +577,59 @@ export default function AddClinicPage() {
   >(null);
   const [goLivePreviewComplete, setGoLivePreviewComplete] = useState(false);
   const [countries, setCountries] = useState<CountryDetail[]>([]);
+  const [identifierCheck, setIdentifierCheck] = useState<{
+    status: "idle" | "checking" | "available" | "taken" | "error";
+    checkedValue: string;
+    message: string;
+  }>({ status: "idle", checkedValue: "", message: "" });
+
+  useEffect(() => {
+    const trimmed = draft.identifier.trim();
+    if (!trimmed || savedClinic) {
+      return;
+    }
+
+    let cancelled = false;
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      setIdentifierCheck({
+        status: "checking",
+        checkedValue: trimmed,
+        message: "Checking availability...",
+      });
+
+      checkClinicIdentifier(trimmed, controller.signal)
+        .then((res) => {
+          if (cancelled) return;
+          setIdentifierCheck({
+            status: res.available ? "available" : "taken",
+            checkedValue: trimmed,
+            message: res.available
+              ? "Identifier is available."
+              : "This identifier already exists.",
+          });
+        })
+        .catch((error) => {
+          if (
+            cancelled ||
+            (error instanceof DOMException && error.name === "AbortError")
+          ) {
+            return;
+          }
+          setIdentifierCheck({
+            status: "error",
+            checkedValue: trimmed,
+            message: "",
+          });
+        });
+    }, 400);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [draft.identifier, savedClinic]);
 
   useEffect(() => {
     let cancelled = false;
@@ -655,6 +710,9 @@ export default function AddClinicPage() {
   }, []);
 
   function updateField(name: StringDraftKey, value: string) {
+    if (name === "identifier" && !value.trim()) {
+      setIdentifierCheck({ status: "idle", checkedValue: "", message: "" });
+    }
     setDraft((current) => ({ ...current, [name]: value }));
     setGoLivePreviewComplete(false);
   }
@@ -701,6 +759,41 @@ export default function AddClinicPage() {
         "Please fill in all required clinic, address, and contact fields.",
       );
       return null;
+    }
+
+    const trimmedIdentifier = draft.identifier.trim();
+    if (
+      identifierCheck.status === "taken" &&
+      identifierCheck.checkedValue === trimmedIdentifier
+    ) {
+      toast.error(
+        "This clinic identifier already exists. Please choose another.",
+      );
+      return null;
+    }
+
+    if (
+      identifierCheck.checkedValue !== trimmedIdentifier ||
+      identifierCheck.status === "checking" ||
+      identifierCheck.status === "error"
+    ) {
+      const checkResult = await checkClinicIdentifier(trimmedIdentifier);
+      if (!checkResult.available) {
+        setIdentifierCheck({
+          status: "taken",
+          checkedValue: trimmedIdentifier,
+          message: "This identifier already exists.",
+        });
+        toast.error(
+          "This clinic identifier already exists. Please choose another.",
+        );
+        return null;
+      }
+      setIdentifierCheck({
+        status: "available",
+        checkedValue: trimmedIdentifier,
+        message: "Identifier is available.",
+      });
     }
 
     const saved = await createClinicBasics({
@@ -970,12 +1063,44 @@ export default function AddClinicPage() {
                   />
                   <TextInput
                     label="Identifier"
-                    description="Used in order IDs, URLs and reports. Suggested from the name."
+                    description={
+                      identifierCheck.status === "available" ? (
+                        <Text component="span" size="xs" c="green">
+                          {identifierCheck.message}
+                        </Text>
+                      ) : identifierCheck.status === "checking" ? (
+                        identifierCheck.message
+                      ) : (
+                        "Used in order IDs, URLs and reports. Suggested from the name."
+                      )
+                    }
                     value={draft.identifier}
                     onChange={(event) =>
                       updateField("identifier", event.currentTarget.value)
                     }
                     placeholder="CRM-0059"
+                    error={
+                      identifierCheck.status === "taken"
+                        ? identifierCheck.message
+                        : undefined
+                    }
+                    rightSection={
+                      identifierCheck.status === "checking" ? (
+                        <Loader size="xs" />
+                      ) : identifierCheck.status === "available" ? (
+                        <IconCircleCheck
+                          size={16}
+                          className="text-green-600"
+                          aria-label="Identifier available"
+                        />
+                      ) : identifierCheck.status === "taken" ? (
+                        <IconCircleX
+                          size={16}
+                          className="text-red-600"
+                          aria-label="Identifier already exists"
+                        />
+                      ) : undefined
+                    }
                     required
                   />
                   <TextInput
