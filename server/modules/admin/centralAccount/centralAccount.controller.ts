@@ -1,8 +1,19 @@
-import { Controller, Get, Query, UseFilters, UseGuards } from "@nestjs/common";
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  Patch,
+  Query,
+  UseFilters,
+  UseGuards,
+} from "@nestjs/common";
 import {
   ApiCookieAuth,
   ApiExtraModels,
+  ApiOkResponse,
   ApiOperation,
+  ApiParam,
   ApiResponse,
   ApiTags,
 } from "@nestjs/swagger";
@@ -14,11 +25,17 @@ import { SameOriginGuard } from "../auth/same-origin.guard";
 import {
   CentralAccountListQueryDto,
   CentralAccountResponseDto,
+  CentralAccountUidParamsDto,
+  UpdateCentralAccountStatusDto,
+  UpdateCentralAccountStatusResponseDto,
 } from "./dto/centralAccount.dto";
 import { CentralAccountGuard } from "./centralAccount.guard";
 import { CentralAccountService } from "./centralAccount.service";
 
-@ApiExtraModels(CentralAccountResponseDto)
+@ApiExtraModels(
+  CentralAccountResponseDto,
+  UpdateCentralAccountStatusResponseDto,
+)
 @ApiTags("Platform admin central accounts")
 @ApiCookieAuth("platform_admin_access")
 @ApiResponse({
@@ -44,5 +61,19 @@ export class CentralAccountController {
   @ApiResponse({ status: 200, type: CentralAccountResponseDto })
   async list(@Query() query: CentralAccountListQueryDto) {
     return apiSuccess(await this.service.list(query));
+  }
+
+  @Patch(":uid/status")
+  @ApiOperation({ summary: "Update central account status" })
+  @ApiParam({ name: "uid", description: "Central account UID" })
+  @ApiOkResponse({ type: UpdateCentralAccountStatusResponseDto })
+  async updateStatus(
+    @Param() params: CentralAccountUidParamsDto,
+    @Body() dto: UpdateCentralAccountStatusDto,
+  ) {
+    return apiSuccess(
+      await this.service.updateStatus(params.uid, dto.status),
+      "Central account status updated successfully",
+    );
   }
 }

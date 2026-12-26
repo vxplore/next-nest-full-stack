@@ -1,5 +1,14 @@
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
-import { IsEnum, IsOptional, IsString, MaxLength } from "class-validator";
+import { Transform } from "class-transformer";
+import {
+  IsEnum,
+  IsIn,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  Matches,
+  MaxLength,
+} from "class-validator";
 import {
   CreatedByUserType,
   Status,
@@ -113,4 +122,37 @@ export class CentralAccountResponseDto {
 
   @ApiProperty({ type: CentralAccountListDataDto })
   data!: CentralAccountListDataDto;
+}
+
+export class CentralAccountUidParamsDto {
+  @ApiProperty({ description: "Central account UID" })
+  @Transform(({ value }) => (typeof value === "string" ? value.trim() : value))
+  @IsString()
+  @IsNotEmpty()
+  @Matches(/\S/, { message: "Central account UID must not be blank" })
+  @MaxLength(64)
+  uid!: string;
+}
+
+export class UpdateCentralAccountStatusDto {
+  @ApiProperty({
+    enum: [Status.ACTIVE, Status.INACTIVE],
+    example: Status.ACTIVE,
+    description: "Target status for the central account",
+  })
+  @IsIn([Status.ACTIVE, Status.INACTIVE])
+  status!: typeof Status.ACTIVE | typeof Status.INACTIVE;
+}
+
+export class UpdateCentralAccountStatusResponseDto {
+  @ApiProperty({ example: true })
+  success!: boolean;
+
+  @ApiPropertyOptional({
+    example: "Central account status updated successfully",
+  })
+  message?: string;
+
+  @ApiProperty({ type: CentralAccountRecordDto })
+  data!: CentralAccountRecordDto;
 }

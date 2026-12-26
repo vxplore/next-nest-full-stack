@@ -22,7 +22,8 @@ import {
   IconMapPinned,
   IconBriefcasePin,
   IconX,
-  IconUserSpark 
+  IconUserSpark,
+  IconHexagonAsterisk 
   
 } from "@tabler/icons-react";
 import { useRouter } from "next/navigation";
@@ -51,6 +52,11 @@ const menuItems = [
     name: "Organization User Access",
     path: "/super-admin/organization-user-access",
     icon: IconUserShield ,
+  },
+  {
+    name: "Master Speciality",
+    path: "/super-admin/master-speciality",
+    icon: IconHexagonAsterisk,
   },
   {
     name: "Clinics",

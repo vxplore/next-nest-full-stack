@@ -393,6 +393,7 @@ model central_account {
   formVersions              form_version[]
   formSubmissions           form_submission[]
   centerServiceModels       center_service_model[]
+  masterSpecialties         master_specialty[]
 
   @@index([owner_user_uid])
   @@index([status])
@@ -427,6 +428,7 @@ model organization {
   formSubmissions           form_submission[]
   file_uploads              document[]
   centerServiceModels       center_service_model[]
+  masterSpecialties         master_specialty[]
 
   // Composite key is used by child relations to enforce tenant consistency.
   @@unique([uid, central_account_uid])
@@ -467,6 +469,7 @@ model center {
   forms                     form[]
   formSubmissions           form_submission[]
   centerServiceModels       center_service_model[]
+  masterSpecialties         master_specialty[]
 
   @@unique([uid, organization_uid, central_account_uid])
   @@index([central_account_uid])
@@ -1332,4 +1335,32 @@ model center_service_model {
   @@index([center_uid])
   @@index([center_uid, status])
   @@index([effective_from, effective_to])
+}
+
+model master_specialty {
+  id  Int    @id @default(autoincrement())
+  uid String @unique @default(uuid())
+
+  central_account_uid String?
+  central_account     central_account? @relation(fields: [central_account_uid], references: [uid], onDelete: Cascade)
+
+  organization_uid String?
+  organization     organization? @relation(fields: [organization_uid, central_account_uid], references: [uid, central_account_uid], onDelete: Cascade)
+
+  center_uid String?
+  center     center? @relation(fields: [center_uid, organization_uid, central_account_uid], references: [uid, organization_uid, central_account_uid], onDelete: Cascade)
+
+  name   String
+  status Status @default(ACTIVE)
+
+  created_by           String?
+  created_by_user_type CreatedByUserType?
+  updated_by           String?
+  updated_by_user_type CreatedByUserType?
+  created_at           DateTime           @default(now())
+  updated_at           DateTime           @updatedAt
+
+  @@index([central_account_uid])
+  @@index([organization_uid, central_account_uid])
+  @@index([center_uid, organization_uid, central_account_uid])
 }
