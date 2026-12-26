@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  InternalServerErrorException,
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
@@ -7,7 +8,6 @@ import {
   CreatedByUserType,
   FormCategory,
   FormOwnerType,
-  FormQuestionType,
   FormSubmissionStatus,
   FormVersionStatus,
   ScreeningAction,
@@ -51,6 +51,198 @@ type BuilderInput = {
   items?: BuilderItemInput[];
 };
 
+type FormSchemaTranslation = {
+  uid: string;
+  locale: string;
+  label: string;
+  help_text: string | null;
+};
+type FormSchemaOption = {
+  uid: string;
+  value: string;
+  sort_order: number;
+  translations: Array<{
+    uid: string;
+    locale: string;
+    label: string;
+  }>;
+};
+type FormSchemaRule = {
+  uid: string;
+  condition_expr: string;
+  action: string;
+  priority: number;
+  is_active: boolean;
+  audit_note: string | null;
+  created_by: string | null;
+  created_by_user_type: string | null;
+  created_at: string;
+  updated_at: string;
+};
+type FormSchemaQuestion = {
+  uid: string;
+  type: string;
+  sort_order: number;
+  required: boolean;
+  settings: Prisma.InputJsonObject | null;
+  translations: FormSchemaTranslation[];
+  options: FormSchemaOption[];
+  screening_rules: FormSchemaRule[];
+};
+type FormSchema = {
+  schemaVersion: 1;
+  uid: string;
+  version: number;
+  questions: FormSchemaQuestion[];
+};
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function schemaError(path: string): never {
+  throw new InternalServerErrorException(
+    `Stored form schema is invalid at ${path}`,
+  );
+}
+
+function readString(value: unknown, path: string): string {
+  if (typeof value !== "string") return schemaError(path);
+  return value;
+}
+
+function readNumber(value: unknown, path: string): number {
+  if (typeof value !== "number" || !Number.isFinite(value))
+    return schemaError(path);
+  return value;
+}
+
+function readNullableString(value: unknown, path: string): string | null {
+  if (value === null || value === undefined) return null;
+  return readString(value, path);
+}
+
+function isJsonValue(value: unknown): value is Prisma.JsonValue {
+  if (
+    value === null ||
+    typeof value === "string" ||
+    typeof value === "number" ||
+    typeof value === "boolean"
+  ) {
+    return true;
+  }
+  if (Array.isArray(value)) return value.every(isJsonValue);
+  return isRecord(value) && Object.values(value).every(isJsonValue);
+}
+
+function readSchemaTranslation(
+  value: unknown,
+  path: string,
+): FormSchemaTranslation {
+  if (!isRecord(value)) return schemaError(path);
+  return {
+    uid: readString(value.uid, `${path}.uid`),
+    locale: readString(value.locale, `${path}.locale`),
+    label: readString(value.label, `${path}.label`),
+    help_text: readNullableString(value.help_text, `${path}.help_text`),
+  };
+}
+
+function readSchemaOption(value: unknown, path: string): FormSchemaOption {
+  if (!isRecord(value) || !Array.isArray(value.translations))
+    return schemaError(path);
+  return {
+    uid: readString(value.uid, `${path}.uid`),
+    value: readString(value.value, `${path}.value`),
+    sort_order: readNumber(value.sort_order, `${path}.sort_order`),
+    translations: value.translations.map((translation, index) => {
+      const translationPath = `${path}.translations[${index}]`;
+      if (!isRecord(translation)) return schemaError(translationPath);
+      return {
+        uid: readString(translation.uid, `${translationPath}.uid`),
+        locale: readString(translation.locale, `${translationPath}.locale`),
+        label: readString(translation.label, `${translationPath}.label`),
+      };
+    }),
+  };
+}
+
+function readSchemaRule(value: unknown, path: string): FormSchemaRule {
+  if (!isRecord(value)) return schemaError(path);
+  if (typeof value.is_active !== "boolean") {
+    return schemaError(`${path}.is_active`);
+  }
+  return {
+    uid: readString(value.uid, `${path}.uid`),
+    condition_expr: readString(value.condition_expr, `${path}.condition_expr`),
+    action: readString(value.action, `${path}.action`),
+    priority: readNumber(value.priority, `${path}.priority`),
+    is_active: value.is_active,
+    audit_note: readNullableString(value.audit_note, `${path}.audit_note`),
+    created_by: readNullableString(value.created_by, `${path}.created_by`),
+    created_by_user_type: readNullableString(
+      value.created_by_user_type,
+      `${path}.created_by_user_type`,
+    ),
+    created_at: readString(value.created_at, `${path}.created_at`),
+    updated_at: readString(value.updated_at, `${path}.updated_at`),
+  };
+}
+
+function readSchemaQuestion(value: unknown, index: number): FormSchemaQuestion {
+  const path = `questions[${index}]`;
+  if (
+    !isRecord(value) ||
+    !Array.isArray(value.translations) ||
+    !Array.isArray(value.options) ||
+    !Array.isArray(value.screening_rules)
+  ) {
+    return schemaError(path);
+  }
+  const settings = value.settings ?? null;
+  if (settings !== null && (!isRecord(settings) || !isJsonValue(settings))) {
+    return schemaError(`${path}.settings`);
+  }
+  if (typeof value.required !== "boolean") {
+    return schemaError(`${path}.required`);
+  }
+  return {
+    uid: readString(value.uid, `${path}.uid`),
+    type: readString(value.type, `${path}.type`),
+    sort_order: readNumber(value.sort_order, `${path}.sort_order`),
+    required: value.required,
+    settings: settings === null ? null : (settings as Prisma.InputJsonObject),
+    translations: value.translations.map((translation, translationIndex) =>
+      readSchemaTranslation(
+        translation,
+        `${path}.translations[${translationIndex}]`,
+      ),
+    ),
+    options: value.options.map((option, optionIndex) =>
+      readSchemaOption(option, `${path}.options[${optionIndex}]`),
+    ),
+    screening_rules: value.screening_rules.map((rule, ruleIndex) =>
+      readSchemaRule(rule, `${path}.screening_rules[${ruleIndex}]`),
+    ),
+  };
+}
+
+function readFormSchema(
+  value: Prisma.JsonValue | null,
+  versionUid: string,
+  versionNumber: number,
+): FormSchema {
+  if (!isRecord(value) || !Array.isArray(value.questions)) {
+    return schemaError(`version ${versionUid}`);
+  }
+  return {
+    schemaVersion: 1,
+    uid: typeof value.uid === "string" ? value.uid : versionUid,
+    version: typeof value.version === "number" ? value.version : versionNumber,
+    questions: value.questions.map(readSchemaQuestion),
+  };
+}
+
 function getDisplayCondition(item: BuilderItemInput) {
   if (item.displayCondition) return item.displayCondition;
   const condition = item.settings?.displayCondition as unknown;
@@ -75,7 +267,7 @@ const typeFromDb: Record<string, string> = {
 };
 const typeToDb = Object.fromEntries(
   Object.entries(typeFromDb).map(([db, ui]) => [ui, db]),
-) as Record<string, FormQuestionType>;
+) as Record<string, string>;
 const actionFromDb: Record<string, string> = {
   NONE: "none",
   FLAG_FOR_PROVIDER: "flag_for_provider",
@@ -140,7 +332,6 @@ export class FormsService {
         translations: true,
         versions: {
           orderBy: { version_no: "desc" },
-          include: { questions: true },
         },
       },
       orderBy: { updated_at: "desc" },
@@ -149,6 +340,13 @@ export class FormsService {
       const version =
         form.versions.find((v) => v.status === FormVersionStatus.DRAFT) ??
         form.versions.find((v) => v.status === FormVersionStatus.PUBLISHED);
+      const schema = version
+        ? readFormSchema(
+            version.schema_snapshot,
+            version.uid,
+            version.version_no,
+          )
+        : null;
       const title =
         form.translations.find((t) => t.locale === "en")?.title ??
         form.translations[0]?.title ??
@@ -171,9 +369,9 @@ export class FormsService {
         locales: form.translations.map((t) => t.locale.toUpperCase()),
         usedBy: "—",
         questionsCount:
-          version?.questions.filter((q) => q.type !== FormQuestionType.SECTION)
+          schema?.questions.filter((question) => question.type !== "SECTION")
             .length ?? 0,
-        questions: version?.questions.length ?? 0,
+        questions: schema?.questions.length ?? 0,
         version: version ? `v${version.version_no}` : "—",
         lastEditedDate: form.updated_at.toISOString(),
         lastEdited: `${form.updated_at.toLocaleDateString()} · ${form.updated_by ?? "Clinic user"}`,
@@ -224,6 +422,7 @@ export class FormsService {
   async create(dto: CreateFormDto, user: ClinicUser) {
     const title = dto.title.trim();
     if (!title) throw new BadRequestException("Title is required");
+    const versionUid = createUid();
     const form = await this.prisma.$transaction(async (tx) => {
       const created = await tx.form.create({
         data: {
@@ -243,11 +442,17 @@ export class FormsService {
           },
           versions: {
             create: {
-              uid: createUid(),
+              uid: versionUid,
               central_account_uid: user.centralAccountUid,
               organization_uid: user.organizationUid,
               version_no: 1,
               status: FormVersionStatus.DRAFT,
+              schema_snapshot: {
+                schemaVersion: 1,
+                uid: versionUid,
+                version: 1,
+                questions: [],
+              },
               ...this.actor(user),
             },
           },
@@ -299,22 +504,6 @@ export class FormsService {
         translations: true,
         versions: {
           orderBy: { version_no: "desc" },
-          include: {
-            questions: {
-              orderBy: { sort_order: "asc" },
-              include: {
-                translations: true,
-                options: {
-                  orderBy: { sort_order: "asc" },
-                  include: { translations: true },
-                },
-                screening_rules: {
-                  where: { is_active: true },
-                  orderBy: { priority: "asc" },
-                },
-              },
-            },
-          },
         },
       },
     });
@@ -380,10 +569,19 @@ export class FormsService {
       form.translations.find((t) => t.locale === "en")?.title ??
       form.translations[0]?.title ??
       "Untitled form";
-    const items = version.questions.map((q) => {
-      const en = q.translations.find((t) => t.locale === "en");
-      const es = q.translations.find((t) => t.locale === "es");
-      const rule = q.screening_rules[0];
+    const schema = readFormSchema(
+      version.schema_snapshot,
+      version.uid,
+      version.version_no,
+    );
+    const items = schema.questions.map((q) => {
+      const en = q.translations.find(
+        (translation) => translation.locale === "en",
+      );
+      const es = q.translations.find(
+        (translation) => translation.locale === "es",
+      );
+      const rule = q.screening_rules.find((candidate) => candidate.is_active);
       return {
         id: q.uid,
         type: typeFromDb[q.type],
@@ -405,11 +603,13 @@ export class FormsService {
           ? {
               options: q.options.map((o) => ({
                 en:
-                  o.translations.find((t) => t.locale === "en")?.label ??
-                  o.value,
+                  o.translations.find(
+                    (translation) => translation.locale === "en",
+                  )?.label ?? o.value,
                 es:
-                  o.translations.find((t) => t.locale === "es")?.label ??
-                  o.value,
+                  o.translations.find(
+                    (translation) => translation.locale === "es",
+                  )?.label ?? o.value,
               })),
             }
           : {}),
@@ -418,10 +618,16 @@ export class FormsService {
         ...(q.settings &&
         typeof q.settings === "object" &&
         !Array.isArray(q.settings) &&
-        "displayCondition" in q.settings
+        "displayCondition" in q.settings &&
+        q.settings.displayCondition &&
+        typeof q.settings.displayCondition === "object" &&
+        !Array.isArray(q.settings.displayCondition)
           ? {
-              displayCondition: q.settings
-                .displayCondition as BuilderItemInput["displayCondition"],
+              displayCondition: q.settings.displayCondition as {
+                questionId: string;
+                operator: "equals";
+                value: string;
+              },
             }
           : {}),
       };
@@ -480,135 +686,127 @@ export class FormsService {
       throw new BadRequestException("Platform-owned forms cannot be edited");
     const formTitle = document.title?.trim();
     if (!formTitle) throw new BadRequestException("Form name is required");
-    await this.prisma.$transaction(async (tx) => {
-      const existingDraft = form.versions.find(
-        (v) => v.status === FormVersionStatus.DRAFT,
-      );
-      let draftUid = existingDraft?.uid;
-      if (!draftUid) {
-        const latestNo = Math.max(0, ...form.versions.map((v) => v.version_no));
-        const createdDraft = await tx.form_version.create({
-          data: {
+    const builderItems = document.items ?? [];
+    const questionUids = builderItems.map(() => createUid());
+    const questionUidByBuilderId = new Map<string, string>();
+    for (const [index, item] of builderItems.entries()) {
+      if (item.id) questionUidByBuilderId.set(item.id, questionUids[index]);
+    }
+    const questions = builderItems.map((item, index): FormSchemaQuestion => {
+      const type = typeToDb[item.type];
+      if (!type) {
+        throw new BadRequestException(
+          `Unsupported question type: ${item.type}`,
+        );
+      }
+      this.validateQuestionSettings(item, builderItems, index);
+      const displayCondition = getDisplayCondition(item);
+      const sourceQuestionUid = displayCondition?.questionId
+        ? questionUidByBuilderId.get(displayCondition.questionId)
+        : undefined;
+      if (displayCondition && !sourceQuestionUid) {
+        throw new BadRequestException(
+          "Conditional display references a question that could not be saved",
+        );
+      }
+      const settings: Record<string, Prisma.InputJsonValue> = {};
+      for (const [key, value] of Object.entries(item.settings ?? {})) {
+        if (key !== "displayCondition") settings[key] = value;
+      }
+      if (displayCondition) {
+        settings.displayCondition = {
+          ...displayCondition,
+          questionId: sourceQuestionUid,
+        } as Prisma.InputJsonValue;
+      }
+      const now = new Date().toISOString();
+      const conditionExpr = item.screeningCondition?.trim();
+      const action =
+        actionToDb[item.screeningAction ?? "none"] ?? ScreeningAction.NONE;
+      return {
+        uid: questionUids[index],
+        type,
+        sort_order: index,
+        required: Boolean(item.required),
+        settings: Object.keys(settings).length ? settings : null,
+        translations: (["en", "es"] as const).map((locale) => ({
+          uid: createUid(),
+          locale,
+          label: item.label?.[locale] ?? "",
+          help_text: item.helpText?.[locale] || null,
+        })),
+        options: (item.options ?? []).map((option, optionIndex) => ({
+          uid: createUid(),
+          value: `option_${optionIndex + 1}`,
+          sort_order: optionIndex,
+          translations: (["en", "es"] as const).map((locale) => ({
             uid: createUid(),
+            locale,
+            label: option[locale] ?? "",
+          })),
+        })),
+        screening_rules: conditionExpr
+          ? [
+              {
+                uid: createUid(),
+                condition_expr: conditionExpr,
+                action,
+                priority: index,
+                is_active: true,
+                audit_note: null,
+                created_by: user.uid,
+                created_by_user_type: CreatedByUserType.ORGANIZATION_USER,
+                created_at: now,
+                updated_at: now,
+              },
+            ]
+          : [],
+      };
+    });
+    const existingDraft = form.versions.find(
+      (version) => version.status === FormVersionStatus.DRAFT,
+    );
+    const draftUid = existingDraft?.uid ?? createUid();
+    const versionNumber =
+      existingDraft?.version_no ??
+      Math.max(0, ...form.versions.map((version) => version.version_no)) + 1;
+    const schema: FormSchema = {
+      schemaVersion: 1,
+      uid: draftUid,
+      version: versionNumber,
+      questions,
+    };
+    await this.prisma.$transaction(async (tx) => {
+      if (existingDraft) {
+        await tx.form_version.update({
+          where: {
+            uid: draftUid,
+            central_account_uid: user.centralAccountUid,
+            organization_uid: user.organizationUid,
+            status: FormVersionStatus.DRAFT,
+          },
+          data: {
+            estimated_minutes: document.estimatedMinutes ?? 4,
+            schema_snapshot: schema as Prisma.InputJsonValue,
+            updated_by: user.uid,
+            updated_by_user_type: CreatedByUserType.ORGANIZATION_USER,
+          },
+        });
+      } else {
+        await tx.form_version.create({
+          data: {
+            uid: draftUid,
             form_uid: form.uid,
             central_account_uid: user.centralAccountUid,
             organization_uid: user.organizationUid,
-            version_no: latestNo + 1,
+            version_no: versionNumber,
             status: FormVersionStatus.DRAFT,
+            estimated_minutes: document.estimatedMinutes ?? 4,
+            schema_snapshot: schema as Prisma.InputJsonValue,
             ...this.actor(user),
           },
         });
-        draftUid = createdDraft.uid;
       }
-      const existing = await tx.form_question.findMany({
-        where: { form_version_uid: draftUid },
-        select: { uid: true },
-      });
-      if (existing.length)
-        await tx.form_question.deleteMany({
-          where: { form_version_uid: draftUid },
-        });
-      const builderItems = document.items ?? [];
-      const questionUids = builderItems.map(() => createUid());
-      const questionUidByBuilderId = new Map<string, string>();
-      for (const [index, item] of builderItems.entries()) {
-        if (item.id) questionUidByBuilderId.set(item.id, questionUids[index]);
-      }
-      for (const [index, item] of builderItems.entries()) {
-        const dbType = typeToDb[item.type];
-        if (!dbType)
-          throw new BadRequestException(
-            `Unsupported question type: ${item.type}`,
-          );
-        this.validateQuestionSettings(item, builderItems, index);
-        const questionUid = questionUids[index];
-        const displayCondition = getDisplayCondition(item);
-        const sourceQuestionUid = displayCondition?.questionId
-          ? questionUidByBuilderId.get(displayCondition.questionId)
-          : undefined;
-        if (displayCondition && !sourceQuestionUid) {
-          throw new BadRequestException(
-            "Conditional display references a question that could not be saved",
-          );
-        }
-        const questionSettings = { ...item.settings };
-        delete questionSettings.displayCondition;
-        const question = await tx.form_question.create({
-          data: {
-            uid: questionUid,
-            form_version_uid: draftUid,
-            type: dbType,
-            sort_order: index,
-            required: Boolean(item.required),
-            settings:
-              Object.keys(questionSettings).length || displayCondition
-                ? ({
-                    ...questionSettings,
-                    ...(displayCondition
-                      ? {
-                          displayCondition: {
-                            ...displayCondition,
-                            questionId: sourceQuestionUid,
-                          },
-                        }
-                      : {}),
-                  } as Prisma.InputJsonValue)
-                : undefined,
-            translations: {
-              create: ["en", "es"].map((locale) => ({
-                uid: createUid(),
-                locale,
-                label: item.label?.[locale as "en" | "es"] ?? "",
-                help_text: item.helpText?.[locale as "en" | "es"] || null,
-              })),
-            },
-          },
-        });
-        for (const [optionIndex, option] of (item.options ?? []).entries())
-          await tx.form_question_option.create({
-            data: {
-              uid: createUid(),
-              form_question_uid: question.uid,
-              value: `option_${optionIndex + 1}`,
-              sort_order: optionIndex,
-              translations: {
-                create: ["en", "es"].map((locale) => ({
-                  uid: createUid(),
-                  locale,
-                  label: option[locale as "en" | "es"] ?? "",
-                })),
-              },
-            },
-          });
-        const action =
-          actionToDb[item.screeningAction ?? "none"] ?? ScreeningAction.NONE;
-        if (item.screeningCondition?.trim())
-          await tx.form_screening_rule.create({
-            data: {
-              uid: createUid(),
-              form_question_uid: question.uid,
-              condition_expr: item.screeningCondition.trim(),
-              action,
-              priority: index,
-              is_active: true,
-              created_by: user.uid,
-              created_by_user_type: CreatedByUserType.ORGANIZATION_USER,
-            },
-          });
-      }
-      await tx.form_version.update({
-        where: {
-          uid: draftUid,
-          central_account_uid: user.centralAccountUid,
-          organization_uid: user.organizationUid,
-          status: FormVersionStatus.DRAFT,
-        },
-        data: {
-          estimated_minutes: document.estimatedMinutes ?? 4,
-          updated_by: user.uid,
-          updated_by_user_type: CreatedByUserType.ORGANIZATION_USER,
-        },
-      });
       await tx.form.update({
         where: {
           uid: form.uid,
@@ -722,20 +920,8 @@ export class FormsService {
       (v) => v.status === FormVersionStatus.DRAFT,
     );
     if (!draft) throw new BadRequestException("No draft version to publish");
-    const snapshot = {
-      uid: draft.uid,
-      version: draft.version_no,
-      questions: draft.questions.map((q) => ({
-        uid: q.uid,
-        type: q.type,
-        sort_order: q.sort_order,
-        required: q.required,
-        settings: q.settings,
-        translations: q.translations,
-        options: q.options,
-        screening_rules: q.screening_rules,
-      })),
-    };
+    readFormSchema(draft.schema_snapshot, draft.uid, draft.version_no);
+    const snapshot = draft.schema_snapshot as Prisma.InputJsonValue;
     await this.prisma.$transaction(async (tx) => {
       await tx.form_version.update({
         where: {

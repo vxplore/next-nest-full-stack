@@ -149,20 +149,6 @@ enum FormVersionStatus {
   ARCHIVED
 }
 
-enum FormQuestionType {
-  SECTION
-  SHORT_TEXT
-  NUMBER_WITH_UNIT
-  YES_NO
-  SINGLE_CHOICE
-  MULTIPLE_CHOICE
-  DATE
-  HEIGHT_WEIGHT
-  MEDICATION_LIST
-  FILE_UPLOAD
-  SIGNATURE
-}
-
 enum ScreeningAction {
   NONE
   FLAG_FOR_PROVIDER
@@ -1116,9 +1102,8 @@ model form_version {
   published_at        DateTime?
   published_by        String?
   published_by_type   CreatedByUserType?
-  schema_snapshot     Json?
+  schema_snapshot     Json
 
-  questions            form_question[]
   submissions          form_submission[]
   created_by           String?
   created_by_user_type CreatedByUserType?
@@ -1132,83 +1117,6 @@ model form_version {
   @@index([organization_uid])
   @@index([form_uid, status])
   @@index([program_version_uid])
-}
-
-model form_question {
-  id               Int                         @id @default(autoincrement())
-  uid              String                      @unique @default(uuid())
-  form_version_uid String
-  form_version     form_version                @relation(fields: [form_version_uid], references: [uid], onDelete: Cascade)
-  type             FormQuestionType
-  sort_order       Int
-  required         Boolean                     @default(false)
-  settings         Json?
-  translations     form_question_translation[]
-  options          form_question_option[]
-  screening_rules  form_screening_rule[]
-  answers          form_answer[]
-  created_at       DateTime                    @default(now())
-  updated_at       DateTime                    @updatedAt
-
-  @@index([form_version_uid, sort_order])
-  @@index([type])
-}
-
-model form_question_translation {
-  id                Int           @id @default(autoincrement())
-  uid               String        @unique @default(uuid())
-  form_question_uid String
-  form_question     form_question @relation(fields: [form_question_uid], references: [uid], onDelete: Cascade)
-  locale            String        @db.VarChar(8)
-  label             String
-  help_text         String?
-  created_at        DateTime      @default(now())
-  updated_at        DateTime      @updatedAt
-
-  @@unique([form_question_uid, locale])
-  @@index([locale])
-}
-
-model form_question_option {
-  id                Int                                @id @default(autoincrement())
-  uid               String                             @unique @default(uuid())
-  form_question_uid String
-  form_question     form_question                      @relation(fields: [form_question_uid], references: [uid], onDelete: Cascade)
-  value             String
-  sort_order        Int
-  translations      form_question_option_translation[]
-
-  @@index([form_question_uid, sort_order])
-}
-
-model form_question_option_translation {
-  id         Int                  @id @default(autoincrement())
-  uid        String               @unique @default(uuid())
-  option_uid String
-  option     form_question_option @relation(fields: [option_uid], references: [uid], onDelete: Cascade)
-  locale     String               @db.VarChar(8)
-  label      String
-
-  @@unique([option_uid, locale])
-}
-
-model form_screening_rule {
-  id                   Int                @id @default(autoincrement())
-  uid                  String             @unique @default(uuid())
-  form_question_uid    String
-  form_question        form_question      @relation(fields: [form_question_uid], references: [uid], onDelete: Cascade)
-  condition_expr       String
-  action               ScreeningAction    @default(NONE)
-  priority             Int                @default(0)
-  is_active            Boolean            @default(true)
-  audit_note           String?
-  created_by           String?
-  created_by_user_type CreatedByUserType?
-  created_at           DateTime           @default(now())
-  updated_at           DateTime           @updatedAt
-
-  @@index([form_question_uid, priority])
-  @@index([action, is_active])
 }
 
 model form_submission {
@@ -1255,8 +1163,7 @@ model form_answer {
   uid            String          @unique @default(uuid())
   submission_uid String
   submission     form_submission @relation(fields: [submission_uid], references: [uid], onDelete: Cascade)
-  question_uid   String
-  question       form_question   @relation(fields: [question_uid], references: [uid], onDelete: Restrict)
+  question_uid   String // ID of a question in the submission's form version schema.
   value_json     Json
   answered_at    DateTime        @default(now())
   updated_at     DateTime        @updatedAt
