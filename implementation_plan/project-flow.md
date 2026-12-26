@@ -1,4 +1,4 @@
-﻿# InspirelyMD Project Flow
+# InspirelyMD Project Flow
 
 This document describes the intended business flow. Prototype screens are references; many steps still need implementation and business approval.
 
@@ -14,9 +14,13 @@ This document describes the intended business flow. Prototype screens are refere
 
 ## 2. Medicines and programs
 
-- Platform admin maintains shared medicines, pharmacy offers, programs and forms.
+- Platform admin maintains shared medicines, pharmacy offers, programs (`program`, `program_category`), and forms.
+- `program_version` is the immutable release unit (`DRAFT` → `PUBLISHED` → `RETIRED`/`ARCHIVED`) for a program's clinical configuration, medications, and required forms:
+  - Editing a `DRAFT` version does not affect live clinics; publishing freezes that version so existing clinics and historical cases remain tied to the exact rules active at the time.
+  - Later clinical or structural changes create a new `program_version` (e.g., `v2`), allowing clinics to review and opt in without disrupting active patients. For MVP, `v1` can be auto-created and published behind the scenes while keeping the schema ready for multi-versioning.
+- `program_category` is assigned on `program` (not `program_version`), so changing a program's category does not create a new `program_version` and does not break existing `center_program` or plan records; clinic/storefront listings reflect the updated category immediately (snapshot category at publish or case creation if historical reporting requires the original category).
 - A medicine can be offered by multiple pharmacies. Record each offer's product details, availability and cost.
-- The clinic selects pharmacy offers for its formulary, chooses default and backup pharmacies, and sets up its programs and patient prices.
+- The clinic enables a published `program_version` as a clinic product (`center_program`), selects pharmacy offers for its formulary, chooses default and backup pharmacies, and independently manages its own plans (`center_program_plan`) and versioned patient prices/billing terms (`center_program_plan_version`).
 - Pharmacy cost and the price shown to the patient are separate.
 - Admin or authorized clinic staff may configure dose guidance. The provider decides the patient's actual prescription and dose.
 

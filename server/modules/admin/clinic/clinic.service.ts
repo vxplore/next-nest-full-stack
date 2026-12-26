@@ -1,5 +1,10 @@
-import { ConflictException, Injectable } from "@nestjs/common";
 import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from "@nestjs/common";
+import {
+  CenterServiceModelStatus,
   CreatedByUserType,
   OrganizationAccessRole,
   OrganizationUserType,
@@ -9,7 +14,10 @@ import { createUid, isUidCollision, withUidRetry } from "../../../common/uid";
 import { FileOutboxService } from "../../file-upload/file-outbox.service";
 import { FileUploadService } from "../../file-upload/file-upload.service";
 import { PrismaService } from "../../prisma/prisma.service";
-import { CreateClinicBasicsDto } from "./dto/create-clinic.dto";
+import {
+  CreateClinicBasicsDto,
+  SaveClinicServiceModelDto,
+} from "./dto/create-clinic.dto";
 
 @Injectable()
 export class ClinicService {
@@ -196,5 +204,111 @@ export class ClinicService {
       }
       throw error;
     }
+  }
+
+  async saveServiceModel(
+    centerUid: string,
+    dto: SaveClinicServiceModelDto,
+    adminUid: string,
+  ) {
+    const center = await this.prisma.center.findUnique({
+      where: { uid: centerUid },
+      select: {
+        uid: true,
+        organization_uid: true,
+        central_account_uid: true,
+      },
+    });
+
+    if (!center) {
+      throw new NotFoundException("Clinic center not found");
+    }
+
+    const saved = await withUidRetry(() =>
+      this.prisma.$transaction(async (transaction) => {
+        const existingDraft = await transaction.center_service_model.findFirst({
+          where: {
+            center_uid: center.uid,
+            status: CenterServiceModelStatus.DRAFT,
+          },
+          orderBy: { version_no: "desc" },
+          select: { uid: true },
+        });
+
+        if (existingDraft) {
+          return transaction.center_service_model.update({
+            where: { uid: existingDraft.uid },
+            data: {
+              service_type: dto.serviceType,
+              payer_type: dto.payerType,
+              provider_review_mode: dto.providerReviewMode,
+              auto_decline_enabled: dto.autoDeclineEnabled,
+              updated_by: adminUid,
+              updated_by_user_type: CreatedByUserType.SUPER_ADMIN,
+            },
+            select: {
+              uid: true,
+              central_account_uid: true,
+              organization_uid: true,
+              center_uid: true,
+              version_no: true,
+              service_type: true,
+              payer_type: true,
+              provider_review_mode: true,
+              auto_decline_enabled: true,
+              status: true,
+            },
+          });
+        }
+
+        const latest = await transaction.center_service_model.findFirst({
+          where: { center_uid: center.uid },
+          orderBy: { version_no: "desc" },
+          select: { version_no: true },
+        });
+
+        return transaction.center_service_model.create({
+          data: {
+            uid: createUid(),
+            central_account_uid: center.central_account_uid,
+            organization_uid: center.organization_uid,
+            center_uid: center.uid,
+            version_no: (latest?.version_no ?? 0) + 1,
+            service_type: dto.serviceType,
+            payer_type: dto.payerType,
+            provider_review_mode: dto.providerReviewMode,
+            auto_decline_enabled: dto.autoDeclineEnabled,
+            status: CenterServiceModelStatus.DRAFT,
+            created_by: adminUid,
+            created_by_user_type: CreatedByUserType.SUPER_ADMIN,
+          },
+          select: {
+            uid: true,
+            central_account_uid: true,
+            organization_uid: true,
+            center_uid: true,
+            version_no: true,
+            service_type: true,
+            payer_type: true,
+            provider_review_mode: true,
+            auto_decline_enabled: true,
+            status: true,
+          },
+        });
+      }),
+    );
+
+    return {
+      uid: saved.uid,
+      centralAccountUid: saved.central_account_uid,
+      organizationUid: saved.organization_uid,
+      centerUid: saved.center_uid,
+      versionNo: saved.version_no,
+      serviceType: saved.service_type,
+      payerType: saved.payer_type,
+      providerReviewMode: saved.provider_review_mode,
+      autoDeclineEnabled: saved.auto_decline_enabled,
+      status: saved.status,
+    };
   }
 }

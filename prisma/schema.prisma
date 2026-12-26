@@ -421,6 +421,7 @@ model central_account {
   forms                     form[]
   formVersions              form_version[]
   formSubmissions           form_submission[]
+  centerServiceModels       center_service_model[]
 
   @@index([owner_user_uid])
   @@index([status])
@@ -455,6 +456,7 @@ model organization {
   formVersions              form_version[]
   formSubmissions           form_submission[]
   file_uploads              file_upload[]
+  centerServiceModels       center_service_model[]
 
   // Composite key is used by child relations to enforce tenant consistency.
   @@unique([uid, central_account_uid])
@@ -493,6 +495,7 @@ model center {
   centerProgramPlans        center_program_plan[]
   centerProgramPlanVersions center_program_plan_version[]
   formSubmissions           form_submission[]
+  centerServiceModels       center_service_model[]
 
   @@unique([uid, organization_uid, central_account_uid])
   @@index([central_account_uid])
@@ -1456,4 +1459,66 @@ model file_storage_outbox {
   @@index([status, next_retry_at])
   @@index([file_upload_uid])
   @@map("file_storage_outbox")
+}
+
+// clinic add phase 2 (Model)
+
+enum CenterServiceType {
+  REVIEW_ONLY
+  REVIEW_AND_PRESCRIBE
+}
+
+enum CenterServicePayerType {
+  CLINIC
+  PATIENT
+}
+
+enum ProviderReviewMode {
+  CLINIC
+  NETWORK
+}
+
+enum CenterServiceModelStatus {
+  DRAFT
+  PUBLISHED
+  RETIRED
+  ARCHIVED
+}
+
+model center_service_model {
+  id  Int    @id @default(autoincrement())
+  uid String @unique @default(uuid())
+
+  central_account_uid String
+  central_account     central_account @relation(fields: [central_account_uid], references: [uid], onDelete: Cascade)
+
+  organization_uid String
+  organization     organization @relation(fields: [organization_uid, central_account_uid], references: [uid, central_account_uid], onDelete: Cascade)
+
+  center_uid String
+  center     center @relation(fields: [center_uid, organization_uid, central_account_uid], references: [uid, organization_uid, central_account_uid], onDelete: Cascade)
+
+  version_no           Int                      @default(1)
+  service_type         CenterServiceType
+  payer_type           CenterServicePayerType
+  provider_review_mode ProviderReviewMode
+  auto_decline_enabled Boolean                  @default(false)
+  status               CenterServiceModelStatus @default(DRAFT)
+
+  effective_from DateTime?
+  effective_to   DateTime?
+
+  created_by           String?
+  created_by_user_type CreatedByUserType?
+  updated_by           String?
+  updated_by_user_type CreatedByUserType?
+  created_at           DateTime           @default(now())
+  updated_at           DateTime           @updatedAt
+
+  @@unique([center_uid, version_no])
+  @@index([central_account_uid])
+  @@index([organization_uid])
+  @@index([center_uid])
+  @@index([center_uid, status])
+  @@index([effective_from, effective_to])
 }

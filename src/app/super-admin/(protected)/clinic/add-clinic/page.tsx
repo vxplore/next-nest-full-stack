@@ -45,7 +45,11 @@ import {
   getFileDownloadUrl,
   uploadTemporaryFile,
 } from "@/lib/api/files";
-import { createClinicBasics } from "@/lib/api/super-admin/clinic";
+import {
+  createClinicBasics,
+  saveClinicServiceModel,
+  type CreateClinicBasicsResponse,
+} from "@/lib/api/super-admin/clinic";
 import { ApiError } from "@/lib/api/super-admin/client";
 import { toast } from "@/components/commons/toast-message";
 
@@ -146,10 +150,10 @@ const initialDraft: ClinicDraft = {
   contactName: "",
   contactEmail: "",
   contactPhone: "",
-  serviceModel: "REVIEW_ONLY",
-  payer: "B2B",
+  serviceModel: "REVIEW_PRESCRIBE",
+  payer: "B2C",
   reviewer: "INSPIRELYMD_NETWORK",
-  autoDecline: false,
+  autoDecline: true,
   attachNetworkProviders: false,
   providerNpi: "",
   providerEmail: "",
@@ -563,7 +567,12 @@ export default function AddClinicPage() {
   const [draft, setDraft] = useState<ClinicDraft>(initialDraft);
   const [currentStep, setCurrentStep] = useState(0);
   const [notice, setNotice] = useState("");
-  const [submittingBasics, setSubmittingBasics] = useState(false);
+  const [savingStep, setSavingStep] = useState(false);
+  const [savedClinic, setSavedClinic] =
+    useState<CreateClinicBasicsResponse | null>(null);
+  const [savedServiceModelUid, setSavedServiceModelUid] = useState<
+    string | null
+  >(null);
   const [goLivePreviewComplete, setGoLivePreviewComplete] = useState(false);
   const [countries, setCountries] = useState<CountryDetail[]>([]);
 
@@ -655,6 +664,90 @@ export default function AddClinicPage() {
     setGoLivePreviewComplete(false);
   }
 
+  function hasValidBasics() {
+    return Boolean(
+      draft.clinicName.trim() &&
+      draft.organizationName.trim() &&
+      draft.identifier.trim() &&
+      draft.street.trim() &&
+      draft.city.trim() &&
+      draft.state.trim() &&
+      draft.zip.trim() &&
+      draft.contactName.trim() &&
+      draft.contactEmail.trim(),
+    );
+  }
+
+  async function ensureBasicsSaved(): Promise<CreateClinicBasicsResponse | null> {
+    if (savedClinic) {
+      return savedClinic;
+    }
+
+    if (!hasValidBasics()) {
+      toast.error(
+        "Please fill in all required clinic, address, and contact fields.",
+      );
+      return null;
+    }
+
+    const saved = await createClinicBasics({
+      clinicName: draft.clinicName.trim(),
+      organizationName: draft.organizationName.trim(),
+      identifier: draft.identifier.trim(),
+      website: draft.website.trim() || undefined,
+      country: draft.country.trim() || undefined,
+      timezone: draft.timezone.trim() || undefined,
+      logoPath: draft.logoPath.trim() || draft.logoName.trim() || undefined,
+      iconPath: draft.iconPath.trim() || draft.iconName.trim() || undefined,
+      logoFileUid: draft.logoFileUid.trim() || undefined,
+      iconFileUid: draft.iconFileUid.trim() || undefined,
+      street: draft.street.trim(),
+      city: draft.city.trim(),
+      state: draft.state.trim(),
+      zip: draft.zip.trim(),
+      contactName: draft.contactName.trim(),
+      contactEmail: draft.contactEmail.trim(),
+      contactPhone: draft.contactPhone.trim() || undefined,
+    });
+    setSavedClinic(saved);
+    return saved;
+  }
+
+  async function persistServiceModel() {
+    setSavingStep(true);
+    setNotice("");
+    try {
+      const clinic = await ensureBasicsSaved();
+      if (!clinic) {
+        return;
+      }
+
+      const savedModel = await saveClinicServiceModel(clinic.centerUid, {
+        serviceType:
+          draft.serviceModel === "REVIEW_ONLY"
+            ? "REVIEW_ONLY"
+            : "REVIEW_AND_PRESCRIBE",
+        payerType: draft.payer === "B2B" ? "CLINIC" : "PATIENT",
+        providerReviewMode:
+          draft.reviewer === "OWN_PROVIDERS" ? "CLINIC" : "NETWORK",
+        autoDeclineEnabled: draft.autoDecline,
+      });
+      setSavedServiceModelUid(savedModel.uid);
+      setNotice(
+        `Saved clinic basics (center: ${clinic.centerUid}) and service model (${savedModel.uid}).`,
+      );
+      toast.success("Clinic basics and service model saved to database.");
+    } catch (error) {
+      const message =
+        error instanceof ApiError || error instanceof Error
+          ? error.message
+          : "Failed to save clinic service model.";
+      toast.error(message);
+    } finally {
+      setSavingStep(false);
+    }
+  }
+
   function handleNext(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setCurrentStep((step) => Math.min(step + 1, steps.length - 1));
@@ -670,60 +763,6 @@ export default function AddClinicPage() {
 
   function handleExit() {
     router.push("/super-admin/clinic");
-  }
-
-  async function handleTempSubmitBasics() {
-    if (
-      !draft.clinicName.trim() ||
-      !draft.organizationName.trim() ||
-      !draft.identifier.trim() ||
-      !draft.street.trim() ||
-      !draft.city.trim() ||
-      !draft.state.trim() ||
-      !draft.zip.trim() ||
-      !draft.contactName.trim() ||
-      !draft.contactEmail.trim()
-    ) {
-      toast.error(
-        "Please fill in all required clinic, address, and contact fields.",
-      );
-      return;
-    }
-
-    setSubmittingBasics(true);
-    setNotice("");
-    try {
-      const saved = await createClinicBasics({
-        clinicName: draft.clinicName.trim(),
-        organizationName: draft.organizationName.trim(),
-        identifier: draft.identifier.trim(),
-        website: draft.website.trim() || undefined,
-        country: draft.country.trim() || undefined,
-        timezone: draft.timezone.trim() || undefined,
-        logoPath: draft.logoPath.trim() || draft.logoName.trim() || undefined,
-        iconPath: draft.iconPath.trim() || draft.iconName.trim() || undefined,
-        logoFileUid: draft.logoFileUid.trim() || undefined,
-        iconFileUid: draft.iconFileUid.trim() || undefined,
-        street: draft.street.trim(),
-        city: draft.city.trim(),
-        state: draft.state.trim(),
-        zip: draft.zip.trim(),
-        contactName: draft.contactName.trim(),
-        contactEmail: draft.contactEmail.trim(),
-        contactPhone: draft.contactPhone.trim() || undefined,
-      });
-      const message = `Temporary clinic basics saved (center: ${saved.centerUid}).`;
-      setNotice(message);
-      toast.success("Clinic basics saved to database.");
-    } catch (error) {
-      const message =
-        error instanceof ApiError || error instanceof Error
-          ? error.message
-          : "Failed to save clinic basics.";
-      toast.error(message);
-    } finally {
-      setSubmittingBasics(false);
-    }
   }
 
   function addProviderPreview() {
@@ -1100,17 +1139,6 @@ export default function AddClinicPage() {
                   />
                 </SimpleGrid>
               </SectionCard>
-
-              <Group justify="flex-end">
-                <Button
-                  type="button"
-                  loading={submittingBasics}
-                  onClick={handleTempSubmitBasics}
-                  className="btn-primary"
-                >
-                  Submit Basics (Temporary)
-                </Button>
-              </Group>
             </>
           )}
 
@@ -1200,6 +1228,19 @@ export default function AddClinicPage() {
                   onChange={(checked) => updateDraft("autoDecline", checked)}
                 />
               </SectionCard>
+
+              <Group justify="flex-end">
+                <Button
+                  type="button"
+                  loading={savingStep}
+                  onClick={persistServiceModel}
+                  className="btn-primary"
+                >
+                  {savedServiceModelUid
+                    ? "Update Basics & Model (Temporary)"
+                    : "Save Basics & Model (Temporary)"}
+                </Button>
+              </Group>
             </>
           )}
 
@@ -1682,7 +1723,12 @@ export default function AddClinicPage() {
                   </Button>
                 )}
                 {currentStep < steps.length - 1 && (
-                  <Button type="submit" size="sm" className="btn-primary">
+                  <Button
+                    type="submit"
+                    size="sm"
+                    loading={savingStep}
+                    className="btn-primary"
+                  >
                     Next: {steps[currentStep + 1]}
                   </Button>
                 )}
@@ -1713,7 +1759,7 @@ export default function AddClinicPage() {
       </form>
 
       <Text ta="center" size="xs" c="dimmed" mt="lg">
-        No clinic setup data is sent to the backend
+        Steps 1 and 2 save to the backend; steps 3–6 are frontend preview only.
       </Text>
     </div>
   );
