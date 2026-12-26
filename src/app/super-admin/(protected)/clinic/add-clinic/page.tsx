@@ -633,6 +633,19 @@ export default function AddClinicPage() {
     return options.length > 0 ? options : fallbackTimezoneOptions;
   }, [countries, draft.country]);
 
+  const stateOptions = useMemo(() => {
+    const selectedCountry = countries.find(
+      (country) => country.iso2 === draft.country,
+    );
+    const states = selectedCountry?.states ?? [];
+    return states
+      .filter((state) => (state.code || state.name) && state.name)
+      .map((state) => ({
+        value: state.code || state.name,
+        label: state.name,
+      }));
+  }, [countries, draft.country]);
+
   useEffect(() => {
     try {
       window.localStorage.removeItem(draftStorageKey);
@@ -990,6 +1003,7 @@ export default function AddClinicPage() {
                       setDraft((current) => ({
                         ...current,
                         country: value,
+                        state: current.country !== value ? "" : current.state,
                         timezone:
                           defaultTimezone &&
                           !timezones.some(
@@ -998,6 +1012,7 @@ export default function AddClinicPage() {
                             ? defaultTimezone.iana_name
                             : current.timezone,
                       }));
+                      setGoLivePreviewComplete(false);
                     }}
                     searchable
                     required
@@ -1082,15 +1097,27 @@ export default function AddClinicPage() {
                     />
                   </div>
                   <div className="grid grid-cols-2 gap-4 sm:col-span-4">
-                    <TextInput
-                      label="State"
-                      value={draft.state}
-                      onChange={(event) =>
-                        updateField("state", event.currentTarget.value)
-                      }
-                      placeholder="State"
-                      required
-                    />
+                    {stateOptions.length > 0 ? (
+                      <Select
+                        label="State"
+                        data={stateOptions}
+                        value={draft.state || null}
+                        onChange={(value) => updateField("state", value ?? "")}
+                        placeholder="Select state"
+                        searchable
+                        required
+                      />
+                    ) : (
+                      <TextInput
+                        label="State"
+                        value={draft.state}
+                        onChange={(event) =>
+                          updateField("state", event.currentTarget.value)
+                        }
+                        placeholder="State"
+                        required
+                      />
+                    )}
                     <TextInput
                       label="ZIP"
                       value={draft.zip}

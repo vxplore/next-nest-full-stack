@@ -29,4 +29,4 @@ export type CountryDetail = {
 export async function getCountries(): Promise<CountryDetail[]> {
   const response = await api.get<CountryDetail[]>("/countries");
   return response.data ?? [];
-}
+} 
