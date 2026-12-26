@@ -31,6 +31,11 @@ export type BuilderItem = {
   settings?: Record<string, string>;
   screeningCondition?: string;
   screeningAction: ScreeningAction;
+  displayCondition?: {
+    questionId: string;
+    operator: "equals";
+    value: string;
+  };
 };
 
 export type FormBuilderDocument = {

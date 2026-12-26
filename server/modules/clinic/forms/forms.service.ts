@@ -35,6 +35,11 @@ type BuilderItemInput = {
   settings?: Record<string, string>;
   screeningCondition?: string;
   screeningAction?: string;
+  displayCondition?: {
+    questionId?: string;
+    operator?: string;
+    value?: string;
+  };
 };
 type BuilderInput = {
   id?: string;
@@ -410,6 +415,15 @@ export class FormsService {
             : {}),
           ...(rule ? { screeningCondition: rule.condition_expr } : {}),
           screeningAction: actionFromDb[rule?.action ?? "NONE"],
+          ...(q.settings &&
+          typeof q.settings === "object" &&
+          !Array.isArray(q.settings) &&
+          "displayCondition" in q.settings
+            ? {
+                displayCondition: q.settings
+                  .displayCondition as BuilderItemInput["displayCondition"],
+              }
+            : {}),
         };
       }),
     };
@@ -449,13 +463,14 @@ export class FormsService {
         await tx.form_question.deleteMany({
           where: { form_version_uid: draftUid },
         });
-      for (const [index, item] of (document.items ?? []).entries()) {
+      const builderItems = document.items ?? [];
+      for (const [index, item] of builderItems.entries()) {
         const dbType = typeToDb[item.type];
         if (!dbType)
           throw new BadRequestException(
             `Unsupported question type: ${item.type}`,
           );
-        this.validateQuestionSettings(item);
+        this.validateQuestionSettings(item, builderItems, index);
         const questionUid = createUid();
         const question = await tx.form_question.create({
           data: {
@@ -464,9 +479,15 @@ export class FormsService {
             type: dbType,
             sort_order: index,
             required: Boolean(item.required),
-            settings: item.settings
-              ? (item.settings as Prisma.InputJsonValue)
-              : undefined,
+            settings:
+              item.settings || item.displayCondition
+                ? ({
+                    ...item.settings,
+                    ...(item.displayCondition
+                      ? { displayCondition: item.displayCondition }
+                      : {}),
+                  } as Prisma.InputJsonValue)
+                : undefined,
             translations: {
               create: ["en", "es"].map((locale) => ({
                 uid: createUid(),
@@ -543,8 +564,44 @@ export class FormsService {
     });
   }
 
-  private validateQuestionSettings(item: BuilderItemInput) {
+  private validateQuestionSettings(
+    item: BuilderItemInput,
+    items: BuilderItemInput[],
+    itemIndex: number,
+  ) {
     const settings = item.settings ?? {};
+    const condition =
+      item.displayCondition ??
+      (settings.displayCondition as
+        BuilderItemInput["displayCondition"] | undefined);
+    if (condition) {
+      if (!condition.questionId || !condition.value?.trim()) {
+        throw new BadRequestException(
+          "Conditional display needs a source question and answer",
+        );
+      }
+      const sourceIndex = items.findIndex(
+        (candidate) => candidate.id === condition.questionId,
+      );
+      if (sourceIndex < 0 || sourceIndex >= itemIndex) {
+        throw new BadRequestException(
+          "Conditional display must reference an earlier question",
+        );
+      }
+      const source = items[sourceIndex];
+      if (
+        !source ||
+        source.type === "section" ||
+        source.type === "file_upload" ||
+        source.type === "signature" ||
+        source.type === "medication_list" ||
+        source.type === "height_weight"
+      ) {
+        throw new BadRequestException(
+          "Choose an earlier question that has selectable answers",
+        );
+      }
+    }
     if (
       item.type === "date" &&
       settings.minDate &&
