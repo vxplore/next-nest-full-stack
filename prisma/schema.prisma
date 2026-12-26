@@ -390,12 +390,11 @@ model central_account {
 
   organizations             organization[]
   centers                   center[]
-  users                     organization_user[]                     @relation("CentralAccountUsers")
+  users                     organization_user[]               @relation("CentralAccountUsers")
   user_sessions             organization_user_session[]
-  organization_accesses     organization_user_organization_access[]
   center_accesses           organization_user_access[]
   invitations               organization_user_invitation[]
-  onboarding_applications   onboarding_application[]                @relation("ExistingCentralAccount")
+  onboarding_applications   onboarding_application[]          @relation("ExistingCentralAccount")
   provisioning_attempts     onboarding_provisioning_attempt[]
   patients                  patient[]
   patientAddresses          patient_address[]
@@ -429,7 +428,6 @@ model organization {
 
   centers                   center[]
   user_accesses             organization_user_access[]
-  organization_accesses     organization_user_organization_access[]
   provisioning_attempts     onboarding_provisioning_attempt[]
   patients                  patient[]
   patientAddresses          patient_address[]
@@ -509,13 +507,12 @@ model organization_user {
   created_by           String?
   created_by_user_type CreatedByUserType?
 
-  owned_central_accounts  central_account[]                       @relation("CentralAccountOwner")
+  owned_central_accounts  central_account[]                 @relation("CentralAccountOwner")
   center_accesses         organization_user_access[]
-  organization_accesses   organization_user_organization_access[]
-  provisioning_attempts   onboarding_provisioning_attempt[]       @relation("ProvisionedOwnerUser")
+  provisioning_attempts   onboarding_provisioning_attempt[] @relation("ProvisionedOwnerUser")
   sessions                organization_user_session[]
-  accepted_invitations    organization_user_invitation[]          @relation("InvitationAcceptedUser")
-  assignedFormSubmissions form_submission[]                       @relation("FormSubmissionAssignedProvider")
+  accepted_invitations    organization_user_invitation[]    @relation("InvitationAcceptedUser")
+  assignedFormSubmissions form_submission[]                 @relation("FormSubmissionAssignedProvider")
 
   @@unique([uid, central_account_uid])
   @@unique([central_account_uid, email])
@@ -552,35 +549,6 @@ model organization_user_access {
   @@unique([user_uid, center_uid])
   @@index([user_uid])
   @@index([center_uid])
-  @@index([organization_uid])
-  @@index([central_account_uid])
-  @@index([role, status])
-}
-
-model organization_user_organization_access {
-  id  Int    @id @default(autoincrement())
-  uid String @unique @default(uuid())
-
-  user_uid String
-  user     organization_user @relation(fields: [user_uid, central_account_uid], references: [uid, central_account_uid], onDelete: Cascade)
-
-  organization_uid String
-  organization     organization @relation(fields: [organization_uid, central_account_uid], references: [uid, central_account_uid], onDelete: Cascade)
-
-  central_account_uid String
-  central_account     central_account @relation(fields: [central_account_uid], references: [uid], onDelete: Cascade)
-
-  role                 OrganizationAccessRole @default(ORG_ADMIN)
-  status               Status                 @default(ACTIVE)
-  valid_from           DateTime?
-  valid_to             DateTime?
-  created_by           String?
-  created_by_user_type CreatedByUserType?
-  created_at           DateTime               @default(now())
-  updated_at           DateTime               @updatedAt
-
-  @@unique([user_uid, organization_uid])
-  @@index([user_uid])
   @@index([organization_uid])
   @@index([central_account_uid])
   @@index([role, status])

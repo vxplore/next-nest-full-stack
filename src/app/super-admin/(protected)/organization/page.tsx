@@ -371,12 +371,12 @@ export default function OrganizationPage() {
                   <Table.Tr key={organization.uid}>
                     <Table.Td>
                       <Text fw={600}>{organization.name}</Text>
-                      <Text c="dimmed" size="xs">
+                      {/* <Text c="dimmed" size="xs">
                         {organization.uid}
                       </Text>
                       <Text c="dimmed" size="xs">
                         ID: {organization.id}
-                      </Text>
+                      </Text> */}
                     </Table.Td>
                     <Table.Td>
                       <Text size="sm" className="break-all">

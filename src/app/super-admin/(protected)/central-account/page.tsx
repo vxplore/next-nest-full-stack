@@ -309,9 +309,9 @@ export default function CentralAccountPage() {
                   <Table.Tr key={account.uid}>
                     <Table.Td>
                       <Text fw={600}>{account.name}</Text>
-                      <Text c="dimmed" size="xs">
+                      {/* <Text c="dimmed" size="xs">
                         {account.uid}
-                      </Text>
+                      </Text> */}
                     </Table.Td>
                     <Table.Td>
                       {account.owner_user ? (
