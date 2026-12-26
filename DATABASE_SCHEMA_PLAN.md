@@ -1199,9 +1199,9 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | updated_by_user_type? | —                 |
 | created_at            | 2026-12-12T00:00Z |
 
-### degree — proposed
+### master_qualification — proposed
 
-**Usage:** Shared reference list of provider degrees.
+**Usage:** Shared reference list of provider qualifications, including degrees.
 
 | Column                | Example value      |
 | --------------------- | ------------------ |
@@ -1217,18 +1217,18 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | created_at            | 2026-12-12T00:00Z  |
 | updated_at            | 2026-12-12T00:00Z  |
 
-**Rules:** `uid` is unique. Define and maintain the degree reference list centrally.
+**Rules:** `uid` is unique. Define and maintain the qualification reference list centrally.
 
-### provider_degree — proposed
+### provider_qualification — proposed
 
-**Usage:** Records a degree earned by a provider. A provider can have multiple degrees.
+**Usage:** Records a qualification earned by a provider. A provider can have multiple qualifications.
 
 | Column                | Example value          |
 | --------------------- | ---------------------- |
 | id                    | 1                      |
 | uid                   | PDEG01                 |
 | provider_uid          | DR01                   |
-| degree_uid            | DEG01                  |
+| master_qualification_uid | DEG01               |
 | institution_name      | Example Medical School |
 | graduation_year?      | 2015                   |
 | verification_status   | pending                |
@@ -1240,9 +1240,9 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | created_at            | 2026-12-12T00:00Z      |
 | updated_at            | 2026-12-12T00:00Z      |
 
-**Rules:** `provider_uid` and `degree_uid` reference the respective tables' `uid` columns. Verification and supporting document requirements are pending; the record alone does not establish a verified credential. Audit actor relationships must follow the actor types allowed to manage the record.
+**Rules:** `provider_uid` references `provider.uid` and `master_qualification_uid` references `master_qualification.uid`. Verification and supporting document requirements are pending; the record alone does not establish a verified credential. Audit actor relationships must follow the actor types allowed to manage the record.
 
-### specialty — proposed
+### master_specialty — proposed
 
 **Usage:** Shared reference list of provider specialties.
 
@@ -1270,7 +1270,7 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | id                    | 1                 |
 | uid                   | PSPEC01           |
 | provider_uid          | DR01              |
-| specialty_uid         | SPEC01            |
+| master_specialty_uid  | SPEC01            |
 | status                | active            |
 | created_by?           | —                 |
 | created_by_user_type? | —                 |
@@ -1279,7 +1279,7 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | created_at            | 2026-12-12T00:00Z |
 | updated_at            | 2026-12-12T00:00Z |
 
-**Rules:** `provider_uid` and `specialty_uid` reference the respective tables' `uid` columns; the pair is unique. A specialty association alone does not indicate board certification or license verification. Audit actor relationships must follow the actor types allowed to manage the record.
+**Rules:** `provider_uid` references `provider.uid` and `master_specialty_uid` references `master_specialty.uid`; the pair is unique. A specialty association alone does not indicate board certification or license verification. Audit actor relationships must follow the actor types allowed to manage the record.
 
 ### provider_license
 
@@ -1400,7 +1400,7 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | provider_uid          | DR01              |
 | document_uid          | DOC01             |
 | provider_license_uid? | LIC01             |
-| provider_degree_uid?  | —                 |
+| provider_qualification_uid? | —           |
 | purpose               | LICENSE           |
 | created_by            | —                 |
 | created_by_user_type  | —                 |
@@ -1408,7 +1408,7 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | updated_by_user_type? | —                 |
 | created_at            | 2026-12-25T10:00Z |
 
-**Rules:** The UIDs reference their respective tables. Any linked license or degree must belong to the same provider; a record cannot link both. Keep the actual file in the configured storage, with metadata in `document`. Document access must be authorized.
+**Rules:** The UIDs reference their respective tables. Any linked license or qualification must belong to the same provider; a record cannot link both. Keep the actual file in the configured storage, with metadata in `document`. Document access must be authorized.
 
 ### provider_credential_verification — proposed
 
@@ -1424,7 +1424,7 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | updated_by_user_type?  | —                 |
 | provider_uid           | DR01              |
 | provider_license_uid?  | LIC01             |
-| provider_degree_uid?   | —                 |
+| provider_qualification_uid? | —           |
 | provider_document_uid? | PDOC01            |
 | review_type            | LICENSE           |
 | outcome                | APPROVED          |
@@ -1432,7 +1432,7 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | reviewed_at            | 2026-12-25T10:00Z |
 | notes?                 | —                 |
 
-**Rules:** The reviewer references `admin.uid`; the provider, credential and document must match. Require the matching credential for a license or degree review and do not link both in one review. Preserve separate reviews as history. A verified credential alone does not activate a center engagement or authorize prescribing.
+**Rules:** The reviewer references `admin.uid`; the provider, credential and document must match. Require the matching credential for a license or qualification review and do not link both in one review. Preserve separate reviews as history. A verified credential alone does not activate a center engagement or authorize prescribing.
 
 ### provider_engagement
 
