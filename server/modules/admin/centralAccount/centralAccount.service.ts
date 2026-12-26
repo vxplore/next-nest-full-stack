@@ -1,4 +1,8 @@
-import { Injectable } from "@nestjs/common";
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from "@nestjs/common";
 import { Prisma, Status } from "../../../../prisma/generated/prisma/client";
 import {
   buildPaginationMeta,
@@ -6,6 +10,12 @@ import {
 } from "../../../common/dto/pagination.dto";
 import { PrismaService } from "../../prisma/prisma.service";
 import { CentralAccountListQueryDto } from "./dto/centralAccount.dto";
+
+const ALLOWED_STATUS_TRANSITIONS: Partial<Record<Status, Status[]>> = {
+  [Status.PENDING]: [Status.ACTIVE, Status.INACTIVE],
+  [Status.ACTIVE]: [Status.INACTIVE],
+  [Status.INACTIVE]: [Status.ACTIVE],
+};
 
 @Injectable()
 export class CentralAccountService {
@@ -74,5 +84,40 @@ export class CentralAccountService {
         users,
       },
     };
+  }
+
+  async updateStatus(uid: string, nextStatus: Status) {
+    const existing = await this.prisma.central_account.findUnique({
+      where: { uid },
+      select: { uid: true, status: true },
+    });
+
+    if (!existing) {
+      throw new NotFoundException("Central account not found");
+    }
+
+    const allowedTargets = ALLOWED_STATUS_TRANSITIONS[existing.status] ?? [];
+    if (!allowedTargets.includes(nextStatus)) {
+      throw new BadRequestException(
+        `Cannot change central account status from ${existing.status} to ${nextStatus}`,
+      );
+    }
+
+    return this.prisma.central_account.update({
+      where: { uid },
+      data: { status: nextStatus },
+      include: {
+        owner_user: {
+          select: { uid: true, name: true, email: true },
+        },
+        _count: {
+          select: {
+            organizations: true,
+            centers: true,
+            users: true,
+          },
+        },
+      },
+    });
   }
 }

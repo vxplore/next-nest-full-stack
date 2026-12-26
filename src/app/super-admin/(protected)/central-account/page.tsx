@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  ActionIcon,
   Alert,
   Badge,
   Button,
@@ -14,56 +15,51 @@ import {
   Text,
   TextInput,
   Title,
+  Tooltip,
 } from "@mantine/core";
 import {
   IconBuilding,
   IconEye,
+  IconPencil,
   IconSearch,
   IconUser,
   IconUsers,
 } from "@tabler/icons-react";
 import { useDebouncedValue } from "@mantine/hooks";
-import { ApiError, api } from "@/lib/api/super-admin/client";
+import { ApiError } from "@/lib/api/super-admin/client";
+import {
+  getCentralAccounts,
+  updateCentralAccountStatus,
+  type AccountStatus,
+  type CentralAccount,
+  type CentralAccountSummary,
+  type UpdatableAccountStatus,
+} from "@/lib/api/super-admin/central-account";
 import { useEffect, useState } from "react";
 import SummaryCard from "@/components/super-admin/ui/SummaryCard";
 import TablePagination, {
   type PaginationMeta,
 } from "@/components/super-admin/ui/TablePagination";
-type AccountStatus = "ACTIVE" | "INACTIVE" | "PENDING" | "SUSPENDED";
-type CreatorType =
-  "SYSTEM" | "PLATFORM_ADMIN" | "SUPER_ADMIN" | "ORGANIZATION_USER";
-
-type CentralAccount = {
-  id: number;
-  uid: string;
-  owner_user_uid: string | null;
-  owner_user: { uid: string; name: string; email: string } | null;
-  name: string;
-  status: AccountStatus;
-  created_by: number | null;
-  created_by_user_type: CreatorType | null;
-  created_at: string;
-  updated_at: string;
-  _count: {
-    organizations: number;
-    centers: number;
-    users: number;
-  };
-};
+import { toast } from "@/components/commons/toast-message";
 
 type StatusFilter = "ALL" | AccountStatus;
 
-type CentralAccountSummary = {
-  accounts: number;
-  active: number;
-  organizations: number;
-  users: number;
+const STATUS_BADGE_COLORS: Record<AccountStatus, string> = {
+  ACTIVE: "green",
+  INACTIVE: "gray",
+  PENDING: "yellow",
+  SUSPENDED: "red",
 };
 
-type CentralAccountListResponse = {
-  items: CentralAccount[];
-  meta: PaginationMeta;
-  summary: CentralAccountSummary;
+const ALLOWED_STATUS_OPTIONS: Partial<
+  Record<AccountStatus, { value: UpdatableAccountStatus; label: string }[]>
+> = {
+  PENDING: [
+    { value: "ACTIVE", label: "Active" },
+    { value: "INACTIVE", label: "Inactive" },
+  ],
+  ACTIVE: [{ value: "INACTIVE", label: "Inactive" }],
+  INACTIVE: [{ value: "ACTIVE", label: "Active" }],
 };
 
 const EMPTY_SUMMARY: CentralAccountSummary = {
@@ -103,6 +99,12 @@ export default function CentralAccountPage() {
   const [selectedAccount, setSelectedAccount] = useState<CentralAccount | null>(
     null,
   );
+  const [statusModalAccount, setStatusModalAccount] =
+    useState<CentralAccount | null>(null);
+  const [nextStatus, setNextStatus] = useState<UpdatableAccountStatus | null>(
+    null,
+  );
+  const [updatingStatus, setUpdatingStatus] = useState(false);
 
   if (lastDebouncedSearch !== debouncedSearch) {
     setLastDebouncedSearch(debouncedSearch);
@@ -117,39 +119,27 @@ export default function CentralAccountPage() {
       setLoading(true);
       setError(null);
 
-      const params = new URLSearchParams({
-        page: String(page),
-        limit: String(limit),
-      });
-      const trimmedSearch = debouncedSearch.trim();
-      if (trimmedSearch) params.set("search", trimmedSearch);
-      if (statusFilter !== "ALL") params.set("status", statusFilter);
-
       try {
-        const response = await api.get<CentralAccountListResponse>(
-          `/admin/central-accounts?${params.toString()}`,
-          { signal: controller.signal },
+        const data = await getCentralAccounts(
+          {
+            page,
+            limit,
+            search: debouncedSearch,
+            status: statusFilter !== "ALL" ? statusFilter : undefined,
+          },
+          controller.signal,
         );
-        if (
-          !response.success ||
-          !response.data ||
-          !Array.isArray(response.data.items)
-        ) {
-          throw new Error(
-            "The central account API returned an invalid response.",
-          );
-        }
 
-        const nextMeta = response.data.meta;
+        const nextMeta = data.meta;
         if (nextMeta.total > 0 && page > nextMeta.totalPages) {
           keepLoading = true;
           setPage(nextMeta.totalPages);
           return;
         }
 
-        setAccounts(response.data.items);
+        setAccounts(data.items);
         setMeta(nextMeta);
-        setSummary(response.data.summary);
+        setSummary(data.summary);
       } catch (requestError) {
         if (controller.signal.aborted) return;
         setError(
@@ -170,6 +160,44 @@ export default function CentralAccountPage() {
 
   const hasFilters =
     debouncedSearch.trim().length > 0 || statusFilter !== "ALL";
+
+  function openStatusModal(account: CentralAccount) {
+    const options = ALLOWED_STATUS_OPTIONS[account.status] ?? [];
+    if (options.length === 0) return;
+    setStatusModalAccount(account);
+    setNextStatus(options[0].value);
+  }
+
+  function closeStatusModal() {
+    if (updatingStatus) return;
+    setStatusModalAccount(null);
+    setNextStatus(null);
+  }
+
+  async function handleStatusUpdate() {
+    if (!statusModalAccount || !nextStatus) return;
+    setUpdatingStatus(true);
+    try {
+      const updated = await updateCentralAccountStatus(
+        statusModalAccount.uid,
+        nextStatus,
+      );
+      toast.success(
+        `${updated.name || "Central account"} status updated to ${updated.status}.`,
+      );
+      setStatusModalAccount(null);
+      setNextStatus(null);
+      setReloadKey((key) => key + 1);
+    } catch (updateError) {
+      toast.error(
+        updateError instanceof ApiError || updateError instanceof Error
+          ? updateError.message
+          : "Unable to update central account status.",
+      );
+    } finally {
+      setUpdatingStatus(false);
+    }
+  }
 
   return (
     <div className="mx-auto w-full max-w-9xl">
@@ -333,12 +361,27 @@ export default function CentralAccountPage() {
                     </Table.Td>
                     <Table.Td>{account._count.users.toLocaleString()}</Table.Td>
                     <Table.Td>
-                      <Badge
-                        color={account.status === "ACTIVE" ? "green" : "gray"}
-                        variant="light"
-                      >
-                        {account.status}
-                      </Badge>
+                      <Group gap="xs" wrap="nowrap">
+                        <Badge
+                          color={STATUS_BADGE_COLORS[account.status]}
+                          variant="light"
+                        >
+                          {account.status}
+                        </Badge>
+                        {(ALLOWED_STATUS_OPTIONS[account.status]?.length ?? 0) >
+                          0 && (
+                          <Tooltip label="Change status" withArrow>
+                            <ActionIcon
+                              variant="subtle"
+                              size="sm"
+                              aria-label={`Change status for ${account.name}`}
+                              onClick={() => openStatusModal(account)}
+                            >
+                              <IconPencil size={14} />
+                            </ActionIcon>
+                          </Tooltip>
+                        )}
+                      </Group>
                     </Table.Td>
                     <Table.Td>{formatDate(account.created_at)}</Table.Td>
                     <Table.Td>
@@ -410,6 +453,65 @@ export default function CentralAccountPage() {
             <Group justify="space-between" gap="xs">
               <Text c="dimmed">Last updated</Text>
               <Text size="sm">{formatDate(selectedAccount.updated_at)}</Text>
+            </Group>
+          </Stack>
+        )}
+      </Modal>
+
+      <Modal
+        opened={statusModalAccount !== null}
+        onClose={closeStatusModal}
+        title="Change account status"
+        centered
+      >
+        {statusModalAccount && (
+          <Stack gap="md">
+            <div>
+              <Text size="sm" fw={600}>
+                {statusModalAccount.name}
+              </Text>
+              <Group gap="xs" mt={4}>
+                <Text size="xs" c="dimmed">
+                  Current status:
+                </Text>
+                <Badge
+                  color={STATUS_BADGE_COLORS[statusModalAccount.status]}
+                  variant="light"
+                  size="sm"
+                >
+                  {statusModalAccount.status}
+                </Badge>
+              </Group>
+            </div>
+
+            <Select
+              label="New status"
+              data={ALLOWED_STATUS_OPTIONS[statusModalAccount.status] ?? []}
+              value={nextStatus}
+              onChange={(value) => {
+                if (value === "ACTIVE" || value === "INACTIVE") {
+                  setNextStatus(value);
+                }
+              }}
+              allowDeselect={false}
+              required
+            />
+
+            <Group justify="flex-end" gap="sm">
+              <Button
+                variant="default"
+                onClick={closeStatusModal}
+                disabled={updatingStatus}
+              >
+                Cancel
+              </Button>
+              <Button
+                onClick={handleStatusUpdate}
+                loading={updatingStatus}
+                disabled={!nextStatus}
+              >
+                Update status
+              </Button>
             </Group>
           </Stack>
         )}
