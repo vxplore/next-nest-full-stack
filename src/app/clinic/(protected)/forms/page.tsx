@@ -161,7 +161,7 @@ export default function ClinicFormsPage() {
         </div>
         <button
           type="button"
-          disabled={ activeTab === "submissions"}
+          disabled={activeTab === "submissions"}
           onClick={handleCreateForm}
           className="h-9 rounded-md bg-slate-900 px-3.5 text-[13px] font-medium text-white hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
         >

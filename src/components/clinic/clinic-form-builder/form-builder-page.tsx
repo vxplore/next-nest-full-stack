@@ -10,7 +10,7 @@ import type {
   QuestionType,
   ScreeningAction,
 } from "./types";
-import { deleteForm, type FormCategory } from "@/lib/api/clinic/forms";
+import type { FormCategory } from "@/lib/api/clinic/forms";
 import {
   createAndPublishForm,
   createFormDraft,
@@ -819,22 +819,10 @@ export function FormBuilderPage({
               <button
                 type="button"
                 onClick={async () => {
-                  if (!savedFormId) {
-                    setDiscardChanges(false);
-                    if (pendingNavigation) router.push(pendingNavigation);
-                    return;
-                  }
-                  try {
-                    await deleteForm(savedFormId);
-                    setDiscardChanges(false);
-                    if (pendingNavigation) router.push(pendingNavigation);
-                  } catch (cause) {
-                    setError(
-                      cause instanceof Error
-                        ? cause.message
-                        : "Unable to discard this form.",
-                    );
-                  }
+                  setDoc(savedDoc);
+                  setDiscardChanges(false);
+                  setError("");
+                  if (pendingNavigation) router.push(pendingNavigation);
                 }}
                 className="h-9 rounded-md border border-rose-200 bg-white px-4 text-sm font-medium text-rose-700 hover:bg-rose-50"
               >
@@ -1090,481 +1078,480 @@ export function FormBuilderPage({
             </div>
           </main>
 
-            {/* Right: Question settings */}
+          {/* Right: Question settings */}
 
-            <aside className="max-h-[calc(100vh-6.5rem)] overflow-y-auto rounded-lg border border-slate-200 bg-white p-5 pt-0 lg:sticky lg:top-5">
-              <h2 className="sticky top-0 -mx-5 mt-5 mb-4 border-b border-slate-100 bg-white px-5 py-3.5 text-[14px] font-semibold text-slate-900">
-                Question settings
-              </h2>
-              {!selectedItem ? (
-                <p className="mt-4 text-[12px] text-slate-500">
-                  Select a question or section to edit its settings.
-                </p>
-              ) : (
-                <div className="mt-4 space-y-4">
+          <aside className="max-h-[calc(100vh-6.5rem)] overflow-y-auto rounded-lg border border-slate-200 bg-white p-5 pt-0 lg:sticky lg:top-5">
+            <h2 className="sticky top-0 -mx-5 mt-5 mb-4 border-b border-slate-100 bg-white px-5 py-3.5 text-[14px] font-semibold text-slate-900">
+              Question settings
+            </h2>
+            {!selectedItem ? (
+              <p className="mt-4 text-[12px] text-slate-500">
+                Select a question or section to edit its settings.
+              </p>
+            ) : (
+              <div className="mt-4 space-y-4">
+                <div>
+                  <label className="block text-[12px] font-medium text-slate-700">
+                    Question
+                  </label>
+                  <input
+                    type="text"
+                    value={selectedItem.label[locale]}
+                    onChange={(e) => {
+                      const value = e.target.value;
+                      updateSelected((item) => ({
+                        ...item,
+                        label: { ...item.label, [locale]: value },
+                      }));
+                    }}
+                    className="mt-1.5 h-9 w-full rounded-md border border-slate-300 px-3 text-[13px] text-slate-900 focus:border-slate-500 focus:outline-none"
+                  />
+                </div>
+
+                <div className="grid grid-cols-[1fr_auto] items-end gap-3">
                   <div>
                     <label className="block text-[12px] font-medium text-slate-700">
-                      Question
+                      Type
                     </label>
-                    <input
-                      type="text"
-                      value={selectedItem.label[locale]}
+                    <select
+                      value={selectedItem.type}
                       onChange={(e) => {
-                        const value = e.target.value;
+                        const nextType = e.target.value as QuestionType;
                         updateSelected((item) => ({
                           ...item,
-                          label: { ...item.label, [locale]: value },
+                          type: nextType,
+                          required:
+                            nextType === "section" ? false : item.required,
+                          options:
+                            (nextType === "single_choice" ||
+                              nextType === "multiple_choice") &&
+                            !item.options?.length
+                              ? [{ en: "Option 1", es: "Opción 1" }]
+                              : item.options,
                         }));
                       }}
-                      className="mt-1.5 h-9 w-full rounded-md border border-slate-300 px-3 text-[13px] text-slate-900 focus:border-slate-500 focus:outline-none"
-                    />
+                      className="mt-1.5 h-9 w-full rounded-md border border-slate-300 bg-white px-2.5 text-[13px] text-slate-900 focus:border-slate-500 focus:outline-none"
+                    >
+                      {PALETTE.map((p) => (
+                        <option key={p.type} value={p.type}>
+                          {p.label}
+                        </option>
+                      ))}
+                    </select>
                   </div>
 
-                  <div className="grid grid-cols-[1fr_auto] items-end gap-3">
-                    <div>
-                      <label className="block text-[12px] font-medium text-slate-700">
-                        Type
-                      </label>
-                      <select
-                        value={selectedItem.type}
-                        onChange={(e) => {
-                          const nextType = e.target.value as QuestionType;
+                  <div className="pb-1">
+                    <div className="text-[11px] font-medium text-slate-700">
+                      Required
+                    </div>
+                    <label className="mt-1 inline-flex cursor-pointer items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={selectedItem.required}
+                        disabled={selectedItem.type === "section"}
+                        onChange={(e) =>
                           updateSelected((item) => ({
                             ...item,
-                            type: nextType,
-                            required:
-                              nextType === "section" ? false : item.required,
-                            options:
-                              (nextType === "single_choice" ||
-                                nextType === "multiple_choice") &&
-                              !item.options?.length
-                                ? [{ en: "Option 1", es: "Opción 1" }]
-                                : item.options,
-                          }));
-                        }}
-                        className="mt-1.5 h-9 w-full rounded-md border border-slate-300 bg-white px-2.5 text-[13px] text-slate-900 focus:border-slate-500 focus:outline-none"
-                      >
-                        {PALETTE.map((p) => (
-                          <option key={p.type} value={p.type}>
-                            {p.label}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
-                    <div className="pb-1">
-                      <div className="text-[11px] font-medium text-slate-700">
-                        Required
-                      </div>
-                      <label className="mt-1 inline-flex cursor-pointer items-center gap-2">
-                        <input
-                          type="checkbox"
-                          checked={selectedItem.required}
-                          disabled={selectedItem.type === "section"}
-                          onChange={(e) =>
-                            updateSelected((item) => ({
-                              ...item,
-                              required: e.target.checked,
-                            }))
-                          }
-                          className="h-4 w-4 accent-slate-900"
-                        />
-                        <span className="text-[12px] text-slate-600">
-                          {selectedItem.required
-                            ? "Patient must answer"
-                            : "Optional"}
-                        </span>
-                      </label>
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="block text-[12px] font-medium text-slate-700">
-                      Help text
+                            required: e.target.checked,
+                          }))
+                        }
+                        className="h-4 w-4 accent-slate-900"
+                      />
+                      <span className="text-[12px] text-slate-600">
+                        {selectedItem.required
+                          ? "Patient must answer"
+                          : "Optional"}
+                      </span>
                     </label>
-                    <textarea
-                      rows={3}
-                      value={selectedItem.helpText[locale]}
-                      onChange={(e) => {
-                        const value = e.target.value;
-                        updateSelected((item) => ({
-                          ...item,
-                          helpText: { ...item.helpText, [locale]: value },
-                        }));
-                      }}
-                      placeholder="Shown under the question"
-                      className="mt-1.5 w-full rounded-md border border-slate-300 p-2.5 text-[13px] text-slate-900 placeholder:text-slate-400 focus:border-slate-500 focus:outline-none"
-                    />
                   </div>
+                </div>
 
-                  {(selectedItem.type === "single_choice" ||
-                    selectedItem.type === "multiple_choice") && (
-                    <section className="space-y-2 border-t border-slate-100 pt-4">
-                      <div className="flex items-center justify-between">
-                        <h3 className="text-[12px] font-semibold text-slate-900">
-                          Answer options
-                        </h3>
+                <div>
+                  <label className="block text-[12px] font-medium text-slate-700">
+                    Help text
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={selectedItem.helpText[locale]}
+                    onChange={(e) => {
+                      const value = e.target.value;
+                      updateSelected((item) => ({
+                        ...item,
+                        helpText: { ...item.helpText, [locale]: value },
+                      }));
+                    }}
+                    placeholder="Shown under the question"
+                    className="mt-1.5 w-full rounded-md border border-slate-300 p-2.5 text-[13px] text-slate-900 placeholder:text-slate-400 focus:border-slate-500 focus:outline-none"
+                  />
+                </div>
+
+                {(selectedItem.type === "single_choice" ||
+                  selectedItem.type === "multiple_choice") && (
+                  <section className="space-y-2 border-t border-slate-100 pt-4">
+                    <div className="flex items-center justify-between">
+                      <h3 className="text-[12px] font-semibold text-slate-900">
+                        Answer options
+                      </h3>
+                      <button
+                        type="button"
+                        onClick={addChoiceOption}
+                        className="text-[12px] font-medium text-slate-700 underline"
+                      >
+                        Add option
+                      </button>
+                    </div>
+                    {(selectedItem.options ?? []).map((option, index) => (
+                      <div key={index} className="flex items-center gap-2">
+                        <input
+                          aria-label={`Option ${index + 1}`}
+                          value={option[locale]}
+                          onChange={(event) =>
+                            updateChoiceOption(index, event.target.value)
+                          }
+                          placeholder={`Option ${index + 1}`}
+                          className="h-9 min-w-0 flex-1 rounded-md border border-slate-300 px-3 text-[13px] text-slate-900"
+                        />
                         <button
                           type="button"
-                          onClick={addChoiceOption}
-                          className="text-[12px] font-medium text-slate-700 underline"
+                          aria-label={`Remove option ${index + 1}`}
+                          onClick={() => removeChoiceOption(index)}
+                          disabled={(selectedItem.options?.length ?? 0) <= 1}
+                          className="rounded px-2 py-1 text-rose-600 disabled:opacity-40"
                         >
-                          Add option
+                          Remove
                         </button>
                       </div>
-                      {(selectedItem.options ?? []).map((option, index) => (
-                        <div key={index} className="flex items-center gap-2">
-                          <input
-                            aria-label={`Option ${index + 1}`}
-                            value={option[locale]}
-                            onChange={(event) =>
-                              updateChoiceOption(index, event.target.value)
-                            }
-                            placeholder={`Option ${index + 1}`}
-                            className="h-9 min-w-0 flex-1 rounded-md border border-slate-300 px-3 text-[13px] text-slate-900"
-                          />
-                          <button
-                            type="button"
-                            aria-label={`Remove option ${index + 1}`}
-                            onClick={() => removeChoiceOption(index)}
-                            disabled={(selectedItem.options?.length ?? 0) <= 1}
-                            className="rounded px-2 py-1 text-rose-600 disabled:opacity-40"
-                          >
-                            Remove
-                          </button>
-                        </div>
-                      ))}
-                      <p className="text-[11px] text-slate-500">
-                        Editing {locale === "en" ? "English" : "Spanish"} labels.
-                      </p>
-                    </section>
-                  )}
+                    ))}
+                    <p className="text-[11px] text-slate-500">
+                      Editing {locale === "en" ? "English" : "Spanish"} labels.
+                    </p>
+                  </section>
+                )}
 
-                  {selectedItem.type === "date" && (
-                    <section className="space-y-3 border-t border-slate-100 pt-4">
-                      <h3 className="text-[12px] font-semibold text-slate-900">
-                        Allowed date range
-                      </h3>
-                      <label className="block text-[12px] text-slate-700">
-                        Earliest date
-                        <input
-                          type="date"
-                          value={selectedItem.settings?.minDate ?? ""}
-                          onChange={(event) =>
-                            updateSetting("minDate", event.target.value)
-                          }
-                          className="mt-1 block h-9 w-full rounded-md border border-slate-300 px-3 text-[13px]"
-                        />
-                      </label>
-                      <label className="block text-[12px] text-slate-700">
-                        Latest date
-                        <input
-                          type="date"
-                          value={selectedItem.settings?.maxDate ?? ""}
-                          onChange={(event) =>
-                            updateSetting("maxDate", event.target.value)
-                          }
-                          className="mt-1 block h-9 w-full rounded-md border border-slate-300 px-3 text-[13px]"
-                        />
-                      </label>
-                    </section>
-                  )}
-
-                  {selectedItem.type === "file_upload" && (
-                    <section className="space-y-3 border-t border-slate-100 pt-4">
-                      <h3 className="text-[12px] font-semibold text-slate-900">
-                        File upload limits
-                      </h3>
-                      <label className="block text-[12px] text-slate-700">
-                        Maximum file size (MB)
-                        <input
-                          type="number"
-                          min="1"
-                          max="100"
-                          value={selectedItem.settings?.maxFileSizeMb ?? "10"}
-                          onChange={(event) =>
-                            updateSetting("maxFileSizeMb", event.target.value)
-                          }
-                          className="mt-1 block h-9 w-full rounded-md border border-slate-300 px-3 text-[13px]"
-                        />
-                      </label>
-                      <label className="block text-[12px] text-slate-700">
-                        Allowed file types
-                        <input
-                          type="text"
-                          value={
-                            selectedItem.settings?.allowedFileTypes ??
-                            "pdf,jpg,jpeg,png"
-                          }
-                          onChange={(event) =>
-                            updateSetting("allowedFileTypes", event.target.value)
-                          }
-                          placeholder="pdf,jpg,png"
-                          className="mt-1 block h-9 w-full rounded-md border border-slate-300 px-3 text-[13px]"
-                        />
-                      </label>
-                      <p className="text-[11px] text-slate-500">
-                        Comma-separated extensions, without dots.
-                      </p>
-                    </section>
-                  )}
-
-                  {selectedItem.type === "short_text" && (
-                    <section className="space-y-3 border-t border-slate-100 pt-4">
-                      <h3 className="text-[12px] font-semibold text-slate-900">
-                        Text limits
-                      </h3>
-                      <label className="block text-[12px] text-slate-700">
-                        Maximum characters
-                        <input
-                          type="number"
-                          min="1"
-                          max="5000"
-                          value={selectedItem.settings?.maxLength ?? "500"}
-                          onChange={(event) =>
-                            updateSetting("maxLength", event.target.value)
-                          }
-                          className="mt-1 block h-9 w-full rounded-md border border-slate-300 px-3 text-[13px]"
-                        />
-                      </label>
-                    </section>
-                  )}
-
-                  {selectedItem.type === "number_with_unit" && (
-                    <section className="space-y-3 border-t border-slate-100 pt-4">
-                      <h3 className="text-[12px] font-semibold text-slate-900">
-                        Number limits
-                      </h3>
-                      <label className="block text-[12px] text-slate-700">
-                        Minimum
-                        <input
-                          type="number"
-                          value={selectedItem.settings?.min ?? ""}
-                          onChange={(event) =>
-                            updateSetting("min", event.target.value)
-                          }
-                          className="mt-1 block h-9 w-full rounded-md border border-slate-300 px-3 text-[13px]"
-                        />
-                      </label>
-                      <label className="block text-[12px] text-slate-700">
-                        Maximum
-                        <input
-                          type="number"
-                          value={selectedItem.settings?.max ?? ""}
-                          onChange={(event) =>
-                            updateSetting("max", event.target.value)
-                          }
-                          className="mt-1 block h-9 w-full rounded-md border border-slate-300 px-3 text-[13px]"
-                        />
-                      </label>
-                      <label className="block text-[12px] text-slate-700">
-                        Unit
-                        <input
-                          type="text"
-                          value={selectedItem.settings?.unit ?? ""}
-                          onChange={(event) =>
-                            updateSetting("unit", event.target.value)
-                          }
-                          placeholder="e.g. kg, cm"
-                          className="mt-1 block h-9 w-full rounded-md border border-slate-300 px-3 text-[13px]"
-                        />
-                      </label>
-                    </section>
-                  )}
-
+                {selectedItem.type === "date" && (
                   <section className="space-y-3 border-t border-slate-100 pt-4">
                     <h3 className="text-[12px] font-semibold text-slate-900">
-                      Conditional display
+                      Allowed date range
                     </h3>
-                    <p className="text-[11px] leading-relaxed text-slate-500">
-                      Show this question only when an earlier answer matches.
+                    <label className="block text-[12px] text-slate-700">
+                      Earliest date
+                      <input
+                        type="date"
+                        value={selectedItem.settings?.minDate ?? ""}
+                        onChange={(event) =>
+                          updateSetting("minDate", event.target.value)
+                        }
+                        className="mt-1 block h-9 w-full rounded-md border border-slate-300 px-3 text-[13px]"
+                      />
+                    </label>
+                    <label className="block text-[12px] text-slate-700">
+                      Latest date
+                      <input
+                        type="date"
+                        value={selectedItem.settings?.maxDate ?? ""}
+                        onChange={(event) =>
+                          updateSetting("maxDate", event.target.value)
+                        }
+                        className="mt-1 block h-9 w-full rounded-md border border-slate-300 px-3 text-[13px]"
+                      />
+                    </label>
+                  </section>
+                )}
+
+                {selectedItem.type === "file_upload" && (
+                  <section className="space-y-3 border-t border-slate-100 pt-4">
+                    <h3 className="text-[12px] font-semibold text-slate-900">
+                      File upload limits
+                    </h3>
+                    <label className="block text-[12px] text-slate-700">
+                      Maximum file size (MB)
+                      <input
+                        type="number"
+                        min="1"
+                        max="100"
+                        value={selectedItem.settings?.maxFileSizeMb ?? "10"}
+                        onChange={(event) =>
+                          updateSetting("maxFileSizeMb", event.target.value)
+                        }
+                        className="mt-1 block h-9 w-full rounded-md border border-slate-300 px-3 text-[13px]"
+                      />
+                    </label>
+                    <label className="block text-[12px] text-slate-700">
+                      Allowed file types
+                      <input
+                        type="text"
+                        value={
+                          selectedItem.settings?.allowedFileTypes ??
+                          "pdf,jpg,jpeg,png"
+                        }
+                        onChange={(event) =>
+                          updateSetting("allowedFileTypes", event.target.value)
+                        }
+                        placeholder="pdf,jpg,png"
+                        className="mt-1 block h-9 w-full rounded-md border border-slate-300 px-3 text-[13px]"
+                      />
+                    </label>
+                    <p className="text-[11px] text-slate-500">
+                      Comma-separated extensions, without dots.
                     </p>
-                    {(() => {
-                      const selectedIndex = doc.items.findIndex(
-                        (item) => item.id === selectedItem.id,
+                  </section>
+                )}
+
+                {selectedItem.type === "short_text" && (
+                  <section className="space-y-3 border-t border-slate-100 pt-4">
+                    <h3 className="text-[12px] font-semibold text-slate-900">
+                      Text limits
+                    </h3>
+                    <label className="block text-[12px] text-slate-700">
+                      Maximum characters
+                      <input
+                        type="number"
+                        min="1"
+                        max="5000"
+                        value={selectedItem.settings?.maxLength ?? "500"}
+                        onChange={(event) =>
+                          updateSetting("maxLength", event.target.value)
+                        }
+                        className="mt-1 block h-9 w-full rounded-md border border-slate-300 px-3 text-[13px]"
+                      />
+                    </label>
+                  </section>
+                )}
+
+                {selectedItem.type === "number_with_unit" && (
+                  <section className="space-y-3 border-t border-slate-100 pt-4">
+                    <h3 className="text-[12px] font-semibold text-slate-900">
+                      Number limits
+                    </h3>
+                    <label className="block text-[12px] text-slate-700">
+                      Minimum
+                      <input
+                        type="number"
+                        value={selectedItem.settings?.min ?? ""}
+                        onChange={(event) =>
+                          updateSetting("min", event.target.value)
+                        }
+                        className="mt-1 block h-9 w-full rounded-md border border-slate-300 px-3 text-[13px]"
+                      />
+                    </label>
+                    <label className="block text-[12px] text-slate-700">
+                      Maximum
+                      <input
+                        type="number"
+                        value={selectedItem.settings?.max ?? ""}
+                        onChange={(event) =>
+                          updateSetting("max", event.target.value)
+                        }
+                        className="mt-1 block h-9 w-full rounded-md border border-slate-300 px-3 text-[13px]"
+                      />
+                    </label>
+                    <label className="block text-[12px] text-slate-700">
+                      Unit
+                      <input
+                        type="text"
+                        value={selectedItem.settings?.unit ?? ""}
+                        onChange={(event) =>
+                          updateSetting("unit", event.target.value)
+                        }
+                        placeholder="e.g. kg, cm"
+                        className="mt-1 block h-9 w-full rounded-md border border-slate-300 px-3 text-[13px]"
+                      />
+                    </label>
+                  </section>
+                )}
+
+                <section className="space-y-3 border-t border-slate-100 pt-4">
+                  <h3 className="text-[12px] font-semibold text-slate-900">
+                    Conditional display
+                  </h3>
+                  <p className="text-[11px] leading-relaxed text-slate-500">
+                    Show this question only when an earlier answer matches.
+                  </p>
+                  {(() => {
+                    const selectedIndex = doc.items.findIndex(
+                      (item) => item.id === selectedItem.id,
+                    );
+                    const sources = doc.items
+                      .slice(0, selectedIndex)
+                      .filter((item) =>
+                        ["yes_no", "single_choice", "multiple_choice"].includes(
+                          item.type,
+                        ),
                       );
-                      const sources = doc.items
-                        .slice(0, selectedIndex)
-                        .filter((item) =>
-                          ["yes_no", "single_choice", "multiple_choice"].includes(
-                            item.type,
-                          ),
-                        );
-                      const source = sources.find(
-                        (item) =>
-                          item.id === selectedItem.displayCondition?.questionId,
-                      );
-                      const sourceOptions = source
-                        ? getDisplayAnswerOptions(source, locale)
-                        : [];
-                      return (
-                        <>
+                    const source = sources.find(
+                      (item) =>
+                        item.id === selectedItem.displayCondition?.questionId,
+                    );
+                    const sourceOptions = source
+                      ? getDisplayAnswerOptions(source, locale)
+                      : [];
+                    return (
+                      <>
+                        <label className="block text-[12px] font-medium text-slate-700">
+                          Show when this earlier question
+                          <select
+                            value={
+                              selectedItem.displayCondition?.questionId ?? ""
+                            }
+                            onChange={(event) => {
+                              const questionId = event.target.value;
+                              const nextSource = sources.find(
+                                (item) => item.id === questionId,
+                              );
+                              const options = nextSource
+                                ? getDisplayAnswerOptions(nextSource, locale)
+                                : [];
+                              updateSelected((item) => ({
+                                ...item,
+                                displayCondition:
+                                  questionId && options[0]
+                                    ? {
+                                        questionId,
+                                        operator: "equals",
+                                        value: options[0],
+                                      }
+                                    : undefined,
+                              }));
+                            }}
+                            className="mt-1 block h-9 w-full rounded-md border border-slate-300 bg-white px-2 text-[12px]"
+                          >
+                            <option value="">Always show</option>
+                            {sources.map((item) => (
+                              <option key={item.id} value={item.id}>
+                                {item.label[locale] ||
+                                  item.label.en ||
+                                  "Untitled question"}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        {selectedItem.displayCondition && source && (
                           <label className="block text-[12px] font-medium text-slate-700">
-                            Show when this earlier question
+                            Answer is
                             <select
-                              value={
-                                selectedItem.displayCondition?.questionId ?? ""
-                              }
-                              onChange={(event) => {
-                                const questionId = event.target.value;
-                                const nextSource = sources.find(
-                                  (item) => item.id === questionId,
-                                );
-                                const options = nextSource
-                                  ? getDisplayAnswerOptions(nextSource, locale)
-                                  : [];
+                              value={selectedItem.displayCondition.value}
+                              onChange={(event) =>
                                 updateSelected((item) => ({
                                   ...item,
-                                  displayCondition:
-                                    questionId && options[0]
-                                      ? {
-                                          questionId,
-                                          operator: "equals",
-                                          value: options[0],
-                                        }
-                                      : undefined,
-                                }));
-                              }}
+                                  displayCondition: item.displayCondition
+                                    ? {
+                                        ...item.displayCondition,
+                                        value: event.target.value,
+                                      }
+                                    : undefined,
+                                }))
+                              }
                               className="mt-1 block h-9 w-full rounded-md border border-slate-300 bg-white px-2 text-[12px]"
                             >
-                              <option value="">Always show</option>
-                              {sources.map((item) => (
-                                <option key={item.id} value={item.id}>
-                                  {item.label[locale] ||
-                                    item.label.en ||
-                                    "Untitled question"}
+                              {sourceOptions.map((option) => (
+                                <option key={option} value={option}>
+                                  {option}
                                 </option>
                               ))}
                             </select>
                           </label>
-                          {selectedItem.displayCondition && source && (
-                            <label className="block text-[12px] font-medium text-slate-700">
-                              Answer is
-                              <select
-                                value={selectedItem.displayCondition.value}
-                                onChange={(event) =>
+                        )}
+                        {sources.length === 0 && (
+                          <p className="rounded-md bg-amber-50 p-2 text-[11px] text-amber-800">
+                            Add an earlier Yes / No, Single choice, or Multiple
+                            choice question to use conditional display.
+                          </p>
+                        )}
+                      </>
+                    );
+                  })()}
+                </section>
+
+                <div className="border-t border-slate-100 pt-4">
+                  <div className="text-[12px] font-semibold text-slate-900">
+                    Screening rule
+                  </div>
+                  <p className="mt-0.5 text-[11px] text-slate-500">
+                    Runs before providers see the case.
+                  </p>
+
+                  {selectedItem.type === "section" ? (
+                    <div className="mt-3">
+                      <div className="text-[12px] font-medium text-slate-700">
+                        Rules
+                      </div>
+                      <p className="mt-0.5 text-[12px] text-slate-400">
+                        Sections don&apos;t have rules
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="mt-3 space-y-3">
+                      <div>
+                        <label className="block text-[12px] font-medium text-slate-700">
+                          When the answer
+                        </label>
+                        <input
+                          type="text"
+                          value={selectedItem.screeningCondition ?? ""}
+                          onChange={(e) =>
+                            updateSelected((item) => ({
+                              ...item,
+                              screeningCondition: e.target.value,
+                            }))
+                          }
+                          placeholder="Choose a condition"
+                          className="mt-1 h-9 w-full rounded-md border border-slate-300 px-3 text-[13px] text-slate-900 placeholder:text-slate-400"
+                        />
+                      </div>
+
+                      <div className="space-y-2">
+                        <div className="text-[12px] font-medium text-slate-700">
+                          Then
+                        </div>
+                        {SCREENING_ACTIONS.map((rule) => {
+                          const active =
+                            selectedItem.screeningAction === rule.value;
+                          return (
+                            <label
+                              key={rule.value}
+                              className={`flex cursor-pointer items-start gap-2.5 rounded-md border p-2.5 text-[12px] ${
+                                active
+                                  ? "border-slate-900 bg-slate-50"
+                                  : "border-slate-200 hover:bg-slate-50/70"
+                              }`}
+                            >
+                              <input
+                                type="radio"
+                                name="screeningAction"
+                                checked={active}
+                                onChange={() =>
                                   updateSelected((item) => ({
                                     ...item,
-                                    displayCondition: item.displayCondition
-                                      ? {
-                                          ...item.displayCondition,
-                                          value: event.target.value,
-                                        }
-                                      : undefined,
+                                    screeningAction: rule.value,
                                   }))
                                 }
-                                className="mt-1 block h-9 w-full rounded-md border border-slate-300 bg-white px-2 text-[12px]"
-                              >
-                                {sourceOptions.map((option) => (
-                                  <option key={option} value={option}>
-                                    {option}
-                                  </option>
-                                ))}
-                              </select>
-                            </label>
-                          )}
-                          {sources.length === 0 && (
-                            <p className="rounded-md bg-amber-50 p-2 text-[11px] text-amber-800">
-                              Add an earlier Yes / No, Single choice, or Multiple
-                              choice question to use conditional display.
-                            </p>
-                          )}
-
-                        </>
-                      );
-                    })()}
-                  </section>
-
-                  <div className="border-t border-slate-100 pt-4">
-                    <div className="text-[12px] font-semibold text-slate-900">
-                      Screening rule
-                    </div>
-                    <p className="mt-0.5 text-[11px] text-slate-500">
-                      Runs before providers see the case.
-                    </p>
-
-                    {selectedItem.type === "section" ? (
-                      <div className="mt-3">
-                        <div className="text-[12px] font-medium text-slate-700">
-                          Rules
-                        </div>
-                        <p className="mt-0.5 text-[12px] text-slate-400">
-                          Sections don&apos;t have rules
-                        </p>
-                      </div>
-                    ) : (
-                      <div className="mt-3 space-y-3">
-                        <div>
-                          <label className="block text-[12px] font-medium text-slate-700">
-                            When the answer
-                          </label>
-                          <input
-                            type="text"
-                            value={selectedItem.screeningCondition ?? ""}
-                            onChange={(e) =>
-                              updateSelected((item) => ({
-                                ...item,
-                                screeningCondition: e.target.value,
-                              }))
-                            }
-                            placeholder="Choose a condition"
-                            className="mt-1 h-9 w-full rounded-md border border-slate-300 px-3 text-[13px] text-slate-900 placeholder:text-slate-400"
-                          />
-                        </div>
-
-                        <div className="space-y-2">
-                          <div className="text-[12px] font-medium text-slate-700">
-                            Then
-                          </div>
-                          {SCREENING_ACTIONS.map((rule) => {
-                            const active =
-                              selectedItem.screeningAction === rule.value;
-                            return (
-                              <label
-                                key={rule.value}
-                                className={`flex cursor-pointer items-start gap-2.5 rounded-md border p-2.5 text-[12px] ${
-                                  active
-                                    ? "border-slate-900 bg-slate-50"
-                                    : "border-slate-200 hover:bg-slate-50/70"
-                                }`}
-                              >
-                                <input
-                                  type="radio"
-                                  name="screeningAction"
-                                  checked={active}
-                                  onChange={() =>
-                                    updateSelected((item) => ({
-                                      ...item,
-                                      screeningAction: rule.value,
-                                    }))
-                                  }
-                                  className="mt-0.5 accent-slate-900"
-                                />
-                                <div>
-                                  <div className="font-medium text-slate-900">
-                                    {rule.title}
-                                  </div>
-                                  {rule.description && (
-                                    <div className="text-[11px] text-slate-500">
-                                      {rule.description}
-                                    </div>
-                                  )}
+                                className="mt-0.5 accent-slate-900"
+                              />
+                              <div>
+                                <div className="font-medium text-slate-900">
+                                  {rule.title}
                                 </div>
-                              </label>
-                            );
-                          })}
-                        </div>
+                                {rule.description && (
+                                  <div className="text-[11px] text-slate-500">
+                                    {rule.description}
+                                  </div>
+                                )}
+                              </div>
+                            </label>
+                          );
+                        })}
                       </div>
-                    )}
-                  </div>
-
-                  <p className="border-t border-slate-100 pt-3 text-[11px] leading-relaxed text-slate-500">
-                    Automated screening — provider must verify. Rules are stored
-                    with each result and can be audited.
-                  </p>
+                    </div>
+                  )}
                 </div>
-              )}
-            </aside>
+
+                <p className="border-t border-slate-100 pt-3 text-[11px] leading-relaxed text-slate-500">
+                  Automated screening — provider must verify. Rules are stored
+                  with each result and can be audited.
+                </p>
+              </div>
+            )}
+          </aside>
         </div>
       )}
     </div>
