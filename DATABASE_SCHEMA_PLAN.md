@@ -656,7 +656,7 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | updated_by_user_type? | —                 |
 | created_at            | 2026-12-12T00:00Z |
 
-**Rules:** `owner_type` is `PLATFORM` or `ORGANIZATION`. Platform programs have no tenant UIDs; organization programs require both `central_account_uid` and `organization_uid`, and the organization must belong to that account. `program_category_uid` references `program_category.uid`. The proposed design assigns one category to a program, shared by its versions and center assignments. Whether centers can override a category and how category changes affect historical reporting remain open decisions.
+**Rules:** `owner_type` is `PLATFORM` or `ORGANIZATION`. Platform programs have no tenant UIDs; organization programs require both `central_account_uid` and `organization_uid`, and the organization must belong to that account. `program_category_uid` references `program_category.uid`. The category is shared by the program's versions; a center product can select its own category override. How category changes affect historical reporting remains an open decision.
 
 ### program_version
 
@@ -681,24 +681,37 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 
 ### center_program
 
-**Usage:** Enables a program version for a specific center.
+**Usage:** Enables a program version as a center product and stores its basic product and storefront details.
 
-| Column                | Example value     |
-| --------------------- | ----------------- |
-| id                    | 1                 |
-| uid                   | CP01              |
-| central_account_uid   | CA01              |
-| organization_uid      | ORG01             |
-| center_uid            | C01               |
-| program_version_uid   | PRV01             |
-| effective_from        | —                 |
-| effective_to          | —                 |
-| status                | active            |
-| created_by            | -                 |
-| created_by_user_type  | system            |
-| updated_by?           | —                 |
-| updated_by_user_type? | —                 |
-| created_at            | 2026-12-12T00:00Z |
+| Column                | Example value                    |
+| --------------------- | -------------------------------- |
+| id                    | 1                                |
+| uid                   | CP01                             |
+| central_account_uid   | CA01                             |
+| organization_uid      | ORG01                            |
+| center_uid            | C01                              |
+| program_version_uid   | PRV01                            |
+| name                  | Tirzepatide Weight Loss Program  |
+| program_category_uid? | PCAT01                           |
+| internal_sku?         | WS-TIRZ                          |
+| short_description?    | Weekly treatment with check-ins. |
+| tags                  | ["GLP-1", "Injection"]           |
+| product_status        | DRAFT                            |
+| effective_from?       | —                                |
+| effective_to?         | —                                |
+| status                | active                           |
+| created_by            | -                                |
+| created_by_user_type  | system                           |
+| updated_by?           | —                                |
+| updated_by_user_type? | —                                |
+| created_at            | 2026-12-12T00:00Z                |
+| updated_at            | 2026-12-12T00:00Z                |
+
+**Rules:** `program_version_uid` references the selected `program_version.uid`. `name` is required. When `program_category_uid` is present, it references `program_category.uid` and overrides the underlying program's category for this center product; otherwise, use the program's category. `internal_sku`, when provided, is unique within the center. `short_description` is limited to 140 characters. `tags` stores the product's labels as an array.
+
+`product_status` is `DRAFT`, `INVITE_ONLY`, or `LIVE`: draft products are unavailable to patients; invite-only products are hidden from the storefront but may be offered by staff; live products may appear on the storefront and be offered by staff. The separate `status` controls whether the center-program record is active. Publication readiness and access must still be checked. These rules require application enforcement; the schema fields alone do not implement storefront or invitation behavior.
+
+**Migration:** The Prisma model contains these fields, but a migration has not yet been created or applied. Backfill product names for existing center programs before making `name` required.
 
 ### center_program_plan — proposed
 

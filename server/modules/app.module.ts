@@ -1,5 +1,4 @@
 import { MiddlewareConsumer, Module, NestModule } from "@nestjs/common";
-// import { TasksModule } from "./tasks/tasks.module";
 import { NextModule } from "./next/next.module";
 import { LoggerMiddleware } from "../common/logger.middleware";
 import { ConfigModule } from "@nestjs/config";
@@ -17,6 +16,7 @@ import { ClinicAuthModule } from "./clinic/auth/clinic-auth.module";
 import { CountryDetailsModule } from "./public/countryDetails/countryDetails.module";
 import { StorageModule } from "./storage/storage.module";
 import { FileUploadModule } from "./file-upload/file-upload.module";
+import { MasterDataModule } from "./admin/master/master.clinic.module";
 @Module({
   imports: [
     ConfigModule.forRoot({
@@ -26,7 +26,6 @@ import { FileUploadModule } from "./file-upload/file-upload.module";
     PrismaModule,
     StorageModule,
     FileUploadModule,
-    // TasksModule,
     AuthModule,
     ClinicAuthModule,
     ClinicModule,
@@ -37,6 +36,7 @@ import { FileUploadModule } from "./file-upload/file-upload.module";
     OrganizationModule,
     OrganizationUserModule,
     ProgramModule,
+    MasterDataModule,
     CountryDetailsModule,
     NextModule,
   ],
