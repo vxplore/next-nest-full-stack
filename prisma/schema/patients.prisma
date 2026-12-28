@@ -1,0 +1,82 @@
+/**
+ * ************************************** PATIENTS **************************************************************************
+ */
+
+model patient {
+  id  Int    @id @default(autoincrement())
+  uid String @unique @default(nanoid(8))
+
+  central_account_uid String
+  central_account     central_account @relation(fields: [central_account_uid], references: [uid], onDelete: Cascade)
+
+  organization_uid String
+  organization     organization @relation(fields: [organization_uid, central_account_uid], references: [uid, central_account_uid], onDelete: Cascade)
+
+  center_uid String
+  center     center @relation(fields: [center_uid, organization_uid, central_account_uid], references: [uid, organization_uid, central_account_uid], onDelete: Cascade)
+
+  name     String
+  email    String?
+  phone    String?
+  dob      DateTime? @db.Date
+  gender   String?
+  language String?
+  status   Status    @default(ACTIVE)
+
+  created_by           String?
+  created_by_user_type CreatedByUserType?
+  updated_by           String?
+  updated_by_user_type CreatedByUserType?
+  created_at           DateTime           @default(now())
+  updated_at           DateTime           @updatedAt
+
+  addresses       patient_address[]
+  formSubmissions form_submission[]
+
+  @@unique([uid, center_uid])
+  @@unique([uid, central_account_uid, organization_uid, center_uid])
+  @@index([central_account_uid])
+  @@index([organization_uid])
+  @@index([center_uid])
+  @@index([status])
+  @@index([email])
+}
+
+model patient_address {
+  id  Int    @id @default(autoincrement())
+  uid String @unique @default(uuid())
+
+  central_account_uid String
+  central_account     central_account @relation(fields: [central_account_uid], references: [uid], onDelete: Cascade)
+
+  organization_uid String
+  organization     organization @relation(fields: [organization_uid, central_account_uid], references: [uid, central_account_uid], onDelete: Cascade)
+
+  center_uid String
+  center     center @relation(fields: [center_uid, organization_uid, central_account_uid], references: [uid, organization_uid, central_account_uid], onDelete: Cascade)
+
+  patient_uid String
+  patient     patient @relation(fields: [patient_uid, center_uid], references: [uid, center_uid], onDelete: Cascade)
+
+  address_type   PatientAddressType @default(SHIPPING)
+  address_line_1 String
+  address_line_2 String?
+  city           String
+  state          String?
+  postal_code    String?
+  country_code   String             @default("US")
+  is_default     Boolean            @default(false)
+  status         Status             @default(ACTIVE)
+
+  created_by           String?
+  created_by_user_type CreatedByUserType?
+  created_at           DateTime           @default(now())
+  updated_at           DateTime           @updatedAt
+
+  @@index([central_account_uid])
+  @@index([organization_uid])
+  @@index([center_uid])
+  @@index([patient_uid])
+  @@index([patient_uid, address_type])
+  @@index([status])
+}

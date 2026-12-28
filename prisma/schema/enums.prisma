@@ -1,0 +1,209 @@
+enum ProgramOwnerType {
+  PLATFORM
+  ORGANIZATION
+}
+
+enum ProgramStatus {
+  DRAFT
+  ACTIVE
+  INACTIVE
+  ARCHIVED
+}
+
+enum ProgramVersionStatus {
+  DRAFT
+  PUBLISHED
+  RETIRED
+  ARCHIVED
+}
+
+enum ProgramPlanBillingType {
+  ONE_TIME
+  RECURRING
+}
+
+enum DurationUnit {
+  DAY
+  WEEK
+  MONTH
+  YEAR
+}
+
+enum Status {
+  ACTIVE
+  INACTIVE
+  PENDING
+  SUSPENDED
+}
+
+enum PlatformAdminType {
+  ADMIN
+  SUPER_ADMIN
+}
+
+enum CreatedByUserType {
+  SYSTEM
+  PLATFORM_ADMIN
+  SUPER_ADMIN
+  ORGANIZATION_USER
+}
+
+enum LoginAttemptStatus {
+  SUCCESS
+  FAILED
+}
+
+enum OnboardingInitiatedByType {
+  PLATFORM_ADMIN
+  CUSTOMER
+  SYSTEM
+}
+
+enum OnboardingApplicationStatus {
+  DRAFT
+  SUBMITTED
+  APPROVED
+  INVITED
+  PROVISIONING
+  COMPLETED
+  REJECTED
+  CANCELLED
+}
+
+enum OnboardingActorType {
+  PLATFORM_ADMIN
+  ORGANIZATION_USER
+  CUSTOMER
+  SYSTEM
+}
+
+enum ProvisioningAttemptStatus {
+  PENDING
+  IN_PROGRESS
+  COMPLETED
+  FAILED
+}
+
+enum OrganizationUserType {
+  OWNER
+  ADMIN
+  STAFF
+}
+
+enum OrganizationAccessRole {
+  ORG_ADMIN
+  CENTER_MANAGER
+  PATHOLOGIST
+  LAB_TECHNICIAN
+  RECEPTIONIST
+  ACCOUNTANT
+  STAFF
+  VIEWER
+}
+
+enum InvitationRolePurpose {
+  INITIAL_OWNER
+  OWNER
+  ADMIN
+  STAFF
+}
+
+enum InvitationStatus {
+  PENDING
+  ACCEPTED
+  REVOKED
+  EXPIRED
+}
+
+enum PatientAddressType {
+  SHIPPING
+  BILLING
+  HOME
+  OTHER
+}
+
+enum FormCategory {
+  PATIENT_INTAKE
+  CLINICAL_INTAKE
+  CONSENT
+}
+
+enum FormOwnerType {
+  PLATFORM
+  ORGANIZATION
+}
+
+enum FormVersionStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum ScreeningAction {
+  NONE
+  FLAG_FOR_PROVIDER
+  VISIT_REQUIRED
+  AUTO_DECLINE
+}
+
+enum FormSubmissionStatus {
+  DRAFT
+  SENT
+  IN_PROGRESS
+  SUBMITTED
+  UNDER_REVIEW
+  EXPIRED
+}
+
+enum StorageProviderType {
+  LOCAL
+  S3
+}
+
+enum FileUploadStatus {
+  TEMPORARY
+  FINALIZING
+  ATTACHED
+  TRANSFERRING
+  ACTIVE
+  DELETING
+  DELETED
+  EXPIRED
+  FAILED
+}
+
+enum FileOutboxOperation {
+  MOVE
+  COPY
+  DELETE
+  MIGRATE_TO_S3
+}
+
+enum FileOutboxStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+enum CenterServiceType {
+  REVIEW_ONLY
+  REVIEW_AND_PRESCRIBE
+}
+
+enum CenterServicePayerType {
+  CLINIC
+  PATIENT
+}
+
+enum ProviderReviewMode {
+  CLINIC
+  NETWORK
+}
+
+enum CenterServiceModelStatus {
+  DRAFT
+  PUBLISHED
+  RETIRED
+  ARCHIVED
+}

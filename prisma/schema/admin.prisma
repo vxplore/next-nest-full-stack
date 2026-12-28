@@ -1,0 +1,92 @@
+// -----------------------------------------------------------------------------
+// ADMIN
+// -----------------------------------------------------------------------------
+
+model admin {
+  id            Int               @id @default(autoincrement())
+  uid           String            @unique @default(uuid())
+  name          String
+  email         String            @unique
+  password_hash String
+  type          PlatformAdminType @default(ADMIN)
+  status        Status            @default(ACTIVE)
+  deleted_at    DateTime?
+  created_at    DateTime          @default(now())
+  updated_at    DateTime          @updatedAt
+
+  created_by                        String?
+  updated_by                        String?
+  sessions                          admin_session[]                @relation("AdminSessions")
+  created_sessions                  admin_session[]                @relation("SessionCreator")
+  login_attempts                    platform_admin_login_attempt[] @relation("AdminLoginAttempts")
+  initiated_onboarding_applications onboarding_application[]       @relation("OnboardingInitiatedByAdmin")
+  created_pharmacies                pharmacy[]                     @relation("PharmacyCreator")
+  updated_pharmacies                pharmacy[]                     @relation("PharmacyUpdater")
+  created_pharmacy_locations        pharmacy_location[]            @relation("PharmacyLocationCreator")
+  updated_pharmacy_locations        pharmacy_location[]            @relation("PharmacyLocationUpdater")
+  created_pharmacy_service_areas    pharmacy_service_area[]        @relation("PharmacyServiceAreaCreator")
+  updated_pharmacy_service_areas    pharmacy_service_area[]        @relation("PharmacyServiceAreaUpdater")
+
+  @@index([status])
+  @@index([type, status])
+}
+
+model admin_session {
+  id  Int    @id @default(autoincrement())
+  uid String @unique @default(uuid())
+
+  platform_admin_uid String
+  platform_admin     admin  @relation("AdminSessions", fields: [platform_admin_uid], references: [uid], onDelete: Cascade)
+
+  refresh_token_hash String
+  family_uid         String
+
+  replaced_by_session_uid String?        @unique
+  replaced_by             admin_session? @relation("SessionReplacement", fields: [replaced_by_session_uid], references: [uid], onDelete: SetNull)
+  replaces                admin_session? @relation("SessionReplacement")
+
+  expires_at DateTime
+  revoked_at DateTime?
+  created_at DateTime  @default(now())
+
+  created_by_uid String?
+  creator        admin?  @relation("SessionCreator", fields: [created_by_uid], references: [uid], onDelete: SetNull)
+
+  // The creator is a platform admin. Keep this for audit/display purposes.
+  created_by_admin_type PlatformAdminType?
+
+  login_attempt platform_admin_login_attempt? @relation("LoginAttemptSession")
+
+  @@index([platform_admin_uid])
+  @@index([family_uid])
+  @@index([expires_at])
+  @@index([revoked_at])
+}
+
+model platform_admin_login_attempt {
+  id  Int    @id @default(autoincrement())
+  uid String @unique @default(uuid())
+
+  platform_admin_uid String?
+  platform_admin     admin?  @relation("AdminLoginAttempts", fields: [platform_admin_uid], references: [uid], onDelete: SetNull)
+
+  email           String
+  identifier_hash String
+  status          LoginAttemptStatus
+  failure_reason  String?
+  ip_address      String?
+  user_agent      String?
+  attempted_at    DateTime           @default(now())
+
+  session_uid String?        @unique
+  session     admin_session? @relation("LoginAttemptSession", fields: [session_uid], references: [uid], onDelete: SetNull)
+
+  created_by           String?
+  created_by_user_type CreatedByUserType?
+  created_at           DateTime           @default(now())
+
+  @@index([platform_admin_uid])
+  @@index([identifier_hash, attempted_at])
+  @@index([ip_address, attempted_at])
+  @@index([attempted_at])
+}

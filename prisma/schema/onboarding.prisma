@@ -1,0 +1,105 @@
+// -----------------------------------------------------------------------------
+// CLINIC
+// -----------------------------------------------------------------------------
+
+model onboarding_application {
+  id  Int    @id @default(autoincrement())
+  uid String @unique @default(uuid())
+
+  initiated_by_type               OnboardingInitiatedByType
+  initiated_by_platform_admin_uid String?
+  initiated_by_platform_admin     admin?                    @relation("OnboardingInitiatedByAdmin", fields: [initiated_by_platform_admin_uid], references: [uid], onDelete: SetNull)
+
+  initiated_by_customer_contact String
+
+  // Set this when the application is for an already existing central account.
+  existing_central_account_uid String?
+  existing_central_account     central_account? @relation("ExistingCentralAccount", fields: [existing_central_account_uid], references: [uid], onDelete: SetNull)
+
+  central_account_name String?
+  organization_name    String?
+  initial_center_name  String?
+  owner_name           String?
+  owner_email          String
+  owner_phone          String?
+
+  status           OnboardingApplicationStatus @default(DRAFT)
+  reviewed_by_id   Int?
+  reviewed_at      DateTime?
+  rejection_reason String?
+
+  created_at           DateTime           @default(now())
+  updated_at           DateTime           @updatedAt
+  created_by           String?
+  created_by_user_type CreatedByUserType?
+
+  events                onboarding_event[]
+  provisioning_attempts onboarding_provisioning_attempt[]
+  invitations           organization_user_invitation[]
+  file_uploads          document[]
+
+  @@index([initiated_by_platform_admin_uid])
+  @@index([existing_central_account_uid])
+  @@index([owner_email])
+  @@index([status])
+  @@index([created_at])
+}
+
+model onboarding_event {
+  id  Int    @id @default(autoincrement())
+  uid String @unique @default(uuid())
+
+  onboarding_application_uid String
+  onboarding_application     onboarding_application @relation(fields: [onboarding_application_uid], references: [uid], onDelete: Cascade)
+
+  event_type           String
+  description          String?
+  actor_type           OnboardingActorType
+  actor_id             Int?
+  metadata             Json?
+  occurred_at          DateTime            @default(now())
+  created_by           String?
+  created_by_user_type CreatedByUserType?
+  created_at           DateTime            @default(now())
+
+  @@index([onboarding_application_uid, occurred_at])
+  @@index([event_type])
+  @@index([actor_type, actor_id])
+}
+
+model onboarding_provisioning_attempt {
+  id  Int    @id @default(autoincrement())
+  uid String @unique @default(uuid())
+
+  onboarding_application_uid String
+  onboarding_application     onboarding_application @relation(fields: [onboarding_application_uid], references: [uid], onDelete: Cascade)
+
+  idempotency_key String @unique
+
+  central_account_uid String?
+  central_account     central_account? @relation(fields: [central_account_uid], references: [uid], onDelete: SetNull)
+
+  organization_uid String?
+  organization     organization? @relation(fields: [organization_uid], references: [uid], onDelete: SetNull)
+
+  center_uid String?
+  center     center? @relation(fields: [center_uid], references: [uid], onDelete: SetNull)
+
+  owner_user_uid String?
+  owner_user     organization_user? @relation("ProvisionedOwnerUser", fields: [owner_user_uid], references: [uid], onDelete: SetNull)
+
+  status               ProvisioningAttemptStatus @default(PENDING)
+  error_message        String?
+  started_at           DateTime?
+  completed_at         DateTime?
+  created_by           String?
+  created_by_user_type CreatedByUserType?
+  created_at           DateTime                  @default(now())
+
+  @@index([onboarding_application_uid])
+  @@index([central_account_uid])
+  @@index([organization_uid])
+  @@index([center_uid])
+  @@index([owner_user_uid])
+  @@index([status])
+}
