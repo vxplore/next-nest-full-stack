@@ -318,6 +318,59 @@ test("FormsService.saveDraft removes a cleared condition instead of restoring it
   assert.equal(saved.items[1].displayCondition, undefined);
 });
 
+test("FormsService.saveDraft round-trips note blocks and personalized field settings in the JSON schema", async () => {
+  const form = formFixture();
+  const service = new FormsService(prismaFixture(form));
+  const document = {
+    title: "Intake",
+    items: [
+      {
+        id: "section",
+        type: "section",
+        label: { en: "Health history", es: "" },
+        settings: { subformName_en: "Medical history" },
+      },
+      {
+        id: "note",
+        type: "note",
+        label: { en: "Before you begin", es: "" },
+        settings: {
+          content: "Please answer honestly.",
+          presentation: "info",
+          width: "full",
+        },
+      },
+      {
+        id: "weight",
+        type: "number_with_unit",
+        label: { en: "Goal weight", es: "" },
+        settings: {
+          presentation: "slider",
+          width: "half",
+          min: "100",
+          max: "300",
+          step: "1",
+          unit: "lb",
+          placeholder: "Enter goal weight",
+        },
+      },
+    ],
+  };
+
+  const saved = await service.saveDraft("form_001", document, user);
+  const schema = form.versions[0].schema_snapshot;
+
+  assert.equal(schema.questions[1].type, "NOTE");
+  assert.equal(schema.questions[1].settings.content, "Please answer honestly.");
+  assert.equal(schema.questions[1].settings.presentation, "info");
+  assert.equal(schema.questions[2].settings.presentation, "slider");
+  assert.equal(schema.questions[2].settings.width, "half");
+  assert.equal(schema.questions[2].settings.step, "1");
+  assert.equal(saved.items[0].settings.subformName_en, "Medical history");
+  assert.equal(saved.items[1].type, "note");
+  assert.equal(saved.items[2].settings.placeholder, "Enter goal weight");
+});
+
 test("FormsService.publish publishes the version JSON schema without changing its questions", async () => {
   const question = schemaQuestion({
     uid: "question_001",
@@ -338,12 +391,18 @@ test("FormsService.publish publishes the version JSON schema without changing it
   assert.equal(published.items[0].label.en, "Patient name");
 });
 
-test("FormsService.versionHistory returns version metadata and excludes sections from question counts", async () => {
+test("FormsService.versionHistory returns version metadata and excludes sections and notes from question counts", async () => {
   const form = formFixture([
     schemaQuestion({
       uid: "section_001",
       type: "SECTION",
       label: "About you",
+      required: false,
+    }),
+    schemaQuestion({
+      uid: "note_001",
+      type: "NOTE",
+      label: "Please read this",
       required: false,
     }),
     schemaQuestion({

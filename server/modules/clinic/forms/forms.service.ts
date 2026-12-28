@@ -278,6 +278,7 @@ function getDisplayCondition(item: BuilderItemInput) {
 
 const typeFromDb: Record<string, string> = {
   SECTION: "section",
+  NOTE: "note",
   SHORT_TEXT: "short_text",
   NUMBER_WITH_UNIT: "number_with_unit",
   YES_NO: "yes_no",
@@ -400,8 +401,9 @@ export class FormsService {
         locales: form.translations.map((t) => t.locale.toUpperCase()),
         usedBy: "—",
         questionsCount:
-          schema?.questions.filter((question) => question.type !== "SECTION")
-            .length ?? 0,
+          schema?.questions.filter(
+            (question) => !["SECTION", "NOTE"].includes(question.type),
+          ).length ?? 0,
         questions: schema?.questions.length ?? 0,
         version: version ? `v${version.version_no}` : "—",
         lastEditedDate: form.updated_at.toISOString(),
@@ -766,7 +768,7 @@ export class FormsService {
           ? (editorNames.get(editorUid) ?? "Clinic user")
           : "—",
         questionCount: schema.questions.filter(
-          (question) => question.type !== "SECTION",
+          (question) => !["SECTION", "NOTE"].includes(question.type),
         ).length,
         submissionsCount,
         isUsedByProgram: Boolean(version.program_version_uid),

@@ -13,6 +13,11 @@ export const PRESENTATION_OPTIONS: Record<
     { value: "heading", label: "Simple heading" },
     { value: "card", label: "Intro card" },
   ],
+  note: [
+    { value: "info", label: "Information" },
+    { value: "declaration", label: "Declaration" },
+    { value: "warning", label: "Important notice" },
+  ],
   short_text: [
     { value: "single_line", label: "Single-line field" },
     { value: "multi_line", label: "Multiline field" },
@@ -20,6 +25,7 @@ export const PRESENTATION_OPTIONS: Record<
   number_with_unit: [
     { value: "standard", label: "Standard field" },
     { value: "compact", label: "Compact field" },
+    { value: "slider", label: "Slider with value" },
   ],
   yes_no: [
     { value: "segmented", label: "Segmented buttons" },
@@ -43,6 +49,7 @@ export const PRESENTATION_OPTIONS: Record<
     { value: "stacked", label: "Stacked fields" },
   ],
   medication_list: [
+    { value: "structured_rows", label: "Repeatable medication rows" },
     { value: "text_area", label: "Multiline list" },
     { value: "compact", label: "Compact field" },
   ],

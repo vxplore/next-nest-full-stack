@@ -10,6 +10,7 @@ export type QuestionType =
   | "date"
   | "height_weight"
   | "medication_list"
+  | "note"
   | "file_upload"
   | "signature";
 
