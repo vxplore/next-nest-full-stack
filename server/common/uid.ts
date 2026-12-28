@@ -25,7 +25,7 @@ export function isUidCollision(error: unknown): boolean {
   return (
     typeof target === "string" &&
     (target === "uid" ||
-      /^(admin|admin_session|platform_admin_login_attempt|country|state|pharmacy|pharmacy_location|pharmacy_service_area)_uid_key$/.test(
+      /^(admin|admin_session|platform_admin_login_attempt|country|state|pharmacy|pharmacy_location|pharmacy_service_area|program|program_version|center_program)_uid_key$/.test(
         target,
       ))
   );

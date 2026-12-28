@@ -61,7 +61,7 @@ export const clinicNavItems: NavItem[] = [
     label: "Products",
     href: "/clinic/products",
     icon: IconPackage,
-    disabled: true,
+    disabled: false,
   },
   {
     label: "Labs",

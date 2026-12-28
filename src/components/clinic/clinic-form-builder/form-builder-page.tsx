@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import type {
   BuilderItem,
@@ -974,7 +974,6 @@ export function FormBuilderPage({
       })
       .catch((err: unknown) => {
         if (controller.signal.aborted) return;
-        // Keep fallback template visible if builder API isn't mounted yet
         setError(
           err instanceof Error ? err.message : "Unable to load form draft.",
         );
@@ -1012,6 +1011,10 @@ export function FormBuilderPage({
     previewSections.length - 1,
   );
   const currentPreviewStep = previewSections[currentPreviewStepIndex];
+  const previewScrollRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    previewScrollRef.current?.scrollTo({ top: 0 });
+  }, [currentPreviewStepIndex]);
 
   function addItem(type: QuestionType) {
     const spec = PALETTE.find((p) => p.type === type)!;
@@ -1277,7 +1280,7 @@ export function FormBuilderPage({
   let questionNumber = 0;
 
   return (
-    <div className="min-h-screen bg-slate-50/70 px-6 py-5 text-slate-900">
+    <div className="min-h-screen bg-slate-50/70 px-3 py-5 sm:px-6 text-slate-900">
       {/* Top header */}
       <header className="mx-auto flex flex-wrap items-start justify-between gap-4 pb-5">
         <div>
@@ -1312,7 +1315,7 @@ export function FormBuilderPage({
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={openVersionHistory}
@@ -1717,7 +1720,12 @@ export function FormBuilderPage({
       )}
 
       {previewOpen ? (
-        <div className="mx-auto w-full max-w-7xl pb-28">
+        /* Patient screen: a framed display with its own scroll area and footer */
+        <div className="mx-auto flex h-[calc(100dvh-7rem)] min-h-[28rem] w-full max-w-7xl flex-col overflow-hidden rounded-2xl border-[6px] border-slate-800 bg-slate-50 shadow-2xl sm:border-[12px] sm:rounded-3xl">
+          <div
+            ref={previewScrollRef}
+            className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6"
+          >
           <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_260px]">
             <main className="min-w-0">
               <button
@@ -1869,50 +1877,50 @@ export function FormBuilderPage({
             </aside>
           </div>
 
-          <footer className="fixed inset-x-0 bottom-0 z-20 border-t border-slate-200 bg-white px-4 py-3">
-            <div className="mx-auto flex max-w-7xl items-center justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setPreviewOpen(false);
-                  setBanner(
-                    "Preview closed. Patient responses were not saved.",
-                  );
-                }}
-                className="h-11 flex-1 rounded-lg border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-900 sm:flex-none sm:min-w-64"
-              >
-                {locale === "es"
-                  ? "Guardar y terminar después"
-                  : "Save and finish later"}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  if (currentPreviewStepIndex < previewSections.length - 1) {
-                    setPreviewStepIndex(currentPreviewStepIndex + 1);
-                    return;
-                  }
-                  setPreviewOpen(false);
-                  setBanner(
-                    "Preview completed. No patient response was submitted.",
-                  );
-                }}
-                className="h-11 flex-1 rounded-lg bg-rose-700 px-4 text-sm font-semibold text-white hover:bg-rose-800 sm:flex-none sm:min-w-64"
-              >
-                {currentPreviewStepIndex < previewSections.length - 1
-                  ? locale === "es"
-                    ? "Siguiente"
-                    : "Next"
-                  : locale === "es"
-                    ? "Enviar formulario"
-                    : "Submit form"}
-              </button>
-            </div>
+          </div>
+
+          <footer className="flex shrink-0 flex-col-reverse gap-2 border-t border-slate-200 bg-white px-4 py-3 sm:flex-row sm:justify-end sm:px-6">
+            <button
+              type="button"
+              onClick={() => {
+                setPreviewOpen(false);
+                setBanner(
+                  "Preview closed. Patient responses were not saved.",
+                );
+              }}
+              className="min-h-11 w-full rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-900 sm:w-auto sm:min-w-56"
+            >
+              {locale === "es"
+                ? "Guardar y terminar después"
+                : "Save and finish later"}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (currentPreviewStepIndex < previewSections.length - 1) {
+                  setPreviewStepIndex(currentPreviewStepIndex + 1);
+                  return;
+                }
+                setPreviewOpen(false);
+                setBanner(
+                  "Preview completed. No patient response was submitted.",
+                );
+              }}
+              className="min-h-11 w-full rounded-lg bg-rose-700 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-800 sm:w-auto sm:min-w-56"
+            >
+              {currentPreviewStepIndex < previewSections.length - 1
+                ? locale === "es"
+                  ? "Siguiente"
+                  : "Next"
+                : locale === "es"
+                  ? "Enviar formulario"
+                  : "Submit form"}
+            </button>
           </footer>
         </div>
       ) : (
         /* Main 3-column builder */
-        <div className="mx-auto grid  grid-cols-1 items-start gap-5 lg:grid-cols-[210px_minmax(0,1fr)_330px]">
+        <div className="mx-auto grid grid-cols-1 items-start gap-5 lg:grid-cols-[210px_minmax(0,1fr)_330px]">
           {/* Left: Add a question */}
           <aside className="rounded-lg border border-slate-200 bg-white p-3.5">
             <h2 className="mb-2.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
@@ -2064,7 +2072,6 @@ export function FormBuilderPage({
           </main>
 
           {/* Right: Question settings */}
-
           <aside className="max-h-[calc(100vh-6.5rem)] overflow-y-auto scrollbar-none rounded-lg border border-slate-200 bg-white p-5 pt-0 lg:sticky lg:top-5">
             <h2 className="sticky top-0 -mx-5 mt-5 mb-4 border-b border-slate-100 bg-white px-5 py-3.5 text-[14px] font-semibold text-slate-900">
               Question settings

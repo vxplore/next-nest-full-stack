@@ -40,6 +40,7 @@ function redirectToClinicLogin(): void {
     window.location.pathname !== "/clinic/login"
   ) {
     const next = `${window.location.pathname}${window.location.search}`;
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination
     window.location.assign(`/clinic/login?next=${encodeURIComponent(next)}`);
   }
 }

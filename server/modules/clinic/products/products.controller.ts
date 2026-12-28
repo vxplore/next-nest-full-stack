@@ -1,0 +1,82 @@
+import {
+  Body,
+  Controller,
+  Get,
+  Post,
+  Query,
+  Req,
+  UnauthorizedException,
+  UseFilters,
+} from "@nestjs/common";
+import {
+  ApiCookieAuth,
+  ApiCreatedResponse,
+  ApiOkResponse,
+  ApiOperation,
+  ApiTags,
+} from "@nestjs/swagger";
+import { ApiExceptionFilter } from "../../../common/api-exception.filter";
+import { apiSuccess } from "../../../common/helper/api-response";
+import type { ClinicRequest } from "../auth/clinic-access.guard";
+import {
+  CreateProductDto,
+  ListProductsQueryDto,
+} from "./dtos/request/create-product.dto";
+import {
+  ProductDetailsDto,
+  ProductListResponseDto,
+  ProductTabCountsDto,
+} from "./dtos/response/product-details.dto";
+import { ProductsService } from "./products.service";
+
+@ApiTags("Clinic products")
+@ApiCookieAuth("clinic_access_token")
+@Controller("api/clinic/products")
+@UseFilters(ApiExceptionFilter)
+export class ProductsController {
+  constructor(private readonly products: ProductsService) {}
+
+  private user(request: ClinicRequest) {
+    if (!request.clinicUser) {
+      throw new UnauthorizedException("Authentication required");
+    }
+    return request.clinicUser;
+  }
+
+  @Get("counts")
+  @ApiOperation({ summary: "Get clinic product tab counts" })
+  @ApiOkResponse({ type: ProductTabCountsDto })
+  async counts(@Req() request: ClinicRequest) {
+    return apiSuccess(await this.products.counts(this.user(request)));
+  }
+
+  @Get("categories")
+  @ApiOperation({
+    summary: "List active program categories for clinic products",
+  })
+  @ApiOkResponse({ description: "Active program categories retrieved." })
+  async categories(@Req() request: ClinicRequest) {
+    this.user(request);
+    return apiSuccess(await this.products.categories());
+  }
+
+  @Get()
+  @ApiOperation({ summary: "List products for the current clinic" })
+  @ApiOkResponse({ type: ProductListResponseDto })
+  async list(
+    @Query() query: ListProductsQueryDto,
+    @Req() request: ClinicRequest,
+  ) {
+    return apiSuccess(await this.products.list(query, this.user(request)));
+  }
+
+  @Post()
+  @ApiOperation({ summary: "Create a product for the current clinic" })
+  @ApiCreatedResponse({ type: ProductDetailsDto })
+  async create(@Body() body: CreateProductDto, @Req() request: ClinicRequest) {
+    return apiSuccess(
+      await this.products.create(body, this.user(request)),
+      "Product created",
+    );
+  }
+}
