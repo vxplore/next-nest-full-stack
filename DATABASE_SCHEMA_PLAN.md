@@ -1232,6 +1232,7 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | uid                   | PDEG01                 |
 | provider_uid          | DR01                   |
 | master_qualification_uid | DEG01               |
+| name                  | Doctor of Medicine     |
 | institution_name      | Example Medical School |
 | graduation_year?      | 2015                   |
 | verification_status   | pending                |
@@ -1243,7 +1244,7 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | created_at            | 2026-12-12T00:00Z      |
 | updated_at            | 2026-12-12T00:00Z      |
 
-**Rules:** `provider_uid` references `provider.uid` and `master_qualification_uid` references `master_qualification.uid`. Verification and supporting document requirements are pending; the record alone does not establish a verified credential. Audit actor relationships must follow the actor types allowed to manage the record.
+**Rules:** `provider_uid` references `provider.uid` and `master_qualification_uid` references `master_qualification.uid`. `name` records the qualification name at the time it is associated with the provider; later master name changes do not automatically overwrite it. Verification and supporting document requirements are pending; the record alone does not establish a verified credential. Audit actor relationships must follow the actor types allowed to manage the record.
 
 ### master_specialty — proposed
 
@@ -1277,6 +1278,7 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | uid                   | PSPEC01           |
 | provider_uid          | DR01              |
 | master_specialty_uid  | SPEC01            |
+| name                  | Family Medicine   |
 | status                | active            |
 | created_by?           | —                 |
 | created_by_user_type? | —                 |
@@ -1285,7 +1287,7 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | created_at            | 2026-12-12T00:00Z |
 | updated_at            | 2026-12-12T00:00Z |
 
-**Rules:** `provider_uid` references `provider.uid` and `master_specialty_uid` references `master_specialty.uid`; the pair is unique. A specialty association alone does not indicate board certification or license verification. Audit actor relationships must follow the actor types allowed to manage the record.
+**Rules:** `provider_uid` references `provider.uid` and `master_specialty_uid` references `master_specialty.uid`; the pair is unique. `name` records the specialty name at the time it is associated with the provider; later master name changes do not automatically overwrite it. A specialty association alone does not indicate board certification or license verification. Audit actor relationships must follow the actor types allowed to manage the record.
 
 ### provider_license
 
