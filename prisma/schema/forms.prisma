@@ -1,0 +1,122 @@
+/**
+ * **************************** Forms *******************************
+ */
+
+model form {
+  id                           Int              @id @default(autoincrement())
+  uid                          String           @unique @default(uuid())
+  central_account_uid          String?
+  central_account              central_account? @relation(fields: [central_account_uid], references: [uid], onDelete: Restrict)
+  organization_uid             String?
+  organization                 organization?    @relation(fields: [organization_uid, central_account_uid], references: [uid, central_account_uid], onDelete: Restrict)
+  center_uid                   String?
+  center                       center?          @relation(fields: [center_uid, organization_uid, central_account_uid], references: [uid, organization_uid, central_account_uid], onDelete: Restrict)
+  owner_type                   FormOwnerType
+  category                     FormCategory     @default(PATIENT_INTAKE)
+  slug                         String?
+  status                       Status           @default(ACTIVE)
+  latest_published_version_uid String?          @unique
+
+  translations         form_translation[]
+  versions             form_version[]     @relation("FormVersions")
+  submissions          form_submission[]
+  created_by           String?
+  created_by_user_type CreatedByUserType?
+  updated_by           String?
+  updated_by_user_type CreatedByUserType?
+  created_at           DateTime           @default(now())
+  updated_at           DateTime           @updatedAt
+
+  @@index([central_account_uid])
+  @@index([organization_uid])
+  @@index([center_uid])
+  @@index([owner_type, category, status])
+}
+
+model form_translation {
+  id          Int      @id @default(autoincrement())
+  uid         String   @unique @default(uuid())
+  form_uid    String
+  form        form     @relation(fields: [form_uid], references: [uid], onDelete: Cascade)
+  locale      String   @db.VarChar(8)
+  title       String
+  description String?
+  created_at  DateTime @default(now())
+  updated_at  DateTime @updatedAt
+
+  @@unique([form_uid, locale])
+  @@index([locale])
+}
+
+model form_version {
+  id                  Int                @id @default(autoincrement())
+  uid                 String             @unique @default(uuid())
+  central_account_uid String?
+  central_account     central_account?   @relation(fields: [central_account_uid], references: [uid], onDelete: Restrict)
+  organization_uid    String?
+  organization        organization?      @relation(fields: [organization_uid, central_account_uid], references: [uid, central_account_uid], onDelete: Restrict)
+  form_uid            String
+  form                form               @relation("FormVersions", fields: [form_uid], references: [uid], onDelete: Cascade)
+  program_version_uid String?
+  program_version     program_version?   @relation(fields: [program_version_uid], references: [uid], onDelete: SetNull)
+  version_no          Int
+  status              FormVersionStatus  @default(DRAFT)
+  estimated_minutes   Int                @default(4)
+  published_at        DateTime?
+  published_by        String?
+  published_by_type   CreatedByUserType?
+  schema_snapshot     Json
+
+  submissions          form_submission[]
+  created_by           String?
+  created_by_user_type CreatedByUserType?
+  updated_by           String?
+  updated_by_user_type CreatedByUserType?
+  created_at           DateTime           @default(now())
+  updated_at           DateTime           @updatedAt
+
+  @@unique([form_uid, version_no])
+  @@index([central_account_uid])
+  @@index([organization_uid])
+  @@index([form_uid, status])
+  @@index([program_version_uid])
+}
+
+model form_submission {
+  id                    Int                  @id @default(autoincrement())
+  uid                   String               @unique @default(uuid())
+  central_account_uid   String
+  central_account       central_account      @relation(fields: [central_account_uid], references: [uid], onDelete: Cascade)
+  organization_uid      String
+  organization          organization         @relation(fields: [organization_uid, central_account_uid], references: [uid, central_account_uid], onDelete: Cascade)
+  center_uid            String
+  center                center               @relation(fields: [center_uid, organization_uid, central_account_uid], references: [uid, organization_uid, central_account_uid], onDelete: Cascade)
+  patient_uid           String
+  patient               patient              @relation(fields: [patient_uid, center_uid], references: [uid, center_uid], onDelete: Cascade)
+  form_uid              String
+  form                  form                 @relation(fields: [form_uid], references: [uid], onDelete: Restrict)
+  form_version_uid      String
+  form_version          form_version         @relation(fields: [form_version_uid], references: [uid], onDelete: Restrict)
+  assigned_provider_uid String?
+  assigned_provider     organization_user?   @relation("FormSubmissionAssignedProvider", fields: [assigned_provider_uid], references: [uid], onDelete: SetNull)
+  locale                String               @default("en") @db.VarChar(8)
+  status                FormSubmissionStatus @default(SENT)
+  completion_percent    Int                  @default(0)
+  screening_outcome     ScreeningAction      @default(NONE)
+  screening_summary     Json?
+  sent_at               DateTime?
+  last_activity_at      DateTime             @default(now())
+  submitted_at          DateTime?
+  reviewed_at           DateTime?
+  expires_at            DateTime?
+  answers               Json                 @default("{}")
+  created_by            String?
+  created_by_user_type  CreatedByUserType?
+  created_at            DateTime             @default(now())
+  updated_at            DateTime             @updatedAt
+
+  @@index([form_uid])
+  @@index([form_version_uid])
+  @@index([assigned_provider_uid])
+  @@index([status, last_activity_at])
+}

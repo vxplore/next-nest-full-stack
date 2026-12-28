@@ -4,7 +4,7 @@ import { defineConfig, env } from "prisma/config";
 dotenv.config({ path: ".env.server" });
 
 export default defineConfig({
-  schema: "prisma/schema.prisma",
+  schema: "prisma/schema",
 
   migrations: {
     path: "prisma/migrations",

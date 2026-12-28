@@ -1,0 +1,78 @@
+// -----------------------------------------------------------------------------
+// FILE STORAGE & OUTBOX
+// -----------------------------------------------------------------------------
+
+model document {
+  id  Int    @id @default(autoincrement())
+  uid String @unique @default(uuid())
+
+  original_filename String @db.VarChar(255)
+  stored_filename   String @db.VarChar(255)
+  mime_type         String @db.VarChar(127)
+  file_size         Int
+
+  storage_provider      StorageProviderType @default(LOCAL)
+  storage_key           String              @db.VarChar(512)
+  temp_storage_key      String?             @db.VarChar(512)
+  permanent_storage_key String?             @db.VarChar(512)
+
+  status               FileUploadStatus @default(TEMPORARY)
+  uploaded_by          String?          @db.VarChar(100)
+  uploaded_by_type     String?          @db.VarChar(50)
+  ownership_token_hash String?          @db.VarChar(128)
+
+  onboarding_application_uid String?
+  onboarding_application     onboarding_application? @relation(fields: [onboarding_application_uid], references: [uid], onDelete: SetNull)
+
+  organization_uid String?
+  organization     organization? @relation(fields: [organization_uid], references: [uid], onDelete: SetNull)
+
+  idempotency_key String? @unique @db.VarChar(128)
+  checksum        String? @db.VarChar(128)
+
+  expires_at DateTime? @db.Timestamptz(6)
+  deleted_at DateTime? @db.Timestamptz(6)
+  created_at DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at DateTime  @updatedAt @db.Timestamptz(6)
+
+  outbox_jobs file_storage_outbox[]
+
+  @@index([status])
+  @@index([storage_provider])
+  @@index([storage_key])
+  @@index([uploaded_by])
+  @@index([onboarding_application_uid])
+  @@index([organization_uid])
+  @@index([expires_at])
+  @@map("file_upload")
+}
+
+model file_storage_outbox {
+  id  Int    @id @default(autoincrement())
+  uid String @unique @default(uuid())
+
+  file_upload_uid String
+  document        document @relation(fields: [file_upload_uid], references: [uid], onDelete: Cascade)
+
+  operation       FileOutboxOperation
+  source_provider StorageProviderType
+  target_provider StorageProviderType
+  source_key      String              @db.VarChar(512)
+  target_key      String?             @db.VarChar(512)
+
+  status        FileOutboxStatus @default(PENDING)
+  attempts      Int              @default(0)
+  max_attempts  Int              @default(5)
+  last_error    String?
+  next_retry_at DateTime         @default(now()) @db.Timestamptz(6)
+  processed_at  DateTime?        @db.Timestamptz(6)
+
+  idempotency_key String @unique @db.VarChar(160)
+
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @updatedAt @db.Timestamptz(6)
+
+  @@index([status, next_retry_at])
+  @@index([file_upload_uid])
+  @@map("file_storage_outbox")
+}

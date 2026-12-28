@@ -1,0 +1,249 @@
+model central_account {
+  id  Int    @id @default(autoincrement())
+  uid String @unique @default(uuid())
+
+  owner_user_uid String?
+  owner_user     organization_user? @relation("CentralAccountOwner", fields: [owner_user_uid], references: [uid], onDelete: SetNull)
+
+  name                 String?
+  status               Status             @default(ACTIVE)
+  created_by           String?
+  created_by_user_type CreatedByUserType?
+  created_at           DateTime           @default(now())
+  updated_at           DateTime           @updatedAt
+
+  organizations             organization[]
+  centers                   center[]
+  users                     organization_user[]               @relation("CentralAccountUsers")
+  user_sessions             organization_user_session[]
+  center_accesses           organization_user_access[]
+  invitations               organization_user_invitation[]
+  onboarding_applications   onboarding_application[]          @relation("ExistingCentralAccount")
+  provisioning_attempts     onboarding_provisioning_attempt[]
+  patients                  patient[]
+  patientAddresses          patient_address[]
+  programs                  program[]
+  programVersions           program_version[]
+  centerPrograms            center_program[]
+  centerProgramPlans        center_program_plan[]
+  centerProgramPlanVersions center_program_plan_version[]
+  forms                     form[]
+  formVersions              form_version[]
+  formSubmissions           form_submission[]
+  centerServiceModels       center_service_model[]
+  masterSpecialties         master_specialty[]
+  masterQualifications      master_qualification[]
+
+  @@index([owner_user_uid])
+  @@index([status])
+}
+
+model organization {
+  id  Int    @id @default(autoincrement())
+  uid String @unique @default(uuid())
+
+  central_account_uid String
+  central_account     central_account @relation(fields: [central_account_uid], references: [uid], onDelete: Cascade)
+
+  name                 String
+  status               Status             @default(ACTIVE)
+  created_by           String?
+  created_by_user_type CreatedByUserType?
+  created_at           DateTime           @default(now())
+  updated_at           DateTime           @updatedAt
+
+  centers                   center[]
+  user_accesses             organization_user_access[]
+  provisioning_attempts     onboarding_provisioning_attempt[]
+  patients                  patient[]
+  patientAddresses          patient_address[]
+  programs                  program[]
+  programVersions           program_version[]
+  centerPrograms            center_program[]
+  centerProgramPlans        center_program_plan[]
+  centerProgramPlanVersions center_program_plan_version[]
+  forms                     form[]
+  formVersions              form_version[]
+  formSubmissions           form_submission[]
+  file_uploads              document[]
+  centerServiceModels       center_service_model[]
+  masterSpecialties         master_specialty[]
+  masterQualifications      master_qualification[]
+
+  // Composite key is used by child relations to enforce tenant consistency.
+  @@unique([uid, central_account_uid])
+  @@index([central_account_uid])
+  @@index([status])
+}
+
+model center {
+  id  Int    @id @default(autoincrement())
+  uid String @unique @default(uuid())
+
+  central_account_uid String
+  central_account     central_account @relation(fields: [central_account_uid], references: [uid], onDelete: Cascade)
+
+  organization_uid String
+  organization     organization @relation(fields: [organization_uid, central_account_uid], references: [uid, central_account_uid], onDelete: Cascade)
+
+  name                 String
+  code                 String?            @unique
+  timezone             String             @default("Asia/Kolkata")
+  address              String?
+  email                String
+  phone                String?
+  status               Status             @default(ACTIVE)
+  created_by           String?
+  created_by_user_type CreatedByUserType?
+  created_at           DateTime           @default(now())
+  updated_at           DateTime           @updatedAt
+
+  user_accesses             organization_user_access[]
+  provisioning_attempts     onboarding_provisioning_attempt[]
+  branding                  center_branding?
+  patients                  patient[]
+  patientAddresses          patient_address[]
+  centerPrograms            center_program[]
+  centerProgramPlans        center_program_plan[]
+  centerProgramPlanVersions center_program_plan_version[]
+  forms                     form[]
+  formSubmissions           form_submission[]
+  centerServiceModels       center_service_model[]
+  masterSpecialties         master_specialty[]
+  masterQualifications      master_qualification[]
+
+  @@unique([uid, organization_uid, central_account_uid])
+  @@index([central_account_uid])
+  @@index([organization_uid])
+  @@index([status])
+}
+
+model organization_user {
+  id  Int    @id @default(autoincrement())
+  uid String @unique @default(uuid())
+
+  central_account_uid String
+  central_account     central_account @relation("CentralAccountUsers", fields: [central_account_uid], references: [uid], onDelete: Cascade)
+
+  name                 String
+  type                 OrganizationUserType @default(STAFF)
+  email                String
+  phone                String?
+  password_hash        String?
+  status               Status               @default(ACTIVE)
+  deleted_at           DateTime?
+  last_login_at        DateTime?
+  created_at           DateTime             @default(now())
+  updated_at           DateTime             @updatedAt
+  created_by           String?
+  created_by_user_type CreatedByUserType?
+
+  owned_central_accounts  central_account[]                 @relation("CentralAccountOwner")
+  center_accesses         organization_user_access[]
+  provisioning_attempts   onboarding_provisioning_attempt[] @relation("ProvisionedOwnerUser")
+  sessions                organization_user_session[]
+  accepted_invitations    organization_user_invitation[]    @relation("InvitationAcceptedUser")
+  assignedFormSubmissions form_submission[]                 @relation("FormSubmissionAssignedProvider")
+
+  @@unique([uid, central_account_uid])
+  @@unique([central_account_uid, email])
+  @@index([central_account_uid])
+  @@index([status])
+  @@index([email])
+}
+
+model organization_user_access {
+  id  Int    @id @default(autoincrement())
+  uid String @unique @default(uuid())
+
+  user_uid String
+  user     organization_user @relation(fields: [user_uid, central_account_uid], references: [uid, central_account_uid], onDelete: Cascade)
+
+  center_uid String
+  center     center @relation(fields: [center_uid, organization_uid, central_account_uid], references: [uid, organization_uid, central_account_uid], onDelete: Cascade)
+
+  organization_uid String
+  organization     organization @relation(fields: [organization_uid, central_account_uid], references: [uid, central_account_uid], onDelete: Cascade)
+
+  central_account_uid String
+  central_account     central_account @relation(fields: [central_account_uid], references: [uid], onDelete: Cascade)
+
+  role                 OrganizationAccessRole
+  status               Status                 @default(ACTIVE)
+  valid_from           DateTime?
+  valid_to             DateTime?
+  created_by           String?
+  created_by_user_type CreatedByUserType?
+  created_at           DateTime               @default(now())
+  updated_at           DateTime               @updatedAt
+
+  @@unique([user_uid, center_uid])
+  @@index([user_uid])
+  @@index([center_uid])
+  @@index([organization_uid])
+  @@index([central_account_uid])
+  @@index([role, status])
+}
+
+model organization_user_session {
+  id  Int    @id @default(autoincrement())
+  uid String @unique @default(uuid())
+
+  central_account_uid String
+  central_account     central_account @relation(fields: [central_account_uid], references: [uid], onDelete: Cascade)
+
+  organization_user_uid String
+  organization_user     organization_user @relation(fields: [organization_user_uid], references: [uid], onDelete: Cascade)
+
+  refresh_token_hash      String
+  family_uid              String
+  replaced_by_session_uid String?                    @unique
+  replaced_by             organization_user_session? @relation("OrganizationSessionReplacement", fields: [replaced_by_session_uid], references: [uid], onDelete: SetNull)
+  replaces                organization_user_session? @relation("OrganizationSessionReplacement")
+
+  expires_at DateTime
+  revoked_at DateTime?
+  created_at DateTime  @default(now())
+  ip_address String?
+  user_agent String?
+
+  @@index([organization_user_uid])
+  @@index([central_account_uid])
+  @@index([family_uid])
+  @@index([expires_at])
+  @@index([revoked_at])
+}
+
+model organization_user_invitation {
+  id  Int    @id @default(autoincrement())
+  uid String @unique @default(uuid())
+
+  onboarding_application_uid String?
+  onboarding_application     onboarding_application? @relation(fields: [onboarding_application_uid], references: [uid], onDelete: SetNull)
+
+  central_account_uid String?
+  central_account     central_account? @relation(fields: [central_account_uid], references: [uid], onDelete: Cascade)
+
+  intended_email String
+  role_purpose   InvitationRolePurpose
+  token_hash     String                @unique
+  expires_at     DateTime
+  accepted_at    DateTime?
+  revoked_at     DateTime?
+  status         InvitationStatus      @default(PENDING)
+
+  accepted_user_uid String?
+  accepted_user     organization_user? @relation("InvitationAcceptedUser", fields: [accepted_user_uid], references: [uid], onDelete: SetNull)
+
+  created_by           String?
+  created_by_user_type CreatedByUserType?
+  created_at           DateTime           @default(now())
+  updated_at           DateTime           @updatedAt
+
+  @@index([onboarding_application_uid])
+  @@index([central_account_uid])
+  @@index([intended_email])
+  @@index([status])
+  @@index([expires_at])
+  @@index([accepted_user_uid])
+}
