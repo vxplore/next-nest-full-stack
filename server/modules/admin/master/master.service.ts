@@ -73,6 +73,7 @@ export class MasterDataService {
   ) {
     const scope = this.scopeFromDto(dto);
     await this.validateScope(scope);
+    await this.ensureUniqueQualification(scope, dto.name, dto.abbreviation);
 
     try {
       const record = await this.prisma.master_qualification.create({
@@ -107,6 +108,12 @@ export class MasterDataService {
 
     const scope = this.mergeScope(dto, current);
     await this.validateScope(scope);
+    await this.ensureUniqueQualification(
+      scope,
+      dto.name ?? current.name,
+      dto.abbreviation ?? current.abbreviation,
+      uid,
+    );
 
     try {
       const record = await this.prisma.master_qualification.update({
@@ -178,6 +185,7 @@ export class MasterDataService {
   async createSpecialty(dto: CreateMasterSpecialtyDto, admin: SuperAdminActor) {
     const scope = this.scopeFromDto(dto);
     await this.validateScope(scope);
+    await this.ensureUniqueSpecialty(scope, dto.name);
 
     try {
       const record = await this.prisma.master_specialty.create({
@@ -211,6 +219,7 @@ export class MasterDataService {
 
     const scope = this.mergeScope(dto, current);
     await this.validateScope(scope);
+    await this.ensureUniqueSpecialty(scope, dto.name ?? current.name, uid);
 
     try {
       const record = await this.prisma.master_specialty.update({
@@ -320,6 +329,62 @@ export class MasterDataService {
       centerUid:
         dto.centerUid !== undefined ? dto.centerUid : current.center_uid,
     };
+  }
+
+  private async ensureUniqueQualification(
+    scope: MasterDataScope,
+    name: string,
+    abbreviation: string,
+    excludeUid?: string,
+  ): Promise<void> {
+    const existing = await this.prisma.master_qualification.findFirst({
+      where: {
+        central_account_uid: scope.centralAccountUid,
+        organization_uid: scope.organizationUid,
+        center_uid: scope.centerUid,
+        ...(excludeUid ? { uid: { not: excludeUid } } : {}),
+        OR: [
+          { name: { equals: name, mode: "insensitive" } },
+          { abbreviation: { equals: abbreviation, mode: "insensitive" } },
+        ],
+      },
+      select: { uid: true, name: true, abbreviation: true },
+    });
+
+    if (!existing) return;
+
+    if (existing.name.toLowerCase() === name.toLowerCase()) {
+      throw new ConflictException(
+        "A qualification with this name already exists in this scope",
+      );
+    }
+
+    throw new ConflictException(
+      "A qualification with this abbreviation already exists in this scope",
+    );
+  }
+
+  private async ensureUniqueSpecialty(
+    scope: MasterDataScope,
+    name: string,
+    excludeUid?: string,
+  ): Promise<void> {
+    const existing = await this.prisma.master_specialty.findFirst({
+      where: {
+        central_account_uid: scope.centralAccountUid,
+        organization_uid: scope.organizationUid,
+        center_uid: scope.centerUid,
+        ...(excludeUid ? { uid: { not: excludeUid } } : {}),
+        name: { equals: name, mode: "insensitive" },
+      },
+      select: { uid: true },
+    });
+
+    if (existing) {
+      throw new ConflictException(
+        "A specialty with this name already exists in this scope",
+      );
+    }
   }
 
   private async validateScope(scope: MasterDataScope): Promise<void> {
