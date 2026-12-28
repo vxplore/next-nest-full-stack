@@ -106,6 +106,8 @@ model center {
   centerPrograms            center_program[]
   centerProgramPlans        center_program_plan[]
   centerProgramPlanVersions center_program_plan_version[]
+  programs                  program[]
+  programVersions           program_version[]
   forms                     form[]
   formSubmissions           form_submission[]
   centerServiceModels       center_service_model[]
