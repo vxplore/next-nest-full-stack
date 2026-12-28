@@ -73,7 +73,7 @@ export default function MasterDataViewModal({
           {kind === "qualification" && "abbreviation" in item ? (
             <DetailRow label="Abbreviation" value={item.abbreviation} />
           ) : null}
-          <DetailRow label="UID" value={item.uid} />
+          {/* <DetailRow label="UID" value={item.uid} /> */}
           <DetailRow
             label="Status"
             value={
@@ -106,12 +106,12 @@ export default function MasterDataViewModal({
             label="Created At"
             value={formatMasterDate(item.createdAt)}
           />
-          <DetailRow label="Created By" value={item.createdBy ?? "—"} />
+          {/* <DetailRow label="Created By" value={item.createdBy ?? "—"} /> */}
           <DetailRow
             label="Updated At"
             value={formatMasterDate(item.updatedAt)}
           />
-          <DetailRow label="Updated By" value={item.updatedBy ?? "—"} />
+          {/* <DetailRow label="Updated By" value={item.updatedBy ?? "—"} /> */}
 
           <Group justify="flex-end" mt="md">
             <Button variant="default" onClick={onClose}>
