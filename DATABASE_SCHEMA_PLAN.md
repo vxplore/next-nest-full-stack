@@ -1209,7 +1209,7 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | uid                   | DEG01              |
 | central_account_uid?  | —                  |
 | organization_uid?     | —                  |
-| center_uid?           | —                  |
+| center_uid?              | —                  |
 | name                  | Doctor of Medicine |
 | abbreviation          | MD                 |
 | status                | active             |
