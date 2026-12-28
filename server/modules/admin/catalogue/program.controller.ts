@@ -27,6 +27,8 @@ import { ListProgramsQueryDto } from "./dto/list-programs-query.dto";
 import { CreateProgramCategoryDto } from "./dto/create-program-category.dto";
 import { CreateProgramDto } from "./dto/create-program.dto";
 import { UpdateProgramCategoryDto } from "./dto/update-program-category.dto";
+import { UpdateProgramDto } from "./dto/update-program.dto";
+import { UpdateProgramStatusDto } from "./dto/update-program-status.dto";
 import { ProgramService } from "./program.service";
 
 @ApiTags("Platform admin programs")
@@ -107,6 +109,34 @@ export class ProgramController {
     return apiSuccess(
       await this.programService.createProgram(dto, request.admin),
       "Program draft created successfully",
+    );
+  }
+
+  @Patch(":uid")
+  @ApiOperation({ summary: "Update a platform-owned program" })
+  @ApiOkResponse({ description: "Program updated." })
+  async updateProgram(
+    @Param("uid") uid: string,
+    @Body() dto: UpdateProgramDto,
+    @Req() request: AdminRequest,
+  ) {
+    return apiSuccess(
+      await this.programService.updateProgram(uid, dto, request.admin),
+      "Program updated successfully",
+    );
+  }
+
+  @Patch(":uid/status")
+  @ApiOperation({ summary: "Update a platform-owned program status" })
+  @ApiOkResponse({ description: "Program status updated." })
+  async updateProgramStatus(
+    @Param("uid") uid: string,
+    @Body() dto: UpdateProgramStatusDto,
+    @Req() request: AdminRequest,
+  ) {
+    return apiSuccess(
+      await this.programService.updateProgramStatus(uid, dto, request.admin),
+      "Program status updated successfully",
     );
   }
 

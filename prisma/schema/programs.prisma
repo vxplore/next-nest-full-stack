@@ -32,6 +32,9 @@ model program {
   organization_uid String?
   organization     organization? @relation(fields: [organization_uid, central_account_uid], references: [uid, central_account_uid], onDelete: Restrict)
 
+  center_uid String?
+  center     center? @relation(fields: [center_uid, organization_uid, central_account_uid], references: [uid, organization_uid, central_account_uid], onDelete: Restrict, map: "program_center_scope_fkey")
+
   owner_type ProgramOwnerType
 
   program_category_uid String
@@ -52,6 +55,7 @@ model program {
   @@unique([uid, central_account_uid, organization_uid])
   @@index([central_account_uid])
   @@index([organization_uid])
+  @@index([center_uid])
   @@index([program_category_uid])
   @@index([owner_type, status])
 }
@@ -65,6 +69,9 @@ model program_version {
 
   organization_uid String?
   organization     organization? @relation(fields: [organization_uid, central_account_uid], references: [uid, central_account_uid], onDelete: Restrict)
+
+  center_uid String?
+  center     center? @relation(fields: [center_uid, organization_uid, central_account_uid], references: [uid, organization_uid, central_account_uid], onDelete: Restrict, map: "program_version_center_scope_fkey")
 
   program_uid String
   program     program @relation(fields: [program_uid], references: [uid], onDelete: Cascade)
@@ -87,6 +94,7 @@ model program_version {
   @@unique([program_uid, version_no])
   @@index([central_account_uid])
   @@index([organization_uid])
+  @@index([center_uid])
   @@index([program_uid])
   @@index([status])
 }
