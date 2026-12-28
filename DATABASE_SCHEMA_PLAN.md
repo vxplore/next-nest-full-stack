@@ -1232,6 +1232,7 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | uid                   | PDEG01                 |
 | provider_uid          | DR01                   |
 | master_qualification_uid | DEG01               |
+| name                  | Doctor of Medicine     |
 | institution_name      | Example Medical School |
 | graduation_year?      | 2015                   |
 | verification_status   | pending                |
@@ -1243,7 +1244,7 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | created_at            | 2026-12-12T00:00Z      |
 | updated_at            | 2026-12-12T00:00Z      |
 
-**Rules:** `provider_uid` references `provider.uid` and `master_qualification_uid` references `master_qualification.uid`. Verification and supporting document requirements are pending; the record alone does not establish a verified credential. Audit actor relationships must follow the actor types allowed to manage the record.
+**Rules:** `provider_uid` references `provider.uid` and `master_qualification_uid` references `master_qualification.uid`. `name` records the qualification name at the time it is associated with the provider; later master name changes do not automatically overwrite it. Verification and supporting document requirements are pending; the record alone does not establish a verified credential. Audit actor relationships must follow the actor types allowed to manage the record.
 
 ### master_specialty — proposed
 
@@ -1277,6 +1278,7 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | uid                   | PSPEC01           |
 | provider_uid          | DR01              |
 | master_specialty_uid  | SPEC01            |
+| name                  | Family Medicine   |
 | status                | active            |
 | created_by?           | —                 |
 | created_by_user_type? | —                 |
@@ -1285,7 +1287,7 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | created_at            | 2026-12-12T00:00Z |
 | updated_at            | 2026-12-12T00:00Z |
 
-**Rules:** `provider_uid` references `provider.uid` and `master_specialty_uid` references `master_specialty.uid`; the pair is unique. A specialty association alone does not indicate board certification or license verification. Audit actor relationships must follow the actor types allowed to manage the record.
+**Rules:** `provider_uid` references `provider.uid` and `master_specialty_uid` references `master_specialty.uid`; the pair is unique. `name` records the specialty name at the time it is associated with the provider; later master name changes do not automatically overwrite it. A specialty association alone does not indicate board certification or license verification. Audit actor relationships must follow the actor types allowed to manage the record.
 
 ### provider_license
 
@@ -3663,17 +3665,13 @@ References: [PostgreSQL transaction isolation](https://www.postgresql.org/docs/c
 
 ### provider_session
 
-**Usage:** Tracks a provider's refresh session for one selected clinic engagement.
+**Usage:** Tracks a provider's refresh session independently of clinic selection, including during onboarding before the provider connects to a clinic.
 
 | Column                   | Example value     |
 | ------------------------ | ----------------- |
 | id                       | 1                 |
 | uid                      | DSES01            |
-| central_account_uid      | CA01              |
-| organization_uid         | ORG01             |
-| center_uid               | C01               |
 | provider_uid             | DR01              |
-| provider_engagement_uid  | ENG01             |
 | refresh_token_hash       | secure-hash       |
 | family_uid               | FAM02             |
 | replaced_by_session_uid? | —                 |
@@ -3684,6 +3682,8 @@ References: [PostgreSQL transaction isolation](https://www.postgresql.org/docs/c
 | updated_by?              | —                 |
 | updated_by_user_type?    | —                 |
 | created_at               | 2026-12-12T00:00Z |
+
+**Rules:** `provider_uid` references `provider.uid`. Switching clinics does not create a new session. Each clinic-scoped request identifies its clinic context, and the backend must validate the provider's applicable active engagement and permissions for that request. The selected context does not itself grant access.
 
 ### patient_otp_challenge — proposed redesign
 

@@ -23,6 +23,12 @@ import {
   restoreFormVersion,
   saveFormDraft,
 } from "@/lib/api/clinic/form-builder";
+import {
+  getDefaultPresentation,
+  getQuestionPresentation,
+  PRESENTATION_OPTIONS,
+  withDefaultPresentations,
+} from "./presentation-options";
 
 const PALETTE: Array<{
   type: QuestionType;
@@ -189,12 +195,19 @@ function renderPatientQuestion(
   const helpText = item.helpText[locale] || item.helpText.en;
   const fieldClassName =
     "mt-2 h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 outline-none focus:border-slate-500";
+  const presentation = getQuestionPresentation(item);
   let field: ReactNode;
 
   switch (item.type) {
     case "section":
       return (
-        <div className="border-b border-slate-200 pb-2 pt-3">
+        <div
+          className={
+            presentation === "card"
+              ? "rounded-lg border border-slate-200 bg-slate-50 p-4"
+              : "border-b border-slate-200 pb-2 pt-3"
+          }
+        >
           <h2 className="text-base font-semibold text-slate-900">{label}</h2>
           {helpText && (
             <p className="mt-1 text-sm text-slate-600">{helpText}</p>
@@ -202,22 +215,36 @@ function renderPatientQuestion(
         </div>
       );
     case "short_text":
-      field = (
-        <input
-          type="text"
-          maxLength={Number(item.settings?.maxLength) || 500}
-          placeholder={
-            locale === "es" ? "Escribe tu respuesta" : "Enter your answer"
-          }
-          value={typeof answers[item.id] === "string" ? answers[item.id] : ""}
-          onChange={(event) => onAnswerChange(item.id, event.target.value)}
-          className={fieldClassName}
-        />
-      );
+      field =
+        presentation === "multi_line" ? (
+          <textarea
+            rows={4}
+            maxLength={Number(item.settings?.maxLength) || 500}
+            placeholder={
+              locale === "es" ? "Escribe tu respuesta" : "Enter your answer"
+            }
+            value={typeof answers[item.id] === "string" ? answers[item.id] : ""}
+            onChange={(event) => onAnswerChange(item.id, event.target.value)}
+            className="mt-2 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-slate-500"
+          />
+        ) : (
+          <input
+            type="text"
+            maxLength={Number(item.settings?.maxLength) || 500}
+            placeholder={
+              locale === "es" ? "Escribe tu respuesta" : "Enter your answer"
+            }
+            value={typeof answers[item.id] === "string" ? answers[item.id] : ""}
+            onChange={(event) => onAnswerChange(item.id, event.target.value)}
+            className={fieldClassName}
+          />
+        );
       break;
     case "number_with_unit":
       field = (
-        <div className="flex items-center gap-2">
+        <div
+          className={`flex items-center gap-2 ${presentation === "compact" ? "max-w-xs" : ""}`}
+        >
           <input
             type="number"
             min={item.settings?.min}
@@ -237,19 +264,31 @@ function renderPatientQuestion(
       break;
     case "yes_no":
       field = (
-        <div className="mt-3 flex gap-3">
+        <div
+          className={`mt-3 flex gap-2 ${presentation === "segmented" ? "w-fit rounded-lg bg-slate-100 p-1" : ""}`}
+        >
           {[locale === "es" ? "Sí" : "Yes", locale === "es" ? "No" : "No"].map(
             (option) => (
               <label
                 key={option}
-                className="flex min-w-28 items-center gap-2 rounded-lg border border-slate-300 px-4 py-3 text-sm"
+                className={`flex cursor-pointer items-center gap-2 rounded-lg px-4 py-3 text-sm ${
+                  presentation === "segmented"
+                    ? answers[item.id] === option
+                      ? "bg-white text-slate-900 shadow-sm"
+                      : "text-slate-600"
+                    : "min-w-28 border border-slate-300"
+                }`}
               >
                 <input
                   type="radio"
                   name={`preview-${item.id}`}
                   checked={answers[item.id] === option}
                   onChange={() => onAnswerChange(item.id, option)}
-                  className="accent-slate-900"
+                  className={
+                    presentation === "segmented"
+                      ? "sr-only"
+                      : "accent-slate-900"
+                  }
                 />
                 {option}
               </label>
@@ -260,50 +299,85 @@ function renderPatientQuestion(
       break;
     case "single_choice":
     case "multiple_choice":
-      field = (
-        <div className="mt-3 space-y-2">
-          {(item.options ?? []).map((option, index) => (
-            <label
-              key={`${item.id}-${index}`}
-              className="flex items-center gap-2 rounded-lg border border-slate-300 px-4 py-3 text-sm"
-            >
-              <input
-                type={item.type === "single_choice" ? "radio" : "checkbox"}
-                name={`preview-${item.id}`}
-                checked={
-                  item.type === "single_choice"
-                    ? answers[item.id] === (option[locale] || option.en)
-                    : Array.isArray(answers[item.id]) &&
-                      answers[item.id].includes(option[locale] || option.en)
-                }
-                onChange={() => {
-                  const value = option[locale] || option.en;
-                  if (item.type === "single_choice") {
-                    onAnswerChange(item.id, value);
-                  } else {
-                    const answerValue = answers[item.id];
-                    const current: string[] = Array.isArray(answerValue)
-                      ? answerValue
-                      : [];
-                    onAnswerChange(
-                      item.id,
-                      current.includes(value)
-                        ? current.filter((answer) => answer !== value)
-                        : [...current, value],
-                    );
-                  }
-                }}
-                className="accent-slate-900"
-              />
-              {option[locale] ||
-                option.en ||
-                (locale === "es"
-                  ? `Opción ${index + 1}`
-                  : `Option ${index + 1}`)}
-            </label>
-          ))}
-        </div>
-      );
+      field =
+        item.type === "single_choice" && presentation === "dropdown" ? (
+          <select
+            value={typeof answers[item.id] === "string" ? answers[item.id] : ""}
+            onChange={(event) => onAnswerChange(item.id, event.target.value)}
+            className={fieldClassName}
+          >
+            <option value="">
+              {locale === "es" ? "Selecciona una opción" : "Select an option"}
+            </option>
+            {(item.options ?? []).map((option, index) => {
+              const value = option[locale] || option.en;
+              return (
+                <option key={`${item.id}-${index}`} value={value}>
+                  {value ||
+                    (locale === "es"
+                      ? `Opción ${index + 1}`
+                      : `Option ${index + 1}`)}
+                </option>
+              );
+            })}
+          </select>
+        ) : (
+          <div
+            className={`mt-3 ${
+              presentation === "chips" ? "flex flex-wrap gap-2" : "space-y-2"
+            }`}
+          >
+            {(item.options ?? []).map((option, index) => {
+              const value = option[locale] || option.en;
+              const isChecked =
+                item.type === "single_choice"
+                  ? answers[item.id] === value
+                  : Array.isArray(answers[item.id]) &&
+                    answers[item.id].includes(value);
+              return (
+                <label
+                  key={`${item.id}-${index}`}
+                  className={`flex cursor-pointer items-center gap-2 text-sm ${
+                    presentation === "chips"
+                      ? `rounded-full border px-4 py-2 ${
+                          isChecked
+                            ? "border-slate-900 bg-slate-100"
+                            : "border-slate-300 bg-white"
+                        }`
+                      : "rounded-lg border border-slate-300 px-4 py-3"
+                  }`}
+                >
+                  <input
+                    type={item.type === "single_choice" ? "radio" : "checkbox"}
+                    name={`preview-${item.id}`}
+                    checked={isChecked}
+                    onChange={() => {
+                      if (item.type === "single_choice") {
+                        onAnswerChange(item.id, value);
+                        return;
+                      }
+                      const answer = answers[item.id];
+                      const current: string[] = Array.isArray(answer)
+                        ? answer
+                        : [];
+                      onAnswerChange(
+                        item.id,
+                        current.includes(value)
+                          ? current.filter((answer) => answer !== value)
+                          : [...current, value],
+                      );
+                    }}
+                    className="accent-slate-900"
+                  />
+                  {value ||
+                    (locale === "es"
+                      ? `Opción ${index + 1}`
+                      : `Option ${index + 1}`)}
+                </label>
+              );
+            })}
+          </div>
+        );
       break;
     case "date":
       field = (
@@ -313,13 +387,15 @@ function renderPatientQuestion(
           max={item.settings?.maxDate}
           value={typeof answers[item.id] === "string" ? answers[item.id] : ""}
           onChange={(event) => onAnswerChange(item.id, event.target.value)}
-          className={fieldClassName}
+          className={`${fieldClassName} ${presentation === "compact" ? "max-w-xs" : ""}`}
         />
       );
       break;
     case "height_weight":
       field = (
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div
+          className={`grid gap-3 ${presentation === "side_by_side" ? "sm:grid-cols-2" : "grid-cols-1"}`}
+        >
           {[
             locale === "es" ? "Estatura" : "Height",
             locale === "es" ? "Peso" : "Weight",
@@ -349,41 +425,77 @@ function renderPatientQuestion(
       );
       break;
     case "medication_list":
-      field = (
-        <textarea
-          rows={3}
-          placeholder={
-            locale === "es"
-              ? "Enumera tus medicamentos actuales"
-              : "List your current medications"
-          }
-          value={typeof answers[item.id] === "string" ? answers[item.id] : ""}
-          onChange={(event) => onAnswerChange(item.id, event.target.value)}
-          className="mt-2 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-slate-500"
-        />
-      );
+      field =
+        presentation === "compact" ? (
+          <input
+            type="text"
+            placeholder={
+              locale === "es"
+                ? "Enumera tus medicamentos actuales"
+                : "List your current medications"
+            }
+            value={typeof answers[item.id] === "string" ? answers[item.id] : ""}
+            onChange={(event) => onAnswerChange(item.id, event.target.value)}
+            className={fieldClassName}
+          />
+        ) : (
+          <textarea
+            rows={3}
+            placeholder={
+              locale === "es"
+                ? "Enumera tus medicamentos actuales"
+                : "List your current medications"
+            }
+            value={typeof answers[item.id] === "string" ? answers[item.id] : ""}
+            onChange={(event) => onAnswerChange(item.id, event.target.value)}
+            className="mt-2 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-slate-500"
+          />
+        );
       break;
     case "file_upload":
       field = (
-        <input
-          type="file"
-          className="mt-2 block w-full rounded-lg border border-slate-300 p-3 text-sm"
-        />
+        <label
+          className={`mt-2 block cursor-pointer rounded-lg border border-dashed border-slate-300 text-sm ${
+            presentation === "dropzone"
+              ? "bg-slate-50 p-6 text-center"
+              : "w-fit bg-white px-4 py-3"
+          }`}
+        >
+          <span>
+            {locale === "es" ? "Seleccionar archivo" : "Choose a file"}
+          </span>
+          <input type="file" className="sr-only" aria-label={label} />
+        </label>
       );
       break;
     case "signature":
       field = (
-        <input
-          type="text"
-          placeholder={
-            locale === "es"
-              ? "Escribe tu nombre completo"
-              : "Type your full name"
+        <div
+          className={
+            presentation === "declaration"
+              ? "mt-2 rounded-lg border border-slate-200 bg-slate-50 p-4"
+              : ""
           }
-          value={typeof answers[item.id] === "string" ? answers[item.id] : ""}
-          onChange={(event) => onAnswerChange(item.id, event.target.value)}
-          className={fieldClassName}
-        />
+        >
+          {presentation === "declaration" && (
+            <p className="text-sm text-slate-700">
+              {locale === "es"
+                ? "Confirmo que la información es correcta."
+                : "I confirm that the information above is accurate."}
+            </p>
+          )}
+          <input
+            type="text"
+            placeholder={
+              locale === "es"
+                ? "Escribe tu nombre completo"
+                : "Type your full name"
+            }
+            value={typeof answers[item.id] === "string" ? answers[item.id] : ""}
+            onChange={(event) => onAnswerChange(item.id, event.target.value)}
+            className={`${fieldClassName} ${presentation === "declaration" ? "border-0 border-b border-slate-400 bg-transparent px-0 shadow-none" : ""}`}
+          />
+        </div>
       );
       break;
   }
@@ -407,6 +519,53 @@ function answerMatches(
   return Array.isArray(answer)
     ? answer.includes(expected)
     : answer === expected;
+}
+
+type PreviewSection = {
+  id: string;
+  label: BuilderItem["label"];
+  helpText: BuilderItem["helpText"];
+  items: BuilderItem[];
+};
+
+function getPreviewSections(items: BuilderItem[]): PreviewSection[] {
+  const sections: PreviewSection[] = [];
+  let currentSection: PreviewSection | null = null;
+
+  for (const item of items) {
+    if (item.type === "section") {
+      if (currentSection) sections.push(currentSection);
+      currentSection = {
+        id: item.id,
+        label: item.label,
+        helpText: item.helpText,
+        items: [],
+      };
+      continue;
+    }
+
+    if (!currentSection) {
+      currentSection = {
+        id: "general",
+        label: { en: "General", es: "General" },
+        helpText: { en: "", es: "" },
+        items: [],
+      };
+    }
+    currentSection.items.push(item);
+  }
+
+  if (currentSection) sections.push(currentSection);
+  return sections.length
+    ? sections
+    : [
+        {
+          id: "general",
+          label: { en: "General", es: "General" },
+          helpText: { en: "", es: "" },
+          items: [],
+        },
+      ];
 }
 
 function getDisplayAnswerOptions(item: BuilderItem, locale: BuilderLocale) {
@@ -451,17 +610,19 @@ export function FormBuilderPage({
 }) {
   const router = useRouter();
   const isNewForm = formId === "new";
-  const initialDocument: FormBuilderDocument = isNewForm
-    ? {
-        id: "new",
-        title: "Untitled form",
-        draftLabel: "Unsaved changes",
-        publishedMeta: "Not yet published",
-        versionNumber: 1,
-        estimatedMinutes: 4,
-        items: [],
-      }
-    : FALLBACK_DOC;
+  const initialDocument = withDefaultPresentations(
+    isNewForm
+      ? {
+          id: "new",
+          title: "Untitled form",
+          draftLabel: "Unsaved changes",
+          publishedMeta: "Not yet published",
+          versionNumber: 1,
+          estimatedMinutes: 4,
+          items: [],
+        }
+      : FALLBACK_DOC,
+  );
   const [doc, setDoc] = useState<FormBuilderDocument>(initialDocument);
   const [savedDoc, setSavedDoc] =
     useState<FormBuilderDocument>(initialDocument);
@@ -482,6 +643,7 @@ export function FormBuilderPage({
   const [previewAnswers, setPreviewAnswers] = useState<
     Record<string, string | string[]>
   >({});
+  const [previewStepIndex, setPreviewStepIndex] = useState(0);
   const [versionHistoryOpen, setVersionHistoryOpen] = useState(false);
   const [versionHistory, setVersionHistory] = useState<
     FormVersionHistoryItem[]
@@ -507,10 +669,11 @@ export function FormBuilderPage({
     const controller = new AbortController();
     fetchFormBuilder(formId, controller.signal)
       .then((loaded) => {
-        setDoc(loaded);
-        setSavedDoc(loaded);
+        const normalized = withDefaultPresentations(loaded);
+        setDoc(normalized);
+        setSavedDoc(normalized);
         setInitialLoadComplete(true);
-        if (loaded.items[0]) setSelectedId(loaded.items[0].id);
+        if (normalized.items[0]) setSelectedId(normalized.items[0].id);
       })
       .catch((err: unknown) => {
         if (controller.signal.aborted) return;
@@ -543,6 +706,15 @@ export function FormBuilderPage({
     () => doc.items.find((i) => i.id === selectedId) ?? doc.items[0] ?? null,
     [doc.items, selectedId],
   );
+  const previewSections = useMemo(
+    () => getPreviewSections(doc.items),
+    [doc.items],
+  );
+  const currentPreviewStepIndex = Math.min(
+    previewStepIndex,
+    previewSections.length - 1,
+  );
+  const currentPreviewStep = previewSections[currentPreviewStepIndex];
 
   function addItem(type: QuestionType) {
     const spec = PALETTE.find((p) => p.type === type)!;
@@ -562,6 +734,7 @@ export function FormBuilderPage({
           : undefined,
       screeningCondition: "",
       screeningAction: "none",
+      settings: { presentation: getDefaultPresentation(type) },
     };
 
     setDoc((prev) => ({ ...prev, items: [...prev.items, newItem] }));
@@ -746,7 +919,7 @@ export function FormBuilderPage({
     setIsVersionActionPending(true);
     try {
       const historicalDocument = await fetchFormVersion(savedFormId, versionId);
-      setVersionPreview(historicalDocument);
+      setVersionPreview(withDefaultPresentations(historicalDocument));
       setVersionPreviewAnswers({});
     } catch (err) {
       setVersionHistoryError(
@@ -762,7 +935,9 @@ export function FormBuilderPage({
     setVersionHistoryError("");
     setIsVersionActionPending(true);
     try {
-      const restoredDocument = await restoreFormVersion(savedFormId, versionId);
+      const restoredDocument = withDefaultPresentations(
+        await restoreFormVersion(savedFormId, versionId),
+      );
       setDoc(restoredDocument);
       setSavedDoc(restoredDocument);
       if (restoredDocument.items[0]) {
@@ -847,13 +1022,18 @@ export function FormBuilderPage({
             disabled={isSaving || isLoadingVersionHistory}
             className="h-9 rounded-md border border-slate-300 bg-white px-3.5 text-[13px] font-medium text-slate-800 hover:bg-slate-50 disabled:opacity-50"
           >
-            {isLoadingVersionHistory
-              ? "Loading versions…"
-              : "Version history"}
+            {isLoadingVersionHistory ? "Loading versions…" : "Version history"}
           </button>
           <button
             type="button"
-            onClick={() => setPreviewOpen((v) => !v)}
+            onClick={() => {
+              if (previewOpen) {
+                setPreviewOpen(false);
+              } else {
+                setPreviewStepIndex(0);
+                setPreviewOpen(true);
+              }
+            }}
             className="h-9 rounded-md border border-slate-300 bg-white px-3.5 text-[13px] font-medium text-slate-800 hover:bg-slate-50"
           >
             {previewOpen ? "Back to editor" : "Preview as patient"}
@@ -1233,73 +1413,190 @@ export function FormBuilderPage({
       )}
 
       {previewOpen ? (
-        <main className="mx-auto w-full max-w-3xl rounded-xl border border-slate-200 bg-white px-5 py-7 shadow-sm sm:px-10 sm:py-10">
-          <div className="mb-8 border-b border-slate-200 pb-6">
-            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-              {locale === "es" ? "Formulario del paciente" : "Patient form"}
-            </p>
-            <h1 className="mt-2 text-2xl font-semibold tracking-tight text-slate-900">
-              {doc.title || (locale === "es" ? "Formulario" : "Form")}
-            </h1>
-            <p className="mt-2 text-sm text-slate-600">
-              {locale === "es"
-                ? "Completa tus respuestas a continuación. Los campos con * son obligatorios."
-                : "Answer the questions below. Fields marked * are required."}
-            </p>
-            <div className="mt-5 inline-flex rounded-md border border-slate-200 bg-slate-50 p-0.5 text-xs">
+        <div className="mx-auto w-full max-w-7xl pb-28">
+          <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_260px]">
+            <main className="min-w-0">
               <button
                 type="button"
-                onClick={() => setLocale("en")}
-                aria-pressed={locale === "en"}
-                className={`rounded px-3 py-1.5 font-medium ${locale === "en" ? "bg-slate-900 text-white" : "text-slate-600 hover:text-slate-900"}`}
+                onClick={() =>
+                  currentPreviewStepIndex > 0
+                    ? setPreviewStepIndex(currentPreviewStepIndex - 1)
+                    : setPreviewOpen(false)
+                }
+                className="mb-7 text-sm font-medium text-slate-700 hover:text-slate-950"
               >
-                English
+                ← {locale === "es" ? "Atrás" : "Back"}
               </button>
-              <button
-                type="button"
-                onClick={() => setLocale("es")}
-                aria-pressed={locale === "es"}
-                className={`rounded px-3 py-1.5 font-medium ${locale === "es" ? "bg-slate-900 text-white" : "text-slate-600 hover:text-slate-900"}`}
+              <div className="mb-6">
+                <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  {doc.title ||
+                    (locale === "es" ? "Formulario" : "Patient form")}
+                </p>
+                <h1 className="mt-3 text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl">
+                  {currentPreviewStep.label[locale] ||
+                    currentPreviewStep.label.en ||
+                    (locale === "es" ? "Sección" : "Section")}
+                </h1>
+                {currentPreviewStep.helpText[locale] && (
+                  <p className="mt-2 text-sm text-slate-600">
+                    {currentPreviewStep.helpText[locale]}
+                  </p>
+                )}
+                <p className="mt-2 text-sm text-slate-500">
+                  {locale === "es"
+                    ? `Paso ${currentPreviewStepIndex + 1} de ${previewSections.length}`
+                    : `Step ${currentPreviewStepIndex + 1} of ${previewSections.length}`}
+                </p>
+                <div className="mt-4 inline-flex rounded-md border border-slate-200 bg-white p-0.5 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => setLocale("en")}
+                    aria-pressed={locale === "en"}
+                    className={`rounded px-3 py-1.5 font-medium ${locale === "en" ? "bg-slate-900 text-white" : "text-slate-600 hover:text-slate-900"}`}
+                  >
+                    English
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setLocale("es")}
+                    aria-pressed={locale === "es"}
+                    className={`rounded px-3 py-1.5 font-medium ${locale === "es" ? "bg-slate-900 text-white" : "text-slate-600 hover:text-slate-900"}`}
+                  >
+                    Español
+                  </button>
+                </div>
+              </div>
+
+              <form
+                onSubmit={(event) => event.preventDefault()}
+                className="space-y-3"
               >
-                Español
-              </button>
-            </div>
+                {currentPreviewStep.items.map((item) => {
+                  const condition = item.displayCondition;
+                  if (
+                    condition &&
+                    !answerMatches(
+                      previewAnswers[condition.questionId],
+                      condition.value,
+                    )
+                  ) {
+                    return null;
+                  }
+                  return (
+                    <div
+                      key={item.id}
+                      className="rounded-lg border border-slate-200 bg-white p-4 sm:p-5"
+                    >
+                      {renderPatientQuestion(
+                        item,
+                        locale,
+                        previewAnswers,
+                        setPreviewAnswer,
+                      )}
+                    </div>
+                  );
+                })}
+                {currentPreviewStep.items.length === 0 && (
+                  <p className="rounded-lg border border-dashed border-slate-300 bg-white p-6 text-sm text-slate-500">
+                    {locale === "es"
+                      ? "Esta sección aún no tiene preguntas."
+                      : "This section has no questions yet."}
+                  </p>
+                )}
+              </form>
+            </main>
+
+            <aside className="h-fit rounded-lg border border-slate-200 bg-white p-3 lg:sticky lg:top-5">
+              <h2 className="mb-2 px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                {locale === "es" ? "Temas de salud" : "Health topics"}
+              </h2>
+              <nav aria-label={locale === "es" ? "Secciones" : "Form sections"}>
+                <ol className="space-y-1">
+                  {previewSections.map((section, index) => (
+                    <li key={section.id}>
+                      <button
+                        type="button"
+                        aria-current={
+                          index === currentPreviewStepIndex ? "step" : undefined
+                        }
+                        onClick={() => setPreviewStepIndex(index)}
+                        className={`flex w-full items-center gap-3 rounded-md px-2.5 py-2.5 text-left text-sm ${
+                          index === currentPreviewStepIndex
+                            ? "bg-slate-100 font-semibold text-slate-900"
+                            : "text-slate-700 hover:bg-slate-50"
+                        }`}
+                      >
+                        <span
+                          aria-hidden="true"
+                          className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border text-[11px] ${
+                            index < currentPreviewStepIndex
+                              ? "border-emerald-700 bg-emerald-700 text-white"
+                              : index === currentPreviewStepIndex
+                                ? "border-slate-900 text-slate-900"
+                                : "border-slate-300 text-transparent"
+                          }`}
+                        >
+                          {index < currentPreviewStepIndex ? "✓" : ""}
+                        </span>
+                        <span>
+                          {section.label[locale] ||
+                            section.label.en ||
+                            (locale === "es" ? "Sección" : "Section")}
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ol>
+              </nav>
+              <p className="mt-3 border-t border-slate-100 px-2 pt-3 text-xs leading-relaxed text-slate-500">
+                {locale === "es"
+                  ? "Vista previa: las respuestas no se guardan ni se envían."
+                  : "Preview only: answers are not saved or submitted."}
+              </p>
+            </aside>
           </div>
 
-          <form
-            onSubmit={(event) => event.preventDefault()}
-            className="space-y-7"
-          >
-            {doc.items.map((item) => {
-              const condition = item.displayCondition;
-              if (
-                condition &&
-                !answerMatches(
-                  previewAnswers[condition.questionId],
-                  condition.value,
-                )
-              ) {
-                return null;
-              }
-              return (
-                <div key={item.id}>
-                  {renderPatientQuestion(
-                    item,
-                    locale,
-                    previewAnswers,
-                    setPreviewAnswer,
-                  )}
-                </div>
-              );
-            })}
-            <button
-              type="submit"
-              className="h-11 rounded-lg bg-slate-900 px-6 text-sm font-medium text-white hover:bg-slate-800"
-            >
-              {locale === "es" ? "Enviar formulario" : "Submit form"}
-            </button>
-          </form>
-        </main>
+          <footer className="fixed inset-x-0 bottom-0 z-20 border-t border-slate-200 bg-white px-4 py-3">
+            <div className="mx-auto flex max-w-7xl items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setPreviewOpen(false);
+                  setBanner(
+                    "Preview closed. Patient responses were not saved.",
+                  );
+                }}
+                className="h-11 flex-1 rounded-lg border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-900 sm:flex-none sm:min-w-64"
+              >
+                {locale === "es"
+                  ? "Guardar y terminar después"
+                  : "Save and finish later"}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (currentPreviewStepIndex < previewSections.length - 1) {
+                    setPreviewStepIndex(currentPreviewStepIndex + 1);
+                    return;
+                  }
+                  setPreviewOpen(false);
+                  setBanner(
+                    "Preview completed. No patient response was submitted.",
+                  );
+                }}
+                className="h-11 flex-1 rounded-lg bg-rose-700 px-4 text-sm font-semibold text-white hover:bg-rose-800 sm:flex-none sm:min-w-64"
+              >
+                {currentPreviewStepIndex < previewSections.length - 1
+                  ? locale === "es"
+                    ? "Siguiente"
+                    : "Next"
+                  : locale === "es"
+                    ? "Enviar formulario"
+                    : "Submit form"}
+              </button>
+            </div>
+          </footer>
+        </div>
       ) : (
         /* Main 3-column builder */
         <div className="mx-auto grid  grid-cols-1 items-start gap-5 lg:grid-cols-[210px_minmax(0,1fr)_330px]">
@@ -1308,6 +1605,10 @@ export function FormBuilderPage({
             <h2 className="mb-2.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
               Add a question
             </h2>
+            <p className="mb-3 px-2 text-[11px] leading-relaxed text-slate-500">
+              Sections become patient steps. Questions below a section belong to
+              that step.
+            </p>
             <div className="space-y-1">
               {PALETTE.map((item) => (
                 <button
@@ -1486,6 +1787,10 @@ export function FormBuilderPage({
                         updateSelected((item) => ({
                           ...item,
                           type: nextType,
+                          settings: {
+                            ...item.settings,
+                            presentation: getDefaultPresentation(nextType),
+                          },
                           required:
                             nextType === "section" ? false : item.required,
                           options:
@@ -1550,6 +1855,34 @@ export function FormBuilderPage({
                     className="mt-1.5 w-full rounded-md border border-slate-300 p-2.5 text-[13px] text-slate-900 placeholder:text-slate-400 focus:border-slate-500 focus:outline-none"
                   />
                 </div>
+
+                <section className="space-y-2 border-t border-slate-100 pt-4">
+                  <div>
+                    <label
+                      htmlFor="patient-presentation"
+                      className="block text-[12px] font-medium text-slate-700"
+                    >
+                      Patient display style
+                    </label>
+                    <select
+                      id="patient-presentation"
+                      value={getQuestionPresentation(selectedItem)}
+                      onChange={(event) =>
+                        updateSetting("presentation", event.target.value)
+                      }
+                      className="mt-1.5 h-9 w-full rounded-md border border-slate-300 bg-white px-2.5 text-[13px] text-slate-900 focus:border-slate-500 focus:outline-none"
+                    >
+                      {PRESENTATION_OPTIONS[selectedItem.type].map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </select>
+                    <p className="mt-1 text-[11px] text-slate-500">
+                      Controls how patients see this field in the form.
+                    </p>
+                  </div>
+                </section>
 
                 {(selectedItem.type === "single_choice" ||
                   selectedItem.type === "multiple_choice") && (
