@@ -54,8 +54,8 @@ const menuItems = [
     icon: IconUserShield ,
   },
   {
-    name: "Master Speciality",
-    path: "/super-admin/master-speciality",
+    name: "Master Data",
+    path: "/super-admin/master-data",
     icon: IconHexagonAsterisk,
   },
   {
