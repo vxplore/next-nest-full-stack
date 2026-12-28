@@ -11,7 +11,7 @@ import { CentralAccountModule } from "./admin/centralAccount/centralAccount.modu
 import { CenterModule } from "./admin/center/center.module";
 import { OrganizationModule } from "./admin/organization/organization.module";
 import { OrganizationUserModule } from "./admin/organizationUser/organizationUser.module";
-import { ProgramModule } from "./admin/program/program.module";
+import { ProgramModule } from "./admin/catalogue/program.module";
 import { ClinicAuthModule } from "./clinic/auth/clinic-auth.module";
 import { CountryDetailsModule } from "./public/countryDetails/countryDetails.module";
 import { StorageModule } from "./storage/storage.module";
