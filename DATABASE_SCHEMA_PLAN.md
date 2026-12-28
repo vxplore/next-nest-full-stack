@@ -870,7 +870,7 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 
 **Conditions and safety:** Validate stable keys, input types, option values, layout, supported JSON schema version, operators, dependency references and cycles before publishing. Support conditions based on answers and approved patient facts such as age or gender, with explicit behavior for missing or declined values. Do not infer clinical facts from gender. Evaluate visibility and required rules on both the client and server, and define what happens to answers when questions become hidden. Clinical screening is separate from visibility logic and requires approved rules and review; avoid executable code in JSON.
 
-**Current implementation gap:** Prisma currently uses structured question and answer tables and an optional `schema_snapshot` written at publication. JSON-only drafts, patient answer storage, conditional rendering and the transition from existing data require a separate implementation and migration; this plan change does not alter Prisma or existing APIs. Prisma also directly links a form version to an optional program version, while the planned `program_form_requirement` supports separate program requirements; reconcile those relationships during implementation. Center ownership and `center_uid` on forms and versions are planned and also require Prisma and authorization changes.
+**Current implementation gap:** Prisma uses `form_version.schema_snapshot` and JSON `form_submission.answers`; the planned `schema_json` and `answers_json` names are not the current Prisma field names. Prisma also directly links a form version to an optional program version, while the proposed `program_form_assignment_rule` provides connections at three levels. Reconcile and migrate the direct link before making `program_form_assignment_rule` authoritative; do not maintain competing sources of truth. Center ownership and authorization for form versions require further implementation review.
 
 ### form_translation
 
@@ -910,28 +910,42 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 
 **Rules:** `center_uid` and `form_version_uid` reference their respective `uid` columns. A center can enable an eligible platform form, a form owned by its organization, or its own center-owned form. It cannot enable another center's private form. This record manages availability of a particular version; the form's `owner_type` and tenant UIDs define ownership.
 
-### program_form_requirement
+### program_form_assignment_rule — proposed
 
-**Usage:** Identifies forms required for a program.
+**Usage:** Connects an exact form version to a program version, a center product, or a center plan version. One requirement belongs to exactly one of these levels. Requirements from the applicable levels are combined when assigning forms to a patient.
 
-| Column                | Example value     |
-| --------------------- | ----------------- |
-| id                    | 1                 |
-| uid                   | REQ01             |
-| central_account_uid?  | CA01              |
-| organization_uid?     | ORG01             |
-| program_version_uid   | PRV01             |
-| form_uid              | F01               |
-| purpose               | intake            |
-| required              | yes               |
-| sequence              | 1                 |
-| created_by            | -                 |
-| created_by_user_type  | system            |
-| updated_by?           | —                 |
-| updated_by_user_type? | —                 |
-| created_at            | 2026-12-12T00:00Z |
+| Column                           | Example value     |
+| -------------------------------- | ----------------- |
+| id                               | 1                 |
+| uid                              | FREQ0001          |
+| central_account_uid?             | CA01              |
+| organization_uid?                | ORG01             |
+| center_uid?                      | C01               |
+| program_version_uid?             | —                 |
+| center_program_uid?              | CP01              |
+| center_program_plan_version_uid? | —                 |
+| form_version_uid                 | FV01              |
+| purpose                          | INTAKE            |
+| trigger                          | ENROLLMENT        |
+| required                         | true              |
+| sequence                         | 1                 |
+| status                           | ACTIVE            |
+| effective_from                   | 2026-12-12T00:00Z |
+| effective_to?                    | —                 |
+| created_by                       | —                 |
+| created_by_user_type             | —                 |
+| updated_by?                      | —                 |
+| updated_by_user_type?            | —                 |
+| created_at                       | 2026-12-12T00:00Z |
+| updated_at                       | 2026-12-12T00:00Z |
 
-**Tenant and ownership rules:** `form.owner_type` is `PLATFORM`, `ORGANIZATION` or `CENTER`. A platform form has no tenant UIDs; an organization form requires its account and organization UIDs and has no center UID; a center form requires all three matching tenant UIDs. `form_version` inherits the form's exact ownership scope. Program versions and program requirements inherit their parent program's scope; a center-private form must not become a requirement for other centers through a shared program. Validate that every organization belongs to the account and every center belongs to that organization and account. Authorize use and editing by actor and scope; a null tenant UID does not grant access. A center may use eligible platform forms, its organization's forms and its own center-private forms, never another center's or organization's private form. Confirm how shared form versions are published and made available to centers.
+**Relationships and scope:** Exactly one of `program_version_uid`, `center_program_uid` and `center_program_plan_version_uid` is required; enforce this with a database check and individual foreign keys to the respective `uid` columns. `form_version_uid` references `form_version.uid`. A program-level requirement inherits its program's platform or organization scope; center and plan requirements carry all three matching tenant UIDs. Validate the plan version's authoritative parent and tenant scope, and enforce matching relationships with database constraints where possible and backend authorization.
+
+**Form ownership:** `form.owner_type` is `PLATFORM`, `ORGANIZATION` or `CENTER`. A platform form has no tenant UIDs; an organization form requires its account and organization UIDs and has no center UID; a center form requires all three matching tenant UIDs. A requirement may use only a published form version eligible for its scope. A shared program cannot require a center-private form; a center cannot use another center's or organization's private form. A null tenant UID never grants access. Confirm how shared versions are published and made available through `center_form_version`.
+
+**Resolution and history:** Program, center product and selected plan version requirements are additive by default; a lower level must not silently remove a required program form. Define explicit approval and replacement rules before allowing overrides. Record the applicable requirement and exact form version on `case_form_request`; an invitation or requirement is not consent evidence. Preserve historical assignments and submissions. For a configuration change, close the prior effective period and create a new requirement row; do not rewrite history. `effective_to`, when present, must follow `effective_from`. Prevent overlapping duplicate requirements for the same parent, form version, purpose and trigger, including concurrent writes; allow non-overlapping historical periods. Define how to deduplicate consent across levels without relying on form name.
+
+**Pending:** Define valid purposes and triggers, recurring check-in and consent-expiry rules, and whether an existing patient's future check-ins use the enrollment-time requirement or a later approved version. `program_form_assignment_rule` is a proposal; it is not yet in Prisma. Reconcile the old planned `program_form_requirement` and current `form_version.program_version_uid` with this model during implementation.
 
 ### treatment_case
 
@@ -968,7 +982,7 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | center_uid              | C01               |
 | case_uid                | CASE01            |
 | patient_uid             | P01               |
-| requirement_uid?        | REQ01             |
+| program_form_assignment_rule_uid? | FREQ0001        |
 | center_form_version_uid | FM01              |
 | form_version_uid        | FV01              |
 | due_at?                 | —                 |
@@ -979,6 +993,8 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | updated_by?             | —                 |
 | updated_by_user_type?   | —                 |
 | created_at              | 2026-12-12T00:00Z |
+
+**Rules:** When present, `program_form_assignment_rule_uid` references `program_form_assignment_rule.uid` and must match the selected form version and applicable program, center, plan and patient scope at assignment. Preserve the resolved form version and rule for history. A request without a rule may be created only through an authorized ad hoc workflow.
 
 ### intake_invitation
 
