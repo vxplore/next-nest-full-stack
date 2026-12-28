@@ -91,6 +91,23 @@ export type CreateProgramPayload = {
   status?: Extract<ProgramStatus, "DRAFT" | "ACTIVE">;
 };
 
+export type UpdateProgramPayload = Partial<CreateProgramPayload>;
+
+export type UpdateProgramResponse = {
+  uid: string;
+  name: string;
+  category: { uid: string; code: string; name: string };
+  status: ProgramStatus;
+  updatedAt: string;
+};
+
+export type UpdateProgramStatusResponse = {
+  uid: string;
+  name: string;
+  status: ProgramStatus;
+  updatedAt: string;
+};
+
 export type CreateProgramResponse = {
   uid: string;
   name: string;
@@ -199,6 +216,34 @@ export async function createProgram(
   );
   if (!response.success || !response.data) {
     throw new Error(response.message || "Failed to create program.");
+  }
+  return response.data;
+}
+
+export async function updateProgram(
+  uid: string,
+  payload: UpdateProgramPayload,
+): Promise<UpdateProgramResponse> {
+  const response = await api.patch<UpdateProgramResponse>(
+    `/admin/programs/${encodeURIComponent(uid)}`,
+    payload,
+  );
+  if (!response.success || !response.data) {
+    throw new Error(response.message || "Failed to update program.");
+  }
+  return response.data;
+}
+
+export async function updateProgramStatus(
+  uid: string,
+  status: ProgramStatus,
+): Promise<UpdateProgramStatusResponse> {
+  const response = await api.patch<UpdateProgramStatusResponse>(
+    `/admin/programs/${encodeURIComponent(uid)}/status`,
+    { status },
+  );
+  if (!response.success || !response.data) {
+    throw new Error(response.message || "Failed to update program status.");
   }
   return response.data;
 }

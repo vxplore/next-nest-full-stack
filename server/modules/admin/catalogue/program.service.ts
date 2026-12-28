@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   NotFoundException,
@@ -11,6 +12,8 @@ import type { ListProgramsQueryDto } from "./dto/list-programs-query.dto";
 import type { CreateProgramDto } from "./dto/create-program.dto";
 import type { CreateProgramCategoryDto } from "./dto/create-program-category.dto";
 import type { UpdateProgramCategoryDto } from "./dto/update-program-category.dto";
+import type { UpdateProgramDto } from "./dto/update-program.dto";
+import type { UpdateProgramStatusDto } from "./dto/update-program-status.dto";
 import {
   CreatedByUserType,
   ProgramStatus,
@@ -229,6 +232,102 @@ export class ProgramService {
         version: program.versions[0],
       };
     });
+  }
+
+  async updateProgram(
+    uid: string,
+    dto: UpdateProgramDto,
+    admin: { uid: string },
+  ) {
+    if (
+      dto.name === undefined &&
+      dto.programCategoryUid === undefined &&
+      dto.status === undefined
+    ) {
+      throw new BadRequestException("At least one field must be provided");
+    }
+
+    const existing = await this.prisma.program.findFirst({
+      where: { uid, owner_type: "PLATFORM" },
+      select: { uid: true },
+    });
+    if (!existing) {
+      throw new NotFoundException("Program not found");
+    }
+
+    if (dto.programCategoryUid !== undefined) {
+      const category = await this.prisma.program_category.findFirst({
+        where: { uid: dto.programCategoryUid, status: Status.ACTIVE },
+        select: { uid: true },
+      });
+      if (!category) {
+        throw new NotFoundException("Active program category not found");
+      }
+    }
+
+    const updated = await this.prisma.program.update({
+      where: { uid },
+      data: {
+        ...(dto.name !== undefined ? { name: dto.name } : {}),
+        ...(dto.programCategoryUid !== undefined
+          ? { program_category_uid: dto.programCategoryUid }
+          : {}),
+        ...(dto.status !== undefined ? { status: dto.status } : {}),
+        updated_by: admin.uid,
+        updated_by_user_type: CreatedByUserType.SUPER_ADMIN,
+      },
+      select: {
+        uid: true,
+        name: true,
+        status: true,
+        updated_at: true,
+        program_category: { select: { uid: true, code: true, name: true } },
+      },
+    });
+
+    return {
+      uid: updated.uid,
+      name: updated.name,
+      category: updated.program_category,
+      status: updated.status,
+      updatedAt: updated.updated_at,
+    };
+  }
+
+  async updateProgramStatus(
+    uid: string,
+    dto: UpdateProgramStatusDto,
+    admin: { uid: string },
+  ) {
+    const existing = await this.prisma.program.findFirst({
+      where: { uid, owner_type: "PLATFORM" },
+      select: { uid: true },
+    });
+    if (!existing) {
+      throw new NotFoundException("Program not found");
+    }
+
+    const updated = await this.prisma.program.update({
+      where: { uid },
+      data: {
+        status: dto.status,
+        updated_by: admin.uid,
+        updated_by_user_type: CreatedByUserType.SUPER_ADMIN,
+      },
+      select: {
+        uid: true,
+        name: true,
+        status: true,
+        updated_at: true,
+      },
+    });
+
+    return {
+      uid: updated.uid,
+      name: updated.name,
+      status: updated.status,
+      updatedAt: updated.updated_at,
+    };
   }
 
   async listPrograms(query: ListProgramsQueryDto) {

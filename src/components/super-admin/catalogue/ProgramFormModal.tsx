@@ -14,13 +14,16 @@ import { toast } from "@/components/commons/toast-message";
 import {
   createProgram,
   getActiveProgramCategories,
+  updateProgram,
   type ProgramCategoryOption,
+  type ProgramListItem,
   type ProgramStatus,
 } from "@/lib/api/super-admin/catalogue";
 import { PROGRAM_FORM_STATUS_OPTIONS, getErrorMessage } from "./constants";
 
 type ProgramFormModalProps = {
   opened: boolean;
+  item: ProgramListItem | null;
   onClose: () => void;
   onSaved: () => void;
 };
@@ -32,14 +35,23 @@ type FormErrors = {
 
 export default function ProgramFormModal({
   opened,
+  item,
   onClose,
   onSaved,
 }: ProgramFormModalProps) {
+  const isEdit = Boolean(item);
+
   return (
-    <Modal opened={opened} onClose={onClose} title="Add Program" centered>
+    <Modal
+      opened={opened}
+      onClose={onClose}
+      title={`${isEdit ? "Edit" : "Add"} Program`}
+      centered
+    >
       {opened ? (
         <ProgramFormContent
-          key="new-program"
+          key={item?.uid ?? "new-program"}
+          item={item}
           onClose={onClose}
           onSaved={onSaved}
         />
@@ -49,15 +61,19 @@ export default function ProgramFormModal({
 }
 
 function ProgramFormContent({
+  item,
   onClose,
   onSaved,
 }: Omit<ProgramFormModalProps, "opened">) {
-  const [name, setName] = useState("");
+  const isEdit = Boolean(item);
+
+  const [name, setName] = useState(item?.name ?? "");
   const [programCategoryUid, setProgramCategoryUid] = useState<string | null>(
-    null,
+    item?.categoryUid ?? null,
   );
-  const [status, setStatus] =
-    useState<Extract<ProgramStatus, "DRAFT" | "ACTIVE">>("ACTIVE");
+  const [status, setStatus] = useState<
+    Extract<ProgramStatus, "DRAFT" | "ACTIVE">
+  >(item?.status === "DRAFT" ? "DRAFT" : "ACTIVE");
   const [categories, setCategories] = useState<ProgramCategoryOption[]>([]);
   const [loadingCategories, setLoadingCategories] = useState(true);
   const [categoriesError, setCategoriesError] = useState<string | null>(null);
@@ -89,14 +105,24 @@ function ProgramFormContent({
     return () => controller.abort();
   }, []);
 
-  const categoryOptions = useMemo(
-    () =>
-      categories.map((category) => ({
-        value: category.uid,
-        label: `${category.name} (${category.code})`,
-      })),
-    [categories],
-  );
+  const categoryOptions = useMemo(() => {
+    const options = categories.map((category) => ({
+      value: category.uid,
+      label: `${category.name} (${category.code})`,
+    }));
+
+    if (
+      item &&
+      !categories.some((category) => category.uid === item.categoryUid)
+    ) {
+      options.unshift({
+        value: item.categoryUid,
+        label: `${item.category} (${item.categoryCode})`,
+      });
+    }
+
+    return options;
+  }, [categories, item]);
 
   function validate(): boolean {
     const nextErrors: FormErrors = {};
@@ -124,17 +150,26 @@ function ProgramFormContent({
     setSubmitError(null);
 
     try {
-      await createProgram({
+      const payload = {
         name: name.trim(),
         programCategoryUid,
         status,
-      });
+      };
 
-      toast.success("Program created successfully.");
+      if (item) {
+        await updateProgram(item.uid, payload);
+      } else {
+        await createProgram(payload);
+      }
+
+      toast.success(`Program ${isEdit ? "updated" : "created"} successfully.`);
       onSaved();
       onClose();
     } catch (error) {
-      const message = getErrorMessage(error, "Failed to create program.");
+      const message = getErrorMessage(
+        error,
+        `Failed to ${isEdit ? "update" : "create"} program.`,
+      );
       setSubmitError(message);
       toast.error(message);
     } finally {
@@ -225,7 +260,7 @@ function ProgramFormContent({
             disabled={loadingCategories}
             className="btn-primary"
           >
-            Create Program
+            {isEdit ? "Save Changes" : "Create Program"}
           </Button>
         </Group>
       </Stack>
