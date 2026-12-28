@@ -229,6 +229,7 @@ export default function MasterDataPanel({ kind }: MasterDataPanelProps) {
           <Button
             leftSection={<IconPlus size={16} />}
             onClick={handleOpenCreate}
+            className="btn-primary"
           >
             Add {labels.singular}
           </Button>
@@ -308,9 +309,6 @@ export default function MasterDataPanel({ kind }: MasterDataPanelProps) {
                     <Table.Td>
                       <Text size="sm" fw={600}>
                         {item.name}
-                      </Text>
-                      <Text size="xs" c="dimmed">
-                        {item.uid}
                       </Text>
                     </Table.Td>
                     {kind === "qualification" ? (
