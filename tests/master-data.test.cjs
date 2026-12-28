@@ -2,7 +2,11 @@
 require("reflect-metadata");
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { BadRequestException, ForbiddenException } = require("@nestjs/common");
+const {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+} = require("@nestjs/common");
 const { GUARDS_METADATA } = require("@nestjs/common/constants");
 const {
   MasterDataController,
@@ -190,4 +194,87 @@ test("MasterDataController requires authentication and rejects non-super-admins"
     ForbiddenException,
   );
   assert.equal(guard.canActivate(makeContext("SUPER_ADMIN")), true);
+});
+
+test("MasterDataService prevents duplicate qualification names and abbreviations in the same scope", async () => {
+  let createCalled = false;
+  const service = new MasterDataService({
+    master_qualification: {
+      async findFirst() {
+        return {
+          uid: "DEG01",
+          name: "Doctor of Medicine",
+          abbreviation: "MD",
+        };
+      },
+      async create() {
+        createCalled = true;
+      },
+    },
+  });
+
+  await assert.rejects(
+    service.createQualification(
+      {
+        name: "doctor of medicine",
+        abbreviation: "DOM",
+      },
+      { uid: "admin_01" },
+    ),
+    (error) =>
+      error instanceof ConflictException &&
+      error.message.includes("name already exists"),
+  );
+
+  await assert.rejects(
+    service.createQualification(
+      {
+        name: "Medical Doctor",
+        abbreviation: "md",
+      },
+      { uid: "admin_01" },
+    ),
+    (error) =>
+      error instanceof ConflictException &&
+      error.message.includes("abbreviation already exists"),
+  );
+  assert.equal(createCalled, false);
+});
+
+test("MasterDataService prevents duplicate specialty names in the same scope on update", async () => {
+  const calls = {};
+  const service = new MasterDataService({
+    master_specialty: {
+      async findUnique() {
+        return {
+          uid: "SPEC01",
+          central_account_uid: null,
+          organization_uid: null,
+          center_uid: null,
+          name: "Cardiology",
+        };
+      },
+      async findFirst(args) {
+        calls.findFirst = args;
+        return { uid: "SPEC02" };
+      },
+      async update() {
+        calls.updateCalled = true;
+      },
+    },
+  });
+
+  await assert.rejects(
+    service.updateSpecialty(
+      "SPEC01",
+      { name: "dermatology" },
+      { uid: "admin_01" },
+    ),
+    (error) =>
+      error instanceof ConflictException &&
+      error.message.includes("specialty with this name already exists"),
+  );
+
+  assert.equal(calls.findFirst.where.uid.not, "SPEC01");
+  assert.equal(calls.updateCalled, undefined);
 });

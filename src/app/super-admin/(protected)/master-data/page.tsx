@@ -1,16 +1,16 @@
 "use client";
 
 import { useState } from "react";
+import MasterDataPanel from "@/components/super-admin/master-data/MasterDataPanel";
+import type { MasterDataKind } from "@/lib/api/super-admin/master-data";
 
-const masterDataTabs = [
+const masterDataTabs: { id: MasterDataKind; label: string }[] = [
   { id: "qualification", label: "Qualification" },
-  { id: "speciality", label: "Speciality" },
-] as const;
-
-type MasterDataTab = (typeof masterDataTabs)[number]["id"];
+  { id: "specialty", label: "Speciality" },
+];
 
 export default function MasterDataPage() {
-  const [activeTab, setActiveTab] = useState<MasterDataTab>("qualification");
+  const [activeTab, setActiveTab] = useState<MasterDataKind>("qualification");
 
   return (
     <section className="space-y-5">
@@ -20,7 +20,7 @@ export default function MasterDataPage() {
           className="flex border-b border-border-soft px-5"
           role="tablist"
         >
-          {masterDataTabs.map((tab, index) => {
+          {masterDataTabs.map((tab) => {
             const isActive = activeTab === tab.id;
 
             return (
@@ -43,7 +43,7 @@ export default function MasterDataPage() {
           })}
         </div>
 
-        {activeTab === "qualification" ? "qualification" : "Speciality"}
+        <MasterDataPanel kind={activeTab} />
       </div>
     </section>
   );
