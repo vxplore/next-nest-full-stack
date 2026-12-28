@@ -15,8 +15,9 @@ import {
   createProgram,
   getActiveProgramCategories,
   type ProgramCategoryOption,
+  type ProgramStatus,
 } from "@/lib/api/super-admin/catalogue";
-import { getErrorMessage } from "./constants";
+import { PROGRAM_FORM_STATUS_OPTIONS, getErrorMessage } from "./constants";
 
 type ProgramFormModalProps = {
   opened: boolean;
@@ -55,6 +56,8 @@ function ProgramFormContent({
   const [programCategoryUid, setProgramCategoryUid] = useState<string | null>(
     null,
   );
+  const [status, setStatus] =
+    useState<Extract<ProgramStatus, "DRAFT" | "ACTIVE">>("ACTIVE");
   const [categories, setCategories] = useState<ProgramCategoryOption[]>([]);
   const [loadingCategories, setLoadingCategories] = useState(true);
   const [categoriesError, setCategoriesError] = useState<string | null>(null);
@@ -124,6 +127,7 @@ function ProgramFormContent({
       await createProgram({
         name: name.trim(),
         programCategoryUid,
+        status,
       });
 
       toast.success("Program created successfully.");
@@ -189,6 +193,19 @@ function ProgramFormContent({
                 ...prev,
                 programCategoryUid: undefined,
               }));
+            }
+          }}
+        />
+
+        <Select
+          label="Status"
+          data={PROGRAM_FORM_STATUS_OPTIONS}
+          value={status}
+          allowDeselect={false}
+          disabled={submitting}
+          onChange={(value) => {
+            if (value === "DRAFT" || value === "ACTIVE") {
+              setStatus(value);
             }
           }}
         />

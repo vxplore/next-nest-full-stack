@@ -4,6 +4,7 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import { Prisma } from "../../../../prisma/generated/prisma/client";
+import { createUid, withUidRetry } from "../../../common/uid";
 import { PrismaService } from "../../prisma/prisma.service";
 
 import type { ListProgramsQueryDto } from "./dto/list-programs-query.dto";
@@ -144,23 +145,26 @@ export class ProgramService {
     }
 
     try {
-      return await this.prisma.program_category.create({
-        data: {
-          code: dto.code,
-          name: dto.name,
-          status: dto.status,
-          created_by: admin.uid,
-          created_by_user_type: CreatedByUserType.SUPER_ADMIN,
-        },
-        select: {
-          uid: true,
-          code: true,
-          name: true,
-          status: true,
-          created_at: true,
-          updated_at: true,
-        },
-      });
+      return await withUidRetry(() =>
+        this.prisma.program_category.create({
+          data: {
+            uid: createUid(),
+            code: dto.code,
+            name: dto.name,
+            status: dto.status,
+            created_by: admin.uid,
+            created_by_user_type: CreatedByUserType.SUPER_ADMIN,
+          },
+          select: {
+            uid: true,
+            code: true,
+            name: true,
+            status: true,
+            created_at: true,
+            updated_at: true,
+          },
+        }),
+      );
     } catch (error) {
       if (
         error instanceof Prisma.PrismaClientKnownRequestError &&
@@ -186,19 +190,21 @@ export class ProgramService {
       throw new NotFoundException("Active program category not found");
     }
 
+    const status = dto.status ?? ProgramStatus.ACTIVE;
+
     return this.prisma.$transaction(async (transaction) => {
       const program = await transaction.program.create({
         data: {
           owner_type: "PLATFORM",
           program_category_uid: category.uid,
           name: dto.name,
-          status: ProgramStatus.ACTIVE,
+          status,
           created_by: admin.uid,
           created_by_user_type: CreatedByUserType.SUPER_ADMIN,
           versions: {
             create: {
               version_no: 1,
-              status: "PUBLISHED",
+              status: status === ProgramStatus.DRAFT ? "DRAFT" : "PUBLISHED",
               created_by: admin.uid,
               created_by_user_type: CreatedByUserType.SUPER_ADMIN,
             },

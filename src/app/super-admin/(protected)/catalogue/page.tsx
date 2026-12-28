@@ -7,7 +7,7 @@ import ProgramsPanel from "@/components/super-admin/catalogue/ProgramsPanel";
 type CatalogueTab = "categories" | "programs";
 
 const catalogueTabs: { id: CatalogueTab; label: string }[] = [
-  { id: "categories", label: "Categories" },
+  { id: "categories", label: "Program Categories" },
   { id: "programs", label: "Programs" },
 ];
 

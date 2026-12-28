@@ -1,6 +1,14 @@
-import { ApiProperty } from "@nestjs/swagger";
+import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 import { Transform } from "class-transformer";
-import { IsNotEmpty, IsString, MaxLength, Matches } from "class-validator";
+import {
+  IsIn,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  MaxLength,
+  Matches,
+} from "class-validator";
+import { ProgramStatus } from "../../../../../prisma/generated/prisma/enums";
 
 export class CreateProgramDto {
   @ApiProperty({ example: "GLP-1 Weight Loss — Semaglutide", maxLength: 150 })
@@ -17,4 +25,12 @@ export class CreateProgramDto {
   @IsNotEmpty()
   @MaxLength(100)
   programCategoryUid!: string;
+
+  @ApiPropertyOptional({
+    enum: [ProgramStatus.DRAFT, ProgramStatus.ACTIVE],
+    default: ProgramStatus.ACTIVE,
+  })
+  @IsOptional()
+  @IsIn([ProgramStatus.DRAFT, ProgramStatus.ACTIVE])
+  status?: ProgramStatus;
 }

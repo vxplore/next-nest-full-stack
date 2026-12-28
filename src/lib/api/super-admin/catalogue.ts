@@ -88,6 +88,7 @@ export type ListProgramsResponse = {
 export type CreateProgramPayload = {
   name: string;
   programCategoryUid: string;
+  status?: Extract<ProgramStatus, "DRAFT" | "ACTIVE">;
 };
 
 export type CreateProgramResponse = {
