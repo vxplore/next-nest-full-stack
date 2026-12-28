@@ -16,14 +16,14 @@ import AddPatientModal from "@/components/clinic/clinic-patients/add-patient-mod
 const EMPTY_RESPONSE: PaginatedPatientsResponse = {
   data: [],
   meta: { page: 1, limit: 20, total: 0, totalPages: 1 },
-  facets: { sexes: [], states: [] },
+  facets: { genders: [], states: [] },
 };
 
 export default function ClinicPatientsPage() {
   const [searchInput, setSearchInput] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [status, setStatus] = useState<PatientStatus | "">("");
-  const [sex, setSex] = useState("");
+  const [gender, setGender] = useState("");
   const [state, setState] = useState("");
   const [sortBy, setSortBy] = useState<PatientSortBy>("createdAt");
   const [sortOrder, setSortOrder] = useState<"asc" | "desc">("desc");
@@ -61,7 +61,7 @@ export default function ClinicPatientsPage() {
         limit,
         search: debouncedSearch,
         status,
-        sex,
+        gender,
         state,
         sortBy,
         sortOrder,
@@ -88,7 +88,7 @@ export default function ClinicPatientsPage() {
     limit,
     debouncedSearch,
     status,
-    sex,
+    gender,
     state,
     sortBy,
     sortOrder,
@@ -96,7 +96,7 @@ export default function ClinicPatientsPage() {
   ]);
 
   const hasFilters =
-    searchInput !== "" || status !== "" || sex !== "" || state !== "";
+    searchInput !== "" || status !== "" || gender !== "" || state !== "";
 
   return (
     <section className="space-y-4 p-4 sm:space-y-5 sm:p-6">
@@ -143,20 +143,20 @@ export default function ClinicPatientsPage() {
       <PatientsToolbar
         search={searchInput}
         status={status}
-        sex={sex}
+        gender={gender}
         state={state}
         sortBy={sortBy}
         sortOrder={sortOrder}
-        sexes={payload.facets.sexes}
+        genders={payload.facets.genders}
         states={payload.facets.states}
         onSearchChange={setSearchInput}
         onStatusChange={(next) => {
           setPage(1);
           setStatus(next);
         }}
-        onSexChange={(next) => {
+        onGenderChange={(next) => {
           setPage(1);
-          setSex(next);
+          setGender(next);
         }}
         onStateChange={(next) => {
           setPage(1);
@@ -176,7 +176,7 @@ export default function ClinicPatientsPage() {
           setSearchInput("");
           setDebouncedSearch("");
           setStatus("");
-          setSex("");
+          setGender("");
           setState("");
         }}
       />

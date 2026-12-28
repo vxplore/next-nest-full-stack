@@ -1581,7 +1581,7 @@ export function FormBuilderPage({
               </p>
             ) : (
               <div className="mt-5 overflow-x-auto">
-                <table className="w-full min-w-[760px] border-collapse text-left text-sm">
+                <table className="w-full min-w-190 border-collapse text-left text-sm">
                   <thead>
                     <tr className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500">
                       <th className="px-3 py-3 font-medium">Version</th>
@@ -1938,7 +1938,7 @@ export function FormBuilderPage({
           </aside>
 
           {/* Center: Question list */}
-          <main className="max-h-[calc(100vh-6.5rem)] overflow-y-auto [scrollbar-width:none] rounded-lg border border-slate-200 bg-white p-5">
+          <main className="max-h-[calc(100vh-6.5rem)] overflow-y-auto scrollbar-none rounded-lg border border-slate-200 bg-white p-5">
             <div className="mb-4 flex items-center justify-between gap-3">
               <p className="text-[13px] font-semibold text-slate-800">
                 {questionCount} questions · about {doc.estimatedMinutes} minutes
@@ -2065,7 +2065,7 @@ export function FormBuilderPage({
 
           {/* Right: Question settings */}
 
-          <aside className="max-h-[calc(100vh-6.5rem)] overflow-y-auto [scrollbar-width:none] rounded-lg border border-slate-200 bg-white p-5 pt-0 lg:sticky lg:top-5">
+          <aside className="max-h-[calc(100vh-6.5rem)] overflow-y-auto scrollbar-none rounded-lg border border-slate-200 bg-white p-5 pt-0 lg:sticky lg:top-5">
             <h2 className="sticky top-0 -mx-5 mt-5 mb-4 border-b border-slate-100 bg-white px-5 py-3.5 text-[14px] font-semibold text-slate-900">
               Question settings
             </h2>

@@ -25,7 +25,7 @@ const statusStyles: Record<
   },
 };
 
-const sexStyles: Record<string, { label: string; className: string }> = {
+const genderStyles: Record<string, { label: string; className: string }> = {
   MALE: {
     label: "Male",
     className: "bg-blue-50 text-blue-700 border-blue-200",
@@ -80,7 +80,7 @@ export default function PatientsTable({
             <tr className="border-b border-border-soft bg-panel/60 text-muted">
               <th className="px-4 py-3 font-semibold">Patient</th>
               <th className="px-4 py-3 font-semibold">Date of birth</th>
-              <th className="px-4 py-3 font-semibold">Sex</th>
+              <th className="px-4 py-3 font-semibold">Gender</th>
               <th className="px-4 py-3 font-semibold">Location</th>
               <th className="px-4 py-3 font-semibold">Status</th>
               <th className="px-4 py-3 font-semibold">Date added</th>
@@ -107,7 +107,9 @@ export default function PatientsTable({
             ) : (
               rows.map((patient) => {
                 const badge = statusStyles[patient.status];
-                const sexBadge = patient.sex ? sexStyles[patient.sex] : null;
+                const genderBadge = patient.gender
+                  ? genderStyles[patient.gender]
+                  : null;
                 return (
                   <tr
                     key={patient.id}
@@ -131,11 +133,11 @@ export default function PatientsTable({
                       {formatDate(patient.dob)}
                     </td>
                     <td className="px-4 py-3.5">
-                      {sexBadge ? (
+                      {genderBadge ? (
                         <span
-                          className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${sexBadge.className}`}
+                          className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${genderBadge.className}`}
                         >
-                          {sexBadge.label}
+                          {genderBadge.label}
                         </span>
                       ) : (
                         <span className="text-muted">—</span>

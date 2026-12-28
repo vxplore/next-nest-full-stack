@@ -6,16 +6,16 @@ import type { PatientSortBy, PatientStatus } from "./types";
 type PatientsToolbarProps = {
   search: string;
   status: PatientStatus | "";
-  sex: string;
+  gender: string;
   state: string;
   sortBy: PatientSortBy;
   sortOrder: "asc" | "desc";
-  sexes: string[];
+  genders: string[];
   states: string[];
   hasFilters: boolean;
   onSearchChange: (value: string) => void;
   onStatusChange: (value: PatientStatus | "") => void;
-  onSexChange: (value: string) => void;
+  onGenderChange: (value: string) => void;
   onStateChange: (value: string) => void;
   onSortByChange: (value: PatientSortBy) => void;
   onSortOrderChange: (value: "asc" | "desc") => void;
@@ -32,16 +32,16 @@ const statuses: { value: PatientStatus; label: string }[] = [
 export default function PatientsToolbar({
   search,
   status,
-  sex,
+  gender,
   state,
   sortBy,
   sortOrder,
-  sexes,
+  genders,
   states,
   hasFilters,
   onSearchChange,
   onStatusChange,
-  onSexChange,
+  onGenderChange,
   onStateChange,
   onSortByChange,
   onSortOrderChange,
@@ -91,15 +91,15 @@ export default function PatientsToolbar({
         </select>
 
         <select
-          aria-label="Filter by sex"
-          value={sex}
-          onChange={(event) => onSexChange(event.target.value)}
+          aria-label="Filter by gender"
+          value={gender}
+          onChange={(event) => onGenderChange(event.target.value)}
           className="h-9 flex-1 rounded-md border border-border bg-surface px-3 text-xs font-medium text-copy sm:flex-initial"
         >
-          <option value="">Sex: Any</option>
-          {sexes.map((item) => (
+          <option value="">Gender: Any</option>
+          {genders.map((item) => (
             <option key={item} value={item}>
-              Sex: {item}
+              Gender: {item}
             </option>
           ))}
         </select>

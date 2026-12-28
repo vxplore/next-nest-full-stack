@@ -1248,12 +1248,7 @@ export class FormsService {
         { uid: { contains: query.search, mode: "insensitive" } },
         {
           patient: {
-            first_name: { contains: query.search, mode: "insensitive" },
-          },
-        },
-        {
-          patient: {
-            last_name: { contains: query.search, mode: "insensitive" },
+            name: { contains: query.search, mode: "insensitive" },
           },
         },
         { patient: { email: { contains: query.search, mode: "insensitive" } } },
@@ -1345,7 +1340,7 @@ export class FormsService {
       data: rows.map((r) => ({
         id: r.uid,
         patientId: r.patient_uid,
-        patientName: `${r.patient.first_name} ${r.patient.last_name}`.trim(),
+        patientName: r.patient.name,
         patientDob: r.patient.dob?.toISOString().slice(0, 10) ?? "",
         patientState: r.patient.addresses[0]?.state ?? "",
         templateName:

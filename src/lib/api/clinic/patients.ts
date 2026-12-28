@@ -22,7 +22,7 @@ export async function fetchPatients(
 
   if (params.search.trim()) qs.set("search", params.search.trim());
   if (params.status) qs.set("status", params.status);
-  if (params.sex) qs.set("sex", params.sex);
+  if (params.gender) qs.set("gender", params.gender);
   if (params.state) qs.set("state", params.state);
 
   const res = await api.get<PaginatedPatientsResponse>(

@@ -700,7 +700,7 @@ model center_branding {
 
 model patient {
   id  Int    @id @default(autoincrement())
-  uid String @unique @default(uuid())
+  uid String @unique @default(nanoid(8))
 
   central_account_uid String
   central_account     central_account @relation(fields: [central_account_uid], references: [uid], onDelete: Cascade)
@@ -711,16 +711,18 @@ model patient {
   center_uid String
   center     center @relation(fields: [center_uid, organization_uid, central_account_uid], references: [uid, organization_uid, central_account_uid], onDelete: Cascade)
 
-  first_name String
-  last_name  String
-  email      String?
-  phone      String?
-  dob        DateTime?
-  sex        String?
-  status     Status    @default(ACTIVE)
+  name     String
+  email    String?
+  phone    String?
+  dob      DateTime? @db.Date
+  gender   String?
+  language String?
+  status   Status    @default(ACTIVE)
 
   created_by           String?
   created_by_user_type CreatedByUserType?
+  updated_by           String?
+  updated_by_user_type CreatedByUserType?
   created_at           DateTime           @default(now())
   updated_at           DateTime           @updatedAt
 

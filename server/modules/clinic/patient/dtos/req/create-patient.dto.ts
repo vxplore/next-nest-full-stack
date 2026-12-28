@@ -71,40 +71,36 @@ export class CreatePatientAddressDto {
 
 export class CreatePatientDto {
   @IsString()
-  @MaxLength(100)
-  @IsNotEmpty({ message: "First name is required" })
-  @Matches(/\S/, { message: "First name must not be blank" })
-  firstName!: string;
-
-  @IsString()
-  @MaxLength(100)
-  @Matches(/\S/, { message: "Last name must not be blank" })
-  lastName!: string;
+  @MaxLength(200)
+  @IsNotEmpty({ message: "Name is required" })
+  @Matches(/\S/, { message: "Name must not be blank" })
+  name!: string;
 
   // Accepts an ISO date (YYYY-MM-DD).
+  @IsOptional()
   @IsDateString()
-  @IsNotEmpty({ message: "Date of birth is required" })
-  dob!: string;
+  dob?: string;
 
   @IsOptional()
   @IsString()
   @MaxLength(32)
-  sex?: string;
+  gender?: string;
 
+  @IsOptional()
   @IsString()
   @MaxLength(32)
-  @Matches(/\S/, { message: "mobile must not be blank" })
+  @Matches(/\S/, { message: "phone must not be blank" })
   @Matches(/^[0-9+().\s-]{7,32}$/, {
-    message: "mobile must be a valid phone number",
+    message: "phone must be a valid phone number",
   })
-  mobile!: string;
+  phone?: string;
 
   @IsOptional()
   @IsEmail()
   @MaxLength(255)
   email?: string;
 
-  // Matches the modal's state selector (e.g. "TX") or optional program/language invite fields
+  // Matches the modal's state selector (e.g. "TX") or optional program fields.
   @IsOptional()
   @IsString()
   @MaxLength(50)

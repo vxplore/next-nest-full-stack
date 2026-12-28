@@ -58,7 +58,7 @@ export class ListPatientsQueryDto {
   @Transform(optionalTrimmedString)
   @IsString()
   @MaxLength(32)
-  sex?: string;
+  gender?: string;
 
   @ApiPropertyOptional({
     enum: ["name", "createdAt", "dob"],

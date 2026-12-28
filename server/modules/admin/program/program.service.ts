@@ -12,6 +12,7 @@ import type { CreateProgramCategoryDto } from "./dto/create-program-category.dto
 import type { UpdateProgramCategoryDto } from "./dto/update-program-category.dto";
 import {
   CreatedByUserType,
+  ProgramStatus,
   Status,
 } from "../../../../prisma/generated/prisma/enums";
 
@@ -191,13 +192,13 @@ export class ProgramService {
           owner_type: "PLATFORM",
           program_category_uid: category.uid,
           name: dto.name,
-          status: "DRAFT",
+          status: ProgramStatus.ACTIVE,
           created_by: admin.uid,
           created_by_user_type: CreatedByUserType.SUPER_ADMIN,
           versions: {
             create: {
               version_no: 1,
-              status: "DRAFT",
+              status: "PUBLISHED",
               created_by: admin.uid,
               created_by_user_type: CreatedByUserType.SUPER_ADMIN,
             },

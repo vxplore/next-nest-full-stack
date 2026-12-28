@@ -17,29 +17,33 @@ export class ClinicPatientService {
     createPatientDto: CreatePatientDto,
     clinicUser: NonNullable<ClinicRequest["clinicUser"]>,
   ) {
-    const dob = new Date(`${createPatientDto.dob}T00:00:00.000Z`);
-    const today = new Date();
-    const todayUtc = Date.UTC(
-      today.getUTCFullYear(),
-      today.getUTCMonth(),
-      today.getUTCDate(),
-    );
-    if (Number.isNaN(dob.getTime()) || dob.getTime() > todayUtc) {
-      throw new BadRequestException("Date of birth cannot be in the future");
+    const dob = createPatientDto.dob
+      ? new Date(`${createPatientDto.dob}T00:00:00.000Z`)
+      : null;
+    if (dob) {
+      const today = new Date();
+      const todayUtc = Date.UTC(
+        today.getUTCFullYear(),
+        today.getUTCMonth(),
+        today.getUTCDate(),
+      );
+      if (Number.isNaN(dob.getTime()) || dob.getTime() > todayUtc) {
+        throw new BadRequestException("Date of birth cannot be in the future");
+      }
     }
-    // todo: Persist program and language, and honor sendInvite after the patient
-    // invitation delivery flow is implemented.
+    // todo: Persist program and honor sendInvite after the patient invitation
+    // delivery flow is implemented.
     const patient = await this.prisma.patient.create({
       data: {
         central_account_uid: clinicUser.centralAccountUid,
         organization_uid: clinicUser.organizationUid,
         center_uid: clinicUser.centerUid,
-        first_name: createPatientDto.firstName.trim(),
-        last_name: createPatientDto.lastName.trim(),
+        name: createPatientDto.name.trim(),
         email: createPatientDto.email?.trim().toLowerCase() || null,
-        phone: createPatientDto.mobile.trim(),
+        phone: createPatientDto.phone?.trim() || null,
         dob,
-        sex: createPatientDto.sex?.trim() || null,
+        gender: createPatientDto.gender?.trim() || null,
+        language: createPatientDto.language ?? null,
         created_by: clinicUser.uid,
         created_by_user_type: CreatedByUserType.ORGANIZATION_USER,
         addresses: {
@@ -62,14 +66,13 @@ export class ClinicPatientService {
       },
       select: {
         uid: true,
-        first_name: true,
-        last_name: true,
+        name: true,
       },
     });
 
     return {
       id: patient.uid,
-      name: `${patient.first_name} ${patient.last_name}`,
+      name: patient.name,
     };
   }
 
@@ -85,7 +88,9 @@ export class ClinicPatientService {
     const where: Prisma.patientWhereInput = {
       ...scope,
       ...(query.status ? { status: query.status } : {}),
-      ...(query.sex ? { sex: { equals: query.sex, mode: "insensitive" } } : {}),
+      ...(query.gender
+        ? { gender: { equals: query.gender, mode: "insensitive" } }
+        : {}),
       ...(query.state
         ? {
             addresses: {
@@ -102,11 +107,10 @@ export class ClinicPatientService {
     if (query.search) {
       const terms = query.search.split(/\s+/).filter(Boolean);
       const searchConditions: Prisma.patientWhereInput[] = [
-        { first_name: { contains: query.search, mode: "insensitive" } },
-        { last_name: { contains: query.search, mode: "insensitive" } },
+        { name: { contains: query.search, mode: "insensitive" } },
         { email: { contains: query.search, mode: "insensitive" } },
         { phone: { contains: query.search, mode: "insensitive" } },
-        { sex: { contains: query.search, mode: "insensitive" } },
+        { gender: { contains: query.search, mode: "insensitive" } },
         {
           addresses: {
             some: {
@@ -141,10 +145,7 @@ export class ClinicPatientService {
       if (terms.length > 1) {
         searchConditions.push({
           AND: terms.map((term): Prisma.patientWhereInput => ({
-            OR: [
-              { first_name: { contains: term, mode: "insensitive" } },
-              { last_name: { contains: term, mode: "insensitive" } },
-            ],
+            name: { contains: term, mode: "insensitive" },
           })),
         });
       }
@@ -153,7 +154,7 @@ export class ClinicPatientService {
 
     const orderBy: Prisma.patientOrderByWithRelationInput[] =
       query.sortBy === "name"
-        ? [{ last_name: query.sortOrder }, { first_name: query.sortOrder }]
+        ? [{ name: query.sortOrder }]
         : [
             {
               [query.sortBy === "dob" ? "dob" : "created_at"]: query.sortOrder,
@@ -161,13 +162,13 @@ export class ClinicPatientService {
           ];
     orderBy.push({ uid: "asc" });
 
-    const [total, sexes, addresses] = await Promise.all([
+    const [total, genders, addresses] = await Promise.all([
       this.prisma.patient.count({ where }),
       this.prisma.patient.findMany({
-        where: { ...scope, sex: { not: null } },
-        distinct: ["sex"],
-        orderBy: { sex: "asc" },
-        select: { sex: true },
+        where: { ...scope, gender: { not: null } },
+        distinct: ["gender"],
+        orderBy: { gender: "asc" },
+        select: { gender: true },
       }),
       this.prisma.patient_address.findMany({
         where: { ...scope, status: Status.ACTIVE, state: { not: null } },
@@ -186,12 +187,11 @@ export class ClinicPatientService {
       take: query.limit,
       select: {
         uid: true,
-        first_name: true,
-        last_name: true,
+        name: true,
         email: true,
         phone: true,
         dob: true,
-        sex: true,
+        gender: true,
         status: true,
         created_at: true,
         addresses: {
@@ -206,11 +206,11 @@ export class ClinicPatientService {
     return {
       data: patients.map((patient) => ({
         id: patient.uid,
-        name: `${patient.first_name} ${patient.last_name}`.trim(),
+        name: patient.name,
         email: patient.email,
         phone: patient.phone,
         dob: patient.dob?.toISOString().slice(0, 10) ?? null,
-        sex: patient.sex,
+        gender: patient.gender,
         status: patient.status,
         city: patient.addresses[0]?.city ?? null,
         state: patient.addresses[0]?.state ?? null,
@@ -223,7 +223,7 @@ export class ClinicPatientService {
         totalPages,
       },
       facets: {
-        sexes: sexes.flatMap((patient) => patient.sex ?? []),
+        genders: genders.flatMap((patient) => patient.gender ?? []),
         states: addresses.flatMap((address) => address.state ?? []),
       },
     };

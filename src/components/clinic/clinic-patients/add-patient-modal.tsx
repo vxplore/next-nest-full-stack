@@ -70,15 +70,14 @@ export default function AddPatientModal({
   onClose,
   onCreated,
 }: AddPatientModalProps) {
-  const [firstName, setFirstName] = useState("");
-  const [lastName, setLastName] = useState("");
+  const [name, setName] = useState("");
   const [dob, setDob] = useState("");
-  const [sex, setSex] = useState("");
+  const [gender, setGender] = useState("");
   const [state, setState] = useState("TX");
   const [addressLine1, setAddressLine1] = useState("");
   const [city, setCity] = useState("");
   const [postalCode, setPostalCode] = useState("");
-  const [mobile, setMobile] = useState("");
+  const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [program, setProgram] = useState("Semaglutide Weight Loss Program");
   const [language, setLanguage] = useState<PatientLanguage>("en");
@@ -104,13 +103,10 @@ export default function AddPatientModal({
     setError("");
 
     if (
-      !firstName.trim() ||
-      !lastName.trim() ||
-      !dob.trim() ||
+      !name.trim() ||
       !addressLine1.trim() ||
       !city.trim() ||
-      !postalCode.trim() ||
-      !mobile.trim()
+      !postalCode.trim()
     ) {
       setError("Complete all required fields before adding the patient.");
       return;
@@ -119,12 +115,11 @@ export default function AddPatientModal({
     setSubmitting(true);
     try {
       const created = await createPatient({
-        firstName: firstName.trim(),
-        lastName: lastName.trim(),
-        dob,
+        name: name.trim(),
+        dob: dob || undefined,
         state,
-        sex: sex || undefined,
-        mobile: mobile.trim(),
+        gender: gender || undefined,
+        phone: phone.trim() || undefined,
         email: email.trim() || undefined,
         program,
         language,
@@ -138,14 +133,13 @@ export default function AddPatientModal({
       });
 
       onCreated?.(`Added ${created.name}.`);
-      setFirstName("");
-      setLastName("");
+      setName("");
       setDob("");
-      setSex("");
+      setGender("");
       setAddressLine1("");
       setCity("");
       setPostalCode("");
-      setMobile("");
+      setPhone("");
       setEmail("");
       onClose();
     } catch (err: unknown) {
@@ -188,35 +182,19 @@ export default function AddPatientModal({
         </div>
 
         <form onSubmit={handleSubmit} className="mt-5 space-y-4">
-          <div className="grid grid-cols-2 gap-3 max-sm:grid-cols-1">
+          <div>
             <div>
               <label
-                htmlFor="first-name"
+                htmlFor="patient-name"
                 className="mb-1.5 block text-xs font-semibold text-copy"
               >
-                First name <span className="text-danger">*</span>
+                Name <span className="text-danger">*</span>
               </label>
               <input
-                id="first-name"
+                id="patient-name"
                 required
-                value={firstName}
-                onChange={(e) => setFirstName(e.target.value)}
-                className="h-10 w-full rounded-md border border-border bg-surface px-3 text-xs text-ink"
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor="last-name"
-                className="mb-1.5 block text-xs font-semibold text-copy"
-              >
-                Last name <span className="text-danger">*</span>
-              </label>
-              <input
-                id="last-name"
-                required
-                value={lastName}
-                onChange={(e) => setLastName(e.target.value)}
+                value={name}
+                onChange={(e) => setName(e.target.value)}
                 className="h-10 w-full rounded-md border border-border bg-surface px-3 text-xs text-ink"
               />
             </div>
@@ -228,12 +206,11 @@ export default function AddPatientModal({
                 htmlFor="dob"
                 className="mb-1.5 block text-xs font-semibold text-copy"
               >
-                Date of birth <span className="text-danger">*</span>
+                Date of birth
               </label>
               <input
                 id="dob"
                 type="date"
-                required
                 value={dob}
                 onChange={(e) => setDob(e.target.value)}
                 className="h-10 w-full rounded-md border border-border bg-surface px-3 text-xs text-ink"
@@ -265,15 +242,15 @@ export default function AddPatientModal({
           <div className="grid grid-cols-2 gap-3 max-sm:grid-cols-1">
             <div>
               <label
-                htmlFor="sex"
+                htmlFor="gender"
                 className="mb-1.5 block text-xs font-semibold text-copy"
               >
-                Sex
+                Gender
               </label>
               <select
-                id="sex"
-                value={sex}
-                onChange={(e) => setSex(e.target.value)}
+                id="gender"
+                value={gender}
+                onChange={(e) => setGender(e.target.value)}
                 className="h-10 w-full rounded-md border border-border bg-surface px-3 text-xs text-ink"
               >
                 <option value="">Prefer not to say</option>
@@ -338,18 +315,17 @@ export default function AddPatientModal({
           <div className="grid grid-cols-2 gap-3 max-sm:grid-cols-1">
             <div>
               <label
-                htmlFor="mobile"
+                htmlFor="phone"
                 className="mb-1.5 block text-xs font-semibold text-copy"
               >
-                Mobile <span className="text-danger">*</span>
+                Phone
               </label>
               <input
-                id="mobile"
+                id="phone"
                 type="tel"
-                required
                 placeholder="(555) 000-0000"
-                value={mobile}
-                onChange={(e) => setMobile(e.target.value)}
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
                 className="h-10 w-full rounded-md border border-border bg-surface px-3 text-xs text-ink placeholder:text-subtle"
               />
             </div>

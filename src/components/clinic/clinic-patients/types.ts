@@ -6,7 +6,7 @@ export type PatientRow = {
   email: string | null;
   phone: string | null;
   dob: string | null;
-  sex: string | null;
+  gender: string | null;
   city: string | null;
   state: string | null;
   status: PatientStatus;
@@ -22,7 +22,7 @@ export type PaginatedPatientsResponse = {
     totalPages: number;
   };
   facets: {
-    sexes: string[];
+    genders: string[];
     states: string[];
   };
 };
@@ -34,7 +34,7 @@ export type PatientsQueryParams = {
   limit: number;
   search: string;
   status: PatientStatus | "";
-  sex: string;
+  gender: string;
   state: string;
   sortBy: PatientSortBy;
   sortOrder: "desc" | "asc";
@@ -43,8 +43,8 @@ export type PatientsQueryParams = {
 export type PatientOption = {
   id: string;
   name: string;
-  phone: string;
-  email: string;
+  phone: string | null;
+  email: string | null;
 };
 
 export type MagicLinkChannel = "sms" | "email";
@@ -68,12 +68,11 @@ export type SendMagicLinkResponse = {
 export type PatientLanguage = "en" | "es";
 
 export type CreatePatientPayload = {
-  firstName: string;
-  lastName: string;
-  dob: string;
+  name: string;
+  dob?: string;
   state: string;
-  sex?: string;
-  mobile: string;
+  gender?: string;
+  phone?: string;
   email?: string;
   program: string;
   language: PatientLanguage;
