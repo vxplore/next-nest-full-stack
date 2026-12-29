@@ -3,18 +3,9 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  IconAlertTriangle,
   IconBuilding,
-  IconUsers,
   IconUser,
-  IconPackage,
-  IconFlask,
   IconTag,
-  IconTruck,
-  IconFileText,
-  IconShield,
-  IconCreditCard,
-  IconChartBar,
   IconSettings,
   IconLogout2,
   IconUserShield,
@@ -23,7 +14,8 @@ import {
   IconBriefcasePin,
   IconX,
   IconUserSpark,
-  IconHexagonAsterisk 
+  IconHexagonAsterisk, 
+  IconStethoscope
   
 } from "@tabler/icons-react";
 import { useRouter } from "next/navigation";
@@ -62,6 +54,11 @@ const menuItems = [
     name: "Clinics",
     path: "/super-admin/clinic",
     icon: IconMapPinned,
+  },
+  {
+    name: "Providers",
+    path: "/super-admin/providers",
+    icon: IconStethoscope,
   },
   {
     name: "Catalogue & pricing",
