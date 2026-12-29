@@ -1,0 +1,278 @@
+// -----------------------------------------------------------------------------
+// PROVIDERS, INVITATIONS, CREDENTIALS & ENGAGEMENTS
+// -----------------------------------------------------------------------------
+
+model provider {
+  id  Int    @id @default(autoincrement())
+  uid String @unique @default(nanoid(8))
+
+  name   String
+  npi    String?        @unique
+  status ProviderStatus @default(PENDING_VERIFICATION)
+
+  created_by           String?
+  created_by_user_type CreatedByUserType?
+  updated_by           String?
+  updated_by_user_type CreatedByUserType?
+  created_at           DateTime           @default(now())
+  updated_at           DateTime           @updatedAt
+
+  auth_identities          provider_auth_identity[]
+  sessions                 provider_session[]
+  licenses                 provider_license[]
+  documents                provider_document[]
+  credential_verifications provider_credential_verification[]
+  engagements              provider_engagement[]
+  invitations              provider_invitation[]
+
+  @@index([status])
+}
+
+model provider_auth_identity {
+  id  Int    @id @default(autoincrement())
+  uid String @unique @default(nanoid(8))
+
+  provider_uid String
+  provider     provider @relation(fields: [provider_uid], references: [uid], onDelete: Cascade)
+
+  channel               NotificationChannel
+  normalized_identifier String
+  verified_at           DateTime?
+  password_hash         String?
+  status                Status              @default(ACTIVE)
+
+  created_by           String?
+  created_by_user_type CreatedByUserType?
+  updated_by           String?
+  updated_by_user_type CreatedByUserType?
+  created_at           DateTime           @default(now())
+  updated_at           DateTime           @updatedAt
+
+  otp_challenges provider_otp_challenge[]
+
+  @@unique([channel, normalized_identifier])
+  @@index([provider_uid])
+}
+
+model provider_session {
+  id  Int    @id @default(autoincrement())
+  uid String @unique @default(nanoid(8))
+
+  provider_uid String
+  provider     provider @relation(fields: [provider_uid], references: [uid], onDelete: Cascade)
+
+  refresh_token_hash      String
+  family_uid              String
+  replaced_by_session_uid String?           @unique
+  replaced_by             provider_session? @relation("ProviderSessionReplacement", fields: [replaced_by_session_uid], references: [uid], onDelete: SetNull)
+  replaces                provider_session? @relation("ProviderSessionReplacement")
+
+  expires_at DateTime
+  revoked_at DateTime?
+
+  created_by           String?
+  created_by_user_type CreatedByUserType?
+  updated_by           String?
+  updated_by_user_type CreatedByUserType?
+  created_at           DateTime           @default(now())
+  updated_at           DateTime           @updatedAt
+
+  @@index([provider_uid])
+  @@index([family_uid])
+}
+
+model provider_otp_challenge {
+  id  Int    @id @default(autoincrement())
+  uid String @unique @default(nanoid(8))
+
+  provider_auth_identity_uid String
+  provider_auth_identity     provider_auth_identity @relation(fields: [provider_auth_identity_uid], references: [uid], onDelete: Cascade)
+
+  purpose        String
+  challenge_hash String
+  expires_at     DateTime
+  attempts       Int       @default(0)
+  consumed_at    DateTime?
+  revoked_at     DateTime?
+
+  created_by           String?
+  created_by_user_type CreatedByUserType?
+  updated_by           String?
+  updated_by_user_type CreatedByUserType?
+  created_at           DateTime           @default(now())
+  updated_at           DateTime           @updatedAt
+
+  @@index([provider_auth_identity_uid])
+}
+
+model provider_license {
+  id  Int    @id @default(autoincrement())
+  uid String @unique @default(nanoid(8))
+
+  provider_uid String
+  provider     provider @relation(fields: [provider_uid], references: [uid], onDelete: Cascade)
+
+  jurisdiction        String
+  number              String
+  active_from         DateTime?
+  expires_at          DateTime?
+  verification_status ProviderVerificationStatus @default(PENDING)
+
+  created_by           String?
+  created_by_user_type CreatedByUserType?
+  updated_by           String?
+  updated_by_user_type CreatedByUserType?
+  created_at           DateTime           @default(now())
+  updated_at           DateTime           @updatedAt
+
+  documents     provider_document[]
+  verifications provider_credential_verification[]
+
+  @@unique([provider_uid, jurisdiction, number])
+  @@index([provider_uid])
+  @@index([jurisdiction, verification_status])
+}
+
+model provider_document {
+  id  Int    @id @default(autoincrement())
+  uid String @unique @default(nanoid(8))
+
+  provider_uid String
+  provider     provider @relation(fields: [provider_uid], references: [uid], onDelete: Cascade)
+
+  document_uid String
+  document     document @relation(fields: [document_uid], references: [uid], onDelete: Restrict)
+
+  provider_license_uid String?
+  provider_license     provider_license? @relation(fields: [provider_license_uid], references: [uid], onDelete: SetNull)
+
+  purpose ProviderDocumentPurpose
+
+  created_by           String?
+  created_by_user_type CreatedByUserType?
+  updated_by           String?
+  updated_by_user_type CreatedByUserType?
+  created_at           DateTime           @default(now())
+  updated_at           DateTime           @updatedAt
+
+  verifications provider_credential_verification[]
+
+  @@index([provider_uid])
+  @@index([document_uid])
+  @@index([provider_license_uid])
+}
+
+model provider_credential_verification {
+  id  Int    @id @default(autoincrement())
+  uid String @unique @default(nanoid(8))
+
+  provider_uid String
+  provider     provider @relation(fields: [provider_uid], references: [uid], onDelete: Cascade)
+
+  provider_license_uid String?
+  provider_license     provider_license? @relation(fields: [provider_license_uid], references: [uid], onDelete: SetNull)
+
+  provider_document_uid String?
+  provider_document     provider_document? @relation(fields: [provider_document_uid], references: [uid], onDelete: SetNull)
+
+  review_type ProviderCredentialReviewType
+  decision    ProviderVerificationStatus   @default(PENDING)
+
+  reviewed_by_admin_uid String?
+  reviewed_by_admin     admin?    @relation("ProviderCredentialReviewer", fields: [reviewed_by_admin_uid], references: [uid], onDelete: SetNull)
+  reviewed_at           DateTime?
+  notes                 String?
+
+  created_by           String?
+  created_by_user_type CreatedByUserType?
+  updated_by           String?
+  updated_by_user_type CreatedByUserType?
+  created_at           DateTime           @default(now())
+  updated_at           DateTime           @updatedAt
+
+  @@index([provider_uid])
+  @@index([provider_license_uid])
+  @@index([provider_document_uid])
+  @@index([reviewed_by_admin_uid])
+}
+
+model provider_engagement {
+  id  Int    @id @default(autoincrement())
+  uid String @unique @default(nanoid(8))
+
+  central_account_uid String
+  central_account     central_account @relation(fields: [central_account_uid], references: [uid], onDelete: Restrict)
+
+  organization_uid String
+  organization     organization @relation(fields: [organization_uid, central_account_uid], references: [uid, central_account_uid], onDelete: Restrict)
+
+  center_uid String
+  center     center @relation(fields: [center_uid, organization_uid, central_account_uid], references: [uid, organization_uid, central_account_uid], onDelete: Restrict, map: "provider_engagement_center_scope_fkey")
+
+  provider_uid String
+  provider     provider @relation(fields: [provider_uid], references: [uid], onDelete: Restrict)
+
+  source      ProviderEngagementSource @default(CLINIC)
+  status      ProviderEngagementStatus @default(PENDING)
+  active_from DateTime?
+  active_to   DateTime?
+
+  created_by           String?
+  created_by_user_type CreatedByUserType?
+  updated_by           String?
+  updated_by_user_type CreatedByUserType?
+  created_at           DateTime           @default(now())
+  updated_at           DateTime           @updatedAt
+
+  invitations provider_invitation[]
+
+  @@unique([uid, center_uid, provider_uid])
+  @@index([central_account_uid])
+  @@index([organization_uid, central_account_uid])
+  @@index([center_uid, organization_uid, central_account_uid])
+  @@index([provider_uid])
+  @@index([status])
+}
+
+model provider_invitation {
+  id  Int    @id @default(autoincrement())
+  uid String @unique @default(nanoid(8))
+
+  central_account_uid String?
+  central_account     central_account? @relation(fields: [central_account_uid], references: [uid], onDelete: Restrict)
+
+  organization_uid String?
+  organization     organization? @relation(fields: [organization_uid, central_account_uid], references: [uid, central_account_uid], onDelete: Restrict)
+
+  center_uid String?
+  center     center? @relation(fields: [center_uid, organization_uid, central_account_uid], references: [uid, organization_uid, central_account_uid], onDelete: Restrict, map: "provider_invitation_center_scope_fkey")
+
+  provider_uid String?
+  provider     provider? @relation(fields: [provider_uid], references: [uid], onDelete: SetNull)
+
+  engagement_uid String?
+  engagement     provider_engagement? @relation(fields: [engagement_uid], references: [uid], onDelete: SetNull)
+
+  intended_npi     String?
+  token_hash       String           @unique
+  token_generation Int              @default(1)
+  status           InvitationStatus @default(PENDING)
+  expires_at       DateTime
+  accepted_at      DateTime?
+  revoked_at       DateTime?
+
+  created_by           String?
+  created_by_user_type CreatedByUserType?
+  updated_by           String?
+  updated_by_user_type CreatedByUserType?
+  created_at           DateTime           @default(now())
+  updated_at           DateTime           @updatedAt
+
+  @@index([central_account_uid])
+  @@index([organization_uid, central_account_uid])
+  @@index([center_uid, organization_uid, central_account_uid])
+  @@index([provider_uid])
+  @@index([engagement_uid])
+  @@index([intended_npi])
+  @@index([status, expires_at])
+}

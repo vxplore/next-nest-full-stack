@@ -4,7 +4,7 @@
 
 model pharmacy {
   id         Int      @id @default(autoincrement())
-  uid        String   @unique @default(uuid())
+  uid        String   @unique @default(nanoid(8))
   legal_name String
   status     Status   @default(ACTIVE)
   created_by String
@@ -23,7 +23,7 @@ model pharmacy {
 
 model pharmacy_location {
   id             Int      @id @default(autoincrement())
-  uid            String   @unique @default(uuid())
+  uid            String   @unique @default(nanoid(8))
   pharmacy_uid   String
   pharmacy       pharmacy @relation(fields: [pharmacy_uid], references: [uid], onDelete: Restrict)
   name           String
@@ -53,7 +53,7 @@ model pharmacy_location {
 
 model pharmacy_service_area {
   id                    Int               @id @default(autoincrement())
-  uid                   String            @unique @default(uuid())
+  uid                   String            @unique @default(nanoid(8))
   pharmacy_location_uid String
   pharmacy_location     pharmacy_location @relation(fields: [pharmacy_location_uid], references: [uid], onDelete: Restrict)
   state_uid             String
@@ -76,7 +76,7 @@ model pharmacy_service_area {
 
 model center_branding {
   id          Int      @id @default(autoincrement())
-  uid         String   @unique @default(uuid())
+  uid         String   @unique @default(nanoid(8))
   center_uid  String   @unique
   center      center   @relation(fields: [center_uid], references: [uid], onDelete: Cascade)
   logo_path   String?
