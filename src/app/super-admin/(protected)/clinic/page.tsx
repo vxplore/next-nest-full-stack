@@ -219,17 +219,28 @@ export default function CenterPage() {
 
   const clinicAccess = async (centerUid: string) => {
     if (accessingCenterUid) return;
+    const clinicWindow = window.open("about:blank", "_blank");
+    if (!clinicWindow) {
+      toast.error("Allow pop-ups to access the clinic portal.");
+      return;
+    }
+    clinicWindow.opener = null;
     setAccessingCenterUid(centerUid);
     try {
       const data = await accessClinicCenter(centerUid);
       toast.success(`Accessing ${data.user.centerName}...`);
-      window.location.assign(data.redirectTo || "/clinic/dashboard");
+      const destination = data.redirectTo.startsWith("/clinic/")
+        ? data.redirectTo
+        : "/clinic/dashboard";
+      clinicWindow.location.replace(destination);
     } catch (requestError) {
+      clinicWindow.close();
       toast.error(
         requestError instanceof ApiError || requestError instanceof Error
           ? requestError.message
           : "Unable to access clinic portal.",
       );
+    } finally {
       setAccessingCenterUid(null);
     }
   };
@@ -421,6 +432,7 @@ export default function CenterPage() {
                           accessingCenterUid !== null &&
                           accessingCenterUid !== center.uid
                         }
+
                         onClick={() => clinicAccess(center.uid)}
                       >
                         Access
