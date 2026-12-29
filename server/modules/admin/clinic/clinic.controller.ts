@@ -2,10 +2,12 @@ import {
   Body,
   Controller,
   Get,
+  HttpCode,
   Param,
   Patch,
   Post,
   Req,
+  Res,
   UseFilters,
   UseGuards,
 } from "@nestjs/common";
@@ -19,8 +21,10 @@ import {
   ApiResponse,
   ApiTags,
 } from "@nestjs/swagger";
+import { type Response } from "express";
 import { ApiExceptionFilter } from "../../../common/api-exception.filter";
 import { apiSuccess } from "../../../common/helper/api-response";
+import { ClinicAuthService } from "../../clinic/auth/clinic-auth.service";
 import { AdminAuthGuard, type AdminRequest } from "../auth/auth.guard";
 import { ErrorResponseDto } from "../auth/dto/auth-response.dto";
 import { SameOriginGuard } from "../auth/same-origin.guard";
@@ -56,7 +60,29 @@ import {
 @UseGuards(SameOriginGuard, AdminAuthGuard, SuperAdminGuard)
 @Controller("api/admin/clinics")
 export class ClinicController {
-  constructor(private readonly service: ClinicService) {}
+  constructor(
+    private readonly service: ClinicService,
+    private readonly clinicAuthService: ClinicAuthService,
+  ) {}
+
+  @Post(":centerUid/access")
+  @HttpCode(200)
+  @ApiOperation({
+    summary: "Issue clinic portal access and refresh tokens for a super admin",
+  })
+  @ApiParam({ name: "centerUid", description: "Center UID" })
+  @ApiOkResponse({ description: "Clinic access cookies were set." })
+  async accessCenter(
+    @Param("centerUid") centerUid: string,
+    @Req() request: AdminRequest,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    return this.clinicAuthService.accessCenterAsSuperAdmin(
+      centerUid,
+      request.admin.uid,
+      response,
+    );
+  }
 
   @Post()
   @ApiOperation({ summary: "Create clinic basics across tenant tables" })

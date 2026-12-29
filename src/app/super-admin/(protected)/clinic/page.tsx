@@ -24,6 +24,7 @@ import {
 import { useDebouncedValue } from "@mantine/hooks";
 import { toast } from "@/components/commons/toast-message";
 import { ApiError, api } from "@/lib/api/super-admin/client";
+import { accessClinicCenter } from "@/lib/api/super-admin/clinic";
 import { useEffect, useState } from "react";
 import SummaryCard from "@/components/super-admin/ui/SummaryCard";
 import TablePagination, {
@@ -220,33 +221,15 @@ export default function CenterPage() {
     if (accessingCenterUid) return;
     setAccessingCenterUid(centerUid);
     try {
-      const params = new URLSearchParams({
-        page: "1",
-        limit: "10",
-        search: centerUid,
-      });
-      const response = await api.get<CenterListResponse>(
-        `/admin/centers?${params.toString()}`,
-      );
-      if (
-        !response.success ||
-        !response.data ||
-        !Array.isArray(response.data.items)
-      ) {
-        throw new Error("The centers API returned an invalid response.");
-      }
-
-      const center = response.data.items.find((item) => item.uid === centerUid);
-      if (!center) throw new Error("Center not found.");
-      // setSelectedCenter(center);
-      console.log(center)
+      const data = await accessClinicCenter(centerUid);
+      toast.success(`Accessing ${data.user.centerName}...`);
+      window.location.assign(data.redirectTo || "/clinic/dashboard");
     } catch (requestError) {
       toast.error(
         requestError instanceof ApiError || requestError instanceof Error
           ? requestError.message
-          : "Unable to access center details.",
+          : "Unable to access clinic portal.",
       );
-    } finally {
       setAccessingCenterUid(null);
     }
   };

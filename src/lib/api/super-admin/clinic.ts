@@ -99,3 +99,32 @@ export async function saveClinicServiceModel(
   }
   return response.data;
 }
+
+export type AccessClinicCenterResponse = {
+  user: {
+    uid: string;
+    email: string;
+    name: string;
+    role: string;
+    actorType: "SUPER_ADMIN";
+    centralAccountUid: string;
+    organizationUid: string;
+    organizationName: string;
+    centerUid: string;
+    centerName: string;
+  };
+  redirectTo: string;
+};
+
+export async function accessClinicCenter(
+  centerUid: string,
+): Promise<AccessClinicCenterResponse> {
+  const response = await api.post<AccessClinicCenterResponse>(
+    `/admin/clinics/${encodeURIComponent(centerUid)}/access`,
+    {},
+  );
+  if (!response.success || !response.data) {
+    throw new Error(response.message || "Failed to access clinic portal.");
+  }
+  return response.data;
+}

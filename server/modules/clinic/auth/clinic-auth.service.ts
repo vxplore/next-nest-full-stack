@@ -2,6 +2,7 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
+  NotFoundException,
   UnauthorizedException,
 } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
@@ -31,6 +32,7 @@ type ClinicContext = {
   name: string;
   email: string;
   role: string;
+  actorType?: "ORGANIZATION_USER" | "SUPER_ADMIN";
   centralAccountUid: string;
   organizationUid: string;
   organizationName: string;
@@ -40,6 +42,7 @@ type ClinicContext = {
 
 type ClinicJwtClaims = jwt.JwtPayload & {
   sid?: string;
+  actorType?: "ORGANIZATION_USER" | "SUPER_ADMIN";
   centralAccountUid?: string;
   organizationUid?: string;
   centerUid?: string;
@@ -188,9 +191,14 @@ export class ClinicAuthService {
     sessionUid: string,
     userUid: string,
     centralAccountUid: string,
+    extraClaims?: {
+      actorType?: "ORGANIZATION_USER" | "SUPER_ADMIN";
+      organizationUid?: string;
+      centerUid?: string;
+    },
   ): string {
     return jwt.sign(
-      { centralAccountUid },
+      { centralAccountUid, ...extraClaims },
       this.secret("CLINIC_REFRESH_TOKEN_SECRET"),
       {
         algorithm: "HS256",
@@ -210,6 +218,7 @@ export class ClinicAuthService {
   ): string {
     const claims = {
       sid: sessionUid,
+      ...(context.actorType ? { actorType: context.actorType } : {}),
       centralAccountUid: context.centralAccountUid,
       organizationUid: context.organizationUid,
       centerUid: context.centerUid,
@@ -370,6 +379,117 @@ export class ClinicAuthService {
     }
   }
 
+  private async getSuperAdminCenterContext(
+    adminUid: string,
+    centerUid: string,
+    expectedOrganizationUid?: string,
+    expectedCentralAccountUid?: string,
+  ): Promise<ClinicContext> {
+    const [admin, center] = await Promise.all([
+      this.prisma.admin.findUnique({
+        where: { uid: adminUid },
+        select: {
+          uid: true,
+          name: true,
+          email: true,
+          type: true,
+          status: true,
+        },
+      }),
+      this.prisma.center.findUnique({
+        where: { uid: centerUid },
+        include: {
+          organization: { select: { uid: true, name: true, status: true } },
+          central_account: { select: { uid: true, status: true } },
+        },
+      }),
+    ]);
+
+    if (!admin || admin.status !== "ACTIVE" || admin.type !== "SUPER_ADMIN") {
+      throw new UnauthorizedException("Super admin session is inactive");
+    }
+
+    if (!center) {
+      throw new NotFoundException("Center not found");
+    }
+
+    if (
+      (expectedOrganizationUid &&
+        center.organization_uid !== expectedOrganizationUid) ||
+      (expectedCentralAccountUid &&
+        center.central_account_uid !== expectedCentralAccountUid)
+    ) {
+      throw new UnauthorizedException("Clinic workspace access has changed");
+    }
+
+    if (
+      center.status === "INACTIVE" ||
+      center.status === "SUSPENDED" ||
+      center.organization.status === "INACTIVE" ||
+      center.organization.status === "SUSPENDED" ||
+      center.central_account.status === "INACTIVE" ||
+      center.central_account.status === "SUSPENDED"
+    ) {
+      throw new ForbiddenException(
+        "Inactive or suspended centers cannot be accessed",
+      );
+    }
+
+    return {
+      uid: admin.uid,
+      name: admin.name,
+      email: admin.email,
+      role: "ORG_ADMIN",
+      actorType: "SUPER_ADMIN",
+      centralAccountUid: center.central_account_uid,
+      organizationUid: center.organization_uid,
+      organizationName: center.organization.name,
+      centerUid: center.uid,
+      centerName: center.name,
+    };
+  }
+
+  async accessCenterAsSuperAdmin(
+    centerUid: string,
+    adminUid: string,
+    response: Response,
+  ) {
+    const context = await this.getSuperAdminCenterContext(adminUid, centerUid);
+    this.validateTokenConfig();
+
+    const sessionUid = createUid();
+    const refreshToken = this.createRefreshToken(
+      sessionUid,
+      context.uid,
+      context.centralAccountUid,
+      {
+        actorType: "SUPER_ADMIN",
+        organizationUid: context.organizationUid,
+        centerUid: context.centerUid,
+      },
+    );
+
+    this.setCookies(response, context, sessionUid, refreshToken);
+    return apiSuccess(
+      {
+        user: {
+          uid: context.uid,
+          email: context.email,
+          name: context.name,
+          role: context.role,
+          actorType: context.actorType,
+          centralAccountUid: context.centralAccountUid,
+          organizationUid: context.organizationUid,
+          organizationName: context.organizationName,
+          centerUid: context.centerUid,
+          centerName: context.centerName,
+        },
+        redirectTo: "/clinic/dashboard",
+      },
+      "Clinic access granted",
+    );
+  }
+
   async refresh(request: Request, response: Response) {
     const token = this.readCookie(request, REFRESH_COOKIE);
     if (!token) throw new UnauthorizedException("Refresh token required");
@@ -381,6 +501,37 @@ export class ClinicAuthService {
       typeof claims.centralAccountUid !== "string"
     ) {
       throw new UnauthorizedException("Invalid clinic session");
+    }
+
+    if (claims.actorType === "SUPER_ADMIN") {
+      if (
+        typeof claims.organizationUid !== "string" ||
+        typeof claims.centerUid !== "string"
+      ) {
+        throw new UnauthorizedException("Invalid clinic session");
+      }
+
+      const context = await this.getSuperAdminCenterContext(
+        claims.sub,
+        claims.centerUid,
+        claims.organizationUid,
+        claims.centralAccountUid,
+      );
+      this.validateTokenConfig();
+
+      const nextSessionUid = createUid();
+      const nextRefreshToken = this.createRefreshToken(
+        nextSessionUid,
+        context.uid,
+        context.centralAccountUid,
+        {
+          actorType: "SUPER_ADMIN",
+          organizationUid: context.organizationUid,
+          centerUid: context.centerUid,
+        },
+      );
+      this.setCookies(response, context, nextSessionUid, nextRefreshToken);
+      return apiSuccess(undefined, "Clinic session refreshed");
     }
 
     const current = await this.prisma.organization_user_session.findUnique({
@@ -502,6 +653,15 @@ export class ClinicAuthService {
       typeof claims.centerUid !== "string"
     ) {
       throw new UnauthorizedException("Invalid clinic session");
+    }
+
+    if (claims.actorType === "SUPER_ADMIN") {
+      return this.getSuperAdminCenterContext(
+        claims.sub,
+        claims.centerUid,
+        claims.organizationUid,
+        claims.centralAccountUid,
+      );
     }
 
     const session = await this.prisma.organization_user_session.findUnique({
