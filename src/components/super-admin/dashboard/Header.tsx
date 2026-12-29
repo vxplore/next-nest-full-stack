@@ -2,8 +2,10 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Suspense } from "react";
+import { Suspense, useState } from "react";
 import { IconMenu2, IconPlus } from "@tabler/icons-react";
+import { Button, Group } from "@mantine/core";
+import { OPEN_ADD_PROVIDER_EVENT } from "../providers/constants";
 
 const pageNames: Record<string, string> = {
   "/super-admin/home": "Home",
@@ -20,8 +22,9 @@ const pageNames: Record<string, string> = {
   "/super-admin/settings": "Settings",
   "/super-admin/create-admin": "Admin Management",
   "/super-admin/clinic/add-clinic": "Add Clinic",
-  "/super-admin/organization-user-access":"Organization User Access",
-  "/super-admin/master-data":"Master Data"
+  "/super-admin/organization-user-access": "Organization User Access",
+  "/super-admin/master-data": "Master Data",
+  "/super-admin/providers": "Providers",
 };
 
 function CurrentDate() {
@@ -40,8 +43,11 @@ function CurrentDate() {
 export default function Header({ onMenuOpen }: { onMenuOpen?: () => void }) {
   const pathname = usePathname();
   const isClinicDirectory = pathname === "/super-admin/clinic";
+  const isProvidersDirectory = pathname === "/super-admin/providers";
   const isClinicSetup = pathname === "/super-admin/clinic/add-clinic";
   const currentPage = pageNames[pathname] || "Dashboard";
+
+  const [groupsOpened, setGroupsOpened] = useState(false);
 
   if (isClinicSetup) {
     return onMenuOpen ? (
@@ -57,7 +63,6 @@ export default function Header({ onMenuOpen }: { onMenuOpen?: () => void }) {
       </header>
     ) : null;
   }
-
   return (
     <header className="flex min-h-16.25 flex-wrap items-center justify-between gap-3 border-b border-border bg-surface px-4 py-3 sm:px-5 md:px-6">
       <div className="flex min-w-0 items-center gap-3">
@@ -106,6 +111,27 @@ export default function Header({ onMenuOpen }: { onMenuOpen?: () => void }) {
           <IconPlus size={16} aria-hidden="true" />
           Add clinic
         </Link>
+      )}
+      {isProvidersDirectory && (
+        <Group justify="space-between" align="center" gap="md" wrap="wrap">
+          <Group gap="xs" wrap="wrap">
+            <Button variant="default" onClick={() => setGroupsOpened(true)}>
+              Provider groups
+            </Button>
+            <Button variant="default" onClick={() => setGroupsOpened(true)}>
+              Export
+            </Button>
+            <Button
+              leftSection={<IconPlus size={16} />}
+              onClick={() =>
+                window.dispatchEvent(new Event(OPEN_ADD_PROVIDER_EVENT))
+              }
+              className="btn-primary"
+            >
+              Add provider
+            </Button>
+          </Group>
+        </Group>
       )}
     </header>
   );
