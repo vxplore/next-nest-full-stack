@@ -4,7 +4,7 @@ This is a proposed product-editor design based on the clinic prototype. Existing
 
 ```text
 center_program → center_program_plan → center_program_plan_version
-  → billing option → charge schedule
+  → billing option → billing option charge
   → patient enrollment (selected version and option)
     → enrollment charge → payment (including refund entries)
 ```
@@ -26,7 +26,7 @@ Identifies a center's plan for an enabled program.
 | 1   | `cpv00001` | `acc00001`          | `org00001`       | `ctr00001` | `cpl00001`              | 1          | 3                     | `MONTH`              | `PUBLISHED` | 2027-01-01T00:00:00Z | 2027-04-01T00:00:00Z |
 | 2   | `cpv00002` | `acc00001`          | `org00001`       | `ctr00001` | `cpl00001`              | 2          | 3                     | `MONTH`              | `PUBLISHED` | 2027-04-01T00:00:00Z | `NULL`               |
 
-Preserves the course duration and offer period. Existing Prisma billing fields must be migrated if the proposed option and schedule tables are adopted.
+Preserves the course duration and offer period. Existing Prisma billing fields must be migrated if the proposed billing option and billing option charge tables are adopted.
 
 ## `center_program_plan_billing_option` — proposed
 
@@ -37,7 +37,7 @@ Preserves the course duration and offer period. Existing Prisma billing fields m
 
 A version may offer one or more payment choices: `ONE_TIME` or a `SUBSCRIPTION` with separately defined renewal and cancellation terms.
 
-## `center_program_plan_charge_schedule` — proposed
+## `center_program_plan_billing_option_charge` — proposed
 
 | id  | uid        | central_account_uid | organization_uid | center_uid | billing_option_uid | amount  | currency |
 | --- | ---------- | ------------------- | ---------------- | ---------- | ------------------ | ------- | -------- |
@@ -57,11 +57,11 @@ Records the patient, accepted version, and selected option. The option must belo
 
 ## `enrollment_charge` — proposed
 
-| id  | uid        | central_account_uid | organization_uid | center_uid | enrollment_uid | charge_schedule_uid | due_date   | amount_due | currency | status |
-| --- | ---------- | ------------------- | ---------------- | ---------- | -------------- | ------------------- | ---------- | ---------- | -------- | ------ |
-| 1   | `chg00001` | `acc00001`          | `org00001`       | `ctr00001` | `enr00001`     | `sch00004`          | 2027-01-10 | 1099.00    | USD      | `PAID` |
+| id  | uid        | central_account_uid | organization_uid | center_uid | enrollment_uid | billing_option_charge_uid | due_date   | amount_due | currency | status |
+| --- | ---------- | ------------------- | ---------------- | ---------- | -------------- | ------------------------- | ---------- | ---------- | -------- | ------ |
+| 1   | `chg00001` | `acc00001`          | `org00001`       | `ctr00001` | `enr00001`     | `sch00004`                | 2027-01-10 | 1099.00    | USD      | `PAID` |
 
-Records an amount owed for an enrollment; the schedule describes the general terms.
+Records an amount owed for an enrollment; the billing option charge describes the configured amount.
 
 ## `payment` — proposed
 
