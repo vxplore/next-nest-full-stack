@@ -82,8 +82,7 @@ export default function ProviderFormModal({
 
 type AddErrors = {
   searchNpi?: string;
-  firstName?: string;
-  lastName?: string;
+  name?: string;
   email?: string;
 };
 
@@ -103,8 +102,7 @@ function AddProviderContent({
     | null
   >(null);
 
-  const [firstName, setFirstName] = useState("");
-  const [lastName, setLastName] = useState("");
+  const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [errors, setErrors] = useState<AddErrors>({});
 
@@ -130,11 +128,8 @@ function AddProviderContent({
 
   function validateOnboarding(): boolean {
     const nextErrors: AddErrors = {};
-    if (!firstName.trim()) {
-      nextErrors.firstName = "First name is required.";
-    }
-    if (!lastName.trim()) {
-      nextErrors.lastName = "Last name is required.";
+    if (!name.trim()) {
+      nextErrors.name = "Provider name is required.";
     }
     const trimmedEmail = email.trim();
     if (!trimmedEmail) {
@@ -153,10 +148,9 @@ function AddProviderContent({
     event.preventDefault();
     if (!validateOnboarding()) return;
 
-    const fullName = `${firstName.trim()} ${lastName.trim()}`;
     const record: ProviderRecord = {
       uid: `prv_${Date.now().toString(36)}`,
-      name: fullName,
+      name: name.trim(),
       credential: "MD",
       npi: "Pending",
       licensedStates: [],
@@ -235,32 +229,19 @@ function AddProviderContent({
             Send Provider Onboarding Link
           </Text>
 
-          <Group grow align="flex-start">
-            <TextInput
-              label="First Name"
-              required
-              value={firstName}
-              error={errors.firstName}
-              onChange={(event) => {
-                setFirstName(event.currentTarget.value);
-                if (errors.firstName) {
-                  setErrors((prev) => ({ ...prev, firstName: undefined }));
-                }
-              }}
-            />
-            <TextInput
-              label="Last Name"
-              required
-              value={lastName}
-              error={errors.lastName}
-              onChange={(event) => {
-                setLastName(event.currentTarget.value);
-                if (errors.lastName) {
-                  setErrors((prev) => ({ ...prev, lastName: undefined }));
-                }
-              }}
-            />
-          </Group>
+          <TextInput
+            label="Provider Name"
+            placeholder="e.g., Dr. Brady Veal"
+            required
+            value={name}
+            error={errors.name}
+            onChange={(event) => {
+              setName(event.currentTarget.value);
+              if (errors.name) {
+                setErrors((prev) => ({ ...prev, name: undefined }));
+              }
+            }}
+          />
 
           <TextInput
             label="Email"
