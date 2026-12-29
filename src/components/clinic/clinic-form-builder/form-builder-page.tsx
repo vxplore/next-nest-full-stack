@@ -453,7 +453,7 @@ function evaluateAfterTextTemplate(
 ): string {
   if (!template.includes("{{")) return template;
 
-  const vars: Record<string, number> = {};
+  const vars: Record<string, string | number> = {};
   for (const it of items) {
     const key = it.settings?.variableId?.trim() || it.id;
     const raw = answers[it.id];
@@ -461,32 +461,71 @@ function evaluateAfterTextTemplate(
       const [hStr = "", wStr = ""] = raw.split("|");
       const h = Number(hStr);
       const w = Number(wStr);
-      if (hStr.trim() && Number.isFinite(h)) vars[`${key}.height`] = h;
-      if (wStr.trim() && Number.isFinite(w)) vars[`${key}.weight`] = w;
+      vars[`${key}.height`] = hStr.trim() && Number.isFinite(h) ? h : "";
+      vars[`${key}.weight`] = wStr.trim() && Number.isFinite(w) ? w : "";
+    } else if (Array.isArray(raw)) {
+      vars[key] = raw.join(", ");
     } else if (typeof raw === "string" && raw.trim() !== "") {
       const n = Number(raw.trim());
-      if (Number.isFinite(n)) vars[key] = n;
+      vars[key] = Number.isFinite(n) ? n : raw.trim();
+    } else {
+      vars[key] = "";
     }
   }
 
   return template.replace(/\{\{([^}]+)\}\}/g, (_, rawExpr: string) => {
-    let expr = rawExpr.trim();
-    let missingVar = false;
-    expr = expr.replace(/[A-Za-z_][A-Za-z0-9_.]*/g, (ident) => {
-      if (ident in vars) return String(vars[ident]);
-      missingVar = true;
-      return "0";
+    const expr = rawExpr.trim();
+    if (
+      /\b(window|document|globalThis|fetch|eval|Function|process|require|import)\b/.test(
+        expr,
+      )
+    ) {
+      return "";
+    }
+    const resolved = expr.replace(/[A-Za-z_][A-Za-z0-9_.]*/g, (ident) => {
+      if (ident in vars) return JSON.stringify(vars[ident]);
+      return ident;
     });
-    if (missingVar) return "—";
-    if (!/^[0-9+\-*/().\s]+$/.test(expr)) return "—";
     try {
-      const result = Function(`"use strict"; return (${expr});`)();
-      if (typeof result !== "number" || !Number.isFinite(result)) return "—";
-      return Number.isInteger(result) ? String(result) : result.toFixed(1);
+      const result = Function(`"use strict"; return (${resolved});`)();
+      if (result === null || result === undefined || result === false) {
+        return "";
+      }
+      if (typeof result === "number") {
+        if (!Number.isFinite(result)) return "";
+        return Number.isInteger(result) ? String(result) : result.toFixed(1);
+      }
+      return String(result);
     } catch {
-      return "—";
+      return "";
     }
   });
+}
+
+function matchesDisplayCondition(
+  item: BuilderItem,
+  answers: Record<string, string | string[]>,
+): boolean {
+  const primary = item.displayCondition;
+  if (!primary) return true;
+
+  let extras: Array<{ questionId: string; value: string }> = [];
+  if (item.settings?.extraConditions) {
+    try {
+      const parsed = JSON.parse(item.settings.extraConditions);
+      if (Array.isArray(parsed)) extras = parsed;
+    } catch {
+      extras = [];
+    }
+  }
+  const all = [primary, ...extras].filter((c) => c.questionId);
+  if (all.length === 0) return true;
+
+  const op = item.settings?.conditionOperator === "or" ? "or" : "and";
+  if (op === "or") {
+    return all.some((c) => answerMatches(answers[c.questionId], c.value));
+  }
+  return all.every((c) => answerMatches(answers[c.questionId], c.value));
 }
 
 function validatePreviewQuestion(
@@ -1094,9 +1133,42 @@ function answerMatches(
   answer: string | string[] | undefined,
   expected: string,
 ) {
-  return Array.isArray(answer)
-    ? answer.includes(expected)
-    : answer === expected;
+  const cond = expected.trim();
+  if (!cond) return false;
+
+  if (Array.isArray(answer)) {
+    if (cond.startsWith("!=") || cond.startsWith("!")) {
+      const target = cond.replace(/^(!=|!)\s*/, "");
+      return !answer.includes(target);
+    }
+    return answer.includes(cond);
+  }
+
+  const val = (answer ?? "").trim();
+  if (!val) return false;
+
+  const numMatch = cond.match(/^(>=|<=|!=|>|<)\s*(.+)$/);
+  if (numMatch) {
+    const [, op, rhsRaw] = numMatch;
+    const rhs = rhsRaw.trim();
+    if (op === "!=") return val.toLowerCase() !== rhs.toLowerCase();
+    const lhsNum = Number(val);
+    const rhsNum = Number(rhs);
+    if (Number.isFinite(lhsNum) && Number.isFinite(rhsNum)) {
+      if (op === ">=") return lhsNum >= rhsNum;
+      if (op === "<=") return lhsNum <= rhsNum;
+      if (op === ">") return lhsNum > rhsNum;
+      if (op === "<") return lhsNum < rhsNum;
+    }
+    return false;
+  }
+
+  if (cond.startsWith("!")) {
+    const target = cond.slice(1).trim();
+    return val.toLowerCase() !== target.toLowerCase();
+  }
+
+  return val.toLowerCase() === cond.toLowerCase();
 }
 
 type PreviewSection = {
@@ -1239,6 +1311,7 @@ export function FormBuilderPage({
   );
   const [previewStepsOpen, setPreviewStepsOpen] = useState(true);
   const [previewSubmitted, setPreviewSubmitted] = useState(false);
+  const [previewHardStop, setPreviewHardStop] = useState<string | null>(null);
   const [versionHistoryOpen, setVersionHistoryOpen] = useState(false);
   const [versionHistory, setVersionHistory] = useState<
     FormVersionHistoryItem[]
@@ -1302,11 +1375,21 @@ export function FormBuilderPage({
   );
   const previewSections = useMemo(
     () =>
-      getPreviewSections(doc.items).filter((section) => {
-        const cond = section.displayCondition;
-        if (!cond) return true;
-        return answerMatches(previewAnswers[cond.questionId], cond.value);
-      }),
+      getPreviewSections(doc.items).filter((section) =>
+        matchesDisplayCondition(
+          {
+            id: section.id,
+            type: "section",
+            label: section.label,
+            helpText: section.helpText,
+            required: false,
+            displayCondition: section.displayCondition,
+            screeningAction: "none",
+            screeningCondition: "",
+          } as BuilderItem,
+          previewAnswers,
+        ),
+      ),
     [doc.items, previewAnswers],
   );
   const currentPreviewStepIndex = Math.min(
@@ -1400,10 +1483,34 @@ export function FormBuilderPage({
       }
     }
     setPreviewErrors(nextErrors);
-    return Object.keys(nextErrors).length === 0;
+    if (Object.keys(nextErrors).length > 0) {
+      setPreviewHardStop(null);
+      return false;
+    }
+
+    for (const item of step.items) {
+      if (!matchesDisplayCondition(item, previewAnswers)) continue;
+      if (
+        item.screeningAction === "auto_decline" &&
+        answerMatches(
+          previewAnswers[item.id],
+          item.screeningCondition || "Yes",
+        )
+      ) {
+        setPreviewHardStop(
+          locale === "es"
+            ? "No podemos continuar: según tus respuestas, este tratamiento no es seguro o elegible en este momento. Consulta a un proveedor en persona."
+            : "Unable to continue: based on your answers, this treatment is not safe or eligible right now. Please consult a provider in person.",
+        );
+        return false;
+      }
+    }
+    setPreviewHardStop(null);
+    return true;
   }
 
   function setPreviewAnswer(questionId: string, value: string | string[]) {
+    setPreviewHardStop(null);
     setPreviewErrors((current) => {
       if (!current[questionId]) return current;
       const next = { ...current };
@@ -2216,6 +2323,15 @@ export function FormBuilderPage({
                 </div>
               </div>
 
+              {previewHardStop && (
+                <div
+                  role="alert"
+                  className="mb-4 rounded-lg border border-rose-300 bg-rose-50 p-4 text-sm font-medium text-rose-900"
+                >
+                  {previewHardStop}
+                </div>
+              )}
+
               <form
                 onSubmit={(event) => event.preventDefault()}
                 className={`grid grid-cols-1 gap-3 ${
@@ -2223,14 +2339,7 @@ export function FormBuilderPage({
                 }`}
               >
                 {currentPreviewStep.items.map((item) => {
-                  const condition = item.displayCondition;
-                  if (
-                    condition &&
-                    !answerMatches(
-                      previewAnswers[condition.questionId],
-                      condition.value,
-                    )
-                  ) {
+                  if (!matchesDisplayCondition(item, previewAnswers)) {
                     return null;
                   }
                   const itemError = previewErrors[item.id];
@@ -2264,6 +2373,34 @@ export function FormBuilderPage({
                           )}
                         </p>
                       )}
+                      {item.screeningAction &&
+                        item.screeningAction !== "none" &&
+                        answerMatches(
+                          previewAnswers[item.id],
+                          item.screeningCondition || "Yes",
+                        ) && (
+                          <div
+                            className={`mt-2.5 rounded-md border px-3 py-2 text-xs font-medium ${
+                              item.screeningAction === "auto_decline"
+                                ? "border-rose-200 bg-rose-50 text-rose-800"
+                                : item.screeningAction === "visit_required"
+                                  ? "border-amber-200 bg-amber-50 text-amber-800"
+                                  : "border-sky-200 bg-sky-50 text-sky-800"
+                            }`}
+                          >
+                            {item.screeningAction === "auto_decline"
+                              ? locale === "es"
+                                ? "Rechazo automático: esta respuesta no es elegible."
+                                : "Auto-decline triggered: this answer is not eligible."
+                              : item.screeningAction === "visit_required"
+                                ? locale === "es"
+                                  ? "Visita requerida: se necesitará una consulta en vivo."
+                                  : "Visit required: a live provider visit will be required."
+                                : locale === "es"
+                                  ? "Marcado para revisión del proveedor."
+                                  : "Flagged for provider review."}
+                          </div>
+                        )}
                       {itemError && (
                         <p
                           role="alert"
