@@ -1,6 +1,6 @@
 model central_account {
   id  Int    @id @default(autoincrement())
-  uid String @unique @default(uuid())
+  uid String @unique @default(nanoid(8))
 
   owner_user_uid String?
   owner_user     organization_user? @relation("CentralAccountOwner", fields: [owner_user_uid], references: [uid], onDelete: SetNull)
@@ -12,27 +12,33 @@ model central_account {
   created_at           DateTime           @default(now())
   updated_at           DateTime           @updatedAt
 
-  organizations             organization[]
-  centers                   center[]
-  users                     organization_user[]               @relation("CentralAccountUsers")
-  user_sessions             organization_user_session[]
-  center_accesses           organization_user_access[]
-  invitations               organization_user_invitation[]
-  onboarding_applications   onboarding_application[]          @relation("ExistingCentralAccount")
-  provisioning_attempts     onboarding_provisioning_attempt[]
-  patients                  patient[]
-  patientAddresses          patient_address[]
-  programs                  program[]
-  programVersions           program_version[]
-  centerPrograms            center_program[]
-  centerProgramPlans        center_program_plan[]
-  centerProgramPlanVersions center_program_plan_version[]
-  forms                     form[]
-  formVersions              form_version[]
-  formSubmissions           form_submission[]
-  centerServiceModels       center_service_model[]
-  masterSpecialties         master_specialty[]
-  masterQualifications      master_qualification[]
+  organizations                organization[]
+  centers                      center[]
+  users                        organization_user[]               @relation("CentralAccountUsers")
+  user_sessions                organization_user_session[]
+  center_accesses              organization_user_access[]
+  invitations                  organization_user_invitation[]
+  onboarding_applications      onboarding_application[]          @relation("ExistingCentralAccount")
+  provisioning_attempts        onboarding_provisioning_attempt[]
+  patients                     patient[]
+  patientAddresses             patient_address[]
+  programs                     program[]
+  programVersions              program_version[]
+  centerPrograms               center_program[]
+  centerProgramPlans           center_program_plan[]
+  centerProgramPlanVersions    center_program_plan_version[]
+  forms                        form[]
+  formVersions                 form_version[]
+  formSubmissions              form_submission[]
+  centerServiceModels          center_service_model[]
+  masterSpecialties            master_specialty[]
+  masterQualifications         master_qualification[]
+  notifications                notification[]
+  notificationJobs             notification_jobs[]
+  notificationDeliveryAttempts notification_delivery_attempt[]
+  inAppNotifications           in_app_notification[]
+  providerEngagements          provider_engagement[]
+  providerInvitations          provider_invitation[]
 
   @@index([owner_user_uid])
   @@index([status])
@@ -40,7 +46,7 @@ model central_account {
 
 model organization {
   id  Int    @id @default(autoincrement())
-  uid String @unique @default(uuid())
+  uid String @unique @default(nanoid(8))
 
   central_account_uid String
   central_account     central_account @relation(fields: [central_account_uid], references: [uid], onDelete: Cascade)
@@ -52,23 +58,29 @@ model organization {
   created_at           DateTime           @default(now())
   updated_at           DateTime           @updatedAt
 
-  centers                   center[]
-  user_accesses             organization_user_access[]
-  provisioning_attempts     onboarding_provisioning_attempt[]
-  patients                  patient[]
-  patientAddresses          patient_address[]
-  programs                  program[]
-  programVersions           program_version[]
-  centerPrograms            center_program[]
-  centerProgramPlans        center_program_plan[]
-  centerProgramPlanVersions center_program_plan_version[]
-  forms                     form[]
-  formVersions              form_version[]
-  formSubmissions           form_submission[]
-  file_uploads              document[]
-  centerServiceModels       center_service_model[]
-  masterSpecialties         master_specialty[]
-  masterQualifications      master_qualification[]
+  centers                      center[]
+  user_accesses                organization_user_access[]
+  provisioning_attempts        onboarding_provisioning_attempt[]
+  patients                     patient[]
+  patientAddresses             patient_address[]
+  programs                     program[]
+  programVersions              program_version[]
+  centerPrograms               center_program[]
+  centerProgramPlans           center_program_plan[]
+  centerProgramPlanVersions    center_program_plan_version[]
+  forms                        form[]
+  formVersions                 form_version[]
+  formSubmissions              form_submission[]
+  file_uploads                 document[]
+  centerServiceModels          center_service_model[]
+  masterSpecialties            master_specialty[]
+  masterQualifications         master_qualification[]
+  notifications                notification[]
+  notificationJobs             notification_jobs[]
+  notificationDeliveryAttempts notification_delivery_attempt[]
+  inAppNotifications           in_app_notification[]
+  providerEngagements          provider_engagement[]
+  providerInvitations          provider_invitation[]
 
   // Composite key is used by child relations to enforce tenant consistency.
   @@unique([uid, central_account_uid])
@@ -78,7 +90,7 @@ model organization {
 
 model center {
   id  Int    @id @default(autoincrement())
-  uid String @unique @default(uuid())
+  uid String @unique @default(nanoid(8))
 
   central_account_uid String
   central_account     central_account @relation(fields: [central_account_uid], references: [uid], onDelete: Cascade)
@@ -98,21 +110,27 @@ model center {
   created_at           DateTime           @default(now())
   updated_at           DateTime           @updatedAt
 
-  user_accesses             organization_user_access[]
-  provisioning_attempts     onboarding_provisioning_attempt[]
-  branding                  center_branding?
-  patients                  patient[]
-  patientAddresses          patient_address[]
-  centerPrograms            center_program[]
-  centerProgramPlans        center_program_plan[]
-  centerProgramPlanVersions center_program_plan_version[]
-  programs                  program[]
-  programVersions           program_version[]
-  forms                     form[]
-  formSubmissions           form_submission[]
-  centerServiceModels       center_service_model[]
-  masterSpecialties         master_specialty[]
-  masterQualifications      master_qualification[]
+  user_accesses                organization_user_access[]
+  provisioning_attempts        onboarding_provisioning_attempt[]
+  branding                     center_branding?
+  patients                     patient[]
+  patientAddresses             patient_address[]
+  centerPrograms               center_program[]
+  centerProgramPlans           center_program_plan[]
+  centerProgramPlanVersions    center_program_plan_version[]
+  programs                     program[]
+  programVersions              program_version[]
+  forms                        form[]
+  formSubmissions              form_submission[]
+  centerServiceModels          center_service_model[]
+  masterSpecialties            master_specialty[]
+  masterQualifications         master_qualification[]
+  notifications                notification[]
+  notificationJobs             notification_jobs[]
+  notificationDeliveryAttempts notification_delivery_attempt[]
+  inAppNotifications           in_app_notification[]
+  providerEngagements          provider_engagement[]
+  providerInvitations          provider_invitation[]
 
   @@unique([uid, organization_uid, central_account_uid])
   @@index([central_account_uid])
@@ -122,7 +140,7 @@ model center {
 
 model organization_user {
   id  Int    @id @default(autoincrement())
-  uid String @unique @default(uuid())
+  uid String @unique @default(nanoid(8))
 
   central_account_uid String
   central_account     central_account @relation("CentralAccountUsers", fields: [central_account_uid], references: [uid], onDelete: Cascade)
@@ -156,7 +174,7 @@ model organization_user {
 
 model organization_user_access {
   id  Int    @id @default(autoincrement())
-  uid String @unique @default(uuid())
+  uid String @unique @default(nanoid(8))
 
   user_uid String
   user     organization_user @relation(fields: [user_uid, central_account_uid], references: [uid, central_account_uid], onDelete: Cascade)
@@ -189,7 +207,7 @@ model organization_user_access {
 
 model organization_user_session {
   id  Int    @id @default(autoincrement())
-  uid String @unique @default(uuid())
+  uid String @unique @default(nanoid(8))
 
   central_account_uid String
   central_account     central_account @relation(fields: [central_account_uid], references: [uid], onDelete: Cascade)
@@ -218,7 +236,7 @@ model organization_user_session {
 
 model organization_user_invitation {
   id  Int    @id @default(autoincrement())
-  uid String @unique @default(uuid())
+  uid String @unique @default(nanoid(8))
 
   onboarding_application_uid String?
   onboarding_application     onboarding_application? @relation(fields: [onboarding_application_uid], references: [uid], onDelete: SetNull)

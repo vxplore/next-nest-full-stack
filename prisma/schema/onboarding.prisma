@@ -4,7 +4,7 @@
 
 model onboarding_application {
   id  Int    @id @default(autoincrement())
-  uid String @unique @default(uuid())
+  uid String @unique @default(nanoid(8))
 
   initiated_by_type               OnboardingInitiatedByType
   initiated_by_platform_admin_uid String?
@@ -47,7 +47,7 @@ model onboarding_application {
 
 model onboarding_event {
   id  Int    @id @default(autoincrement())
-  uid String @unique @default(uuid())
+  uid String @unique @default(nanoid(8))
 
   onboarding_application_uid String
   onboarding_application     onboarding_application @relation(fields: [onboarding_application_uid], references: [uid], onDelete: Cascade)
@@ -69,7 +69,7 @@ model onboarding_event {
 
 model onboarding_provisioning_attempt {
   id  Int    @id @default(autoincrement())
-  uid String @unique @default(uuid())
+  uid String @unique @default(nanoid(8))
 
   onboarding_application_uid String
   onboarding_application     onboarding_application @relation(fields: [onboarding_application_uid], references: [uid], onDelete: Cascade)

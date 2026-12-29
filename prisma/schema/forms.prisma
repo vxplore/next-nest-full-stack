@@ -4,7 +4,7 @@
 
 model form {
   id                           Int              @id @default(autoincrement())
-  uid                          String           @unique @default(uuid())
+  uid                          String           @unique @default(nanoid(8))
   central_account_uid          String?
   central_account              central_account? @relation(fields: [central_account_uid], references: [uid], onDelete: Restrict)
   organization_uid             String?
@@ -35,7 +35,7 @@ model form {
 
 model form_translation {
   id          Int      @id @default(autoincrement())
-  uid         String   @unique @default(uuid())
+  uid         String   @unique @default(nanoid(8))
   form_uid    String
   form        form     @relation(fields: [form_uid], references: [uid], onDelete: Cascade)
   locale      String   @db.VarChar(8)
@@ -50,7 +50,7 @@ model form_translation {
 
 model form_version {
   id                  Int                @id @default(autoincrement())
-  uid                 String             @unique @default(uuid())
+  uid                 String             @unique @default(nanoid(8))
   central_account_uid String?
   central_account     central_account?   @relation(fields: [central_account_uid], references: [uid], onDelete: Restrict)
   organization_uid    String?
@@ -84,7 +84,7 @@ model form_version {
 
 model form_submission {
   id                    Int                  @id @default(autoincrement())
-  uid                   String               @unique @default(uuid())
+  uid                   String               @unique @default(nanoid(8))
   central_account_uid   String
   central_account       central_account      @relation(fields: [central_account_uid], references: [uid], onDelete: Cascade)
   organization_uid      String
