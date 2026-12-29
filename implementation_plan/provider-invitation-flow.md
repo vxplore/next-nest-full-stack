@@ -48,6 +48,28 @@ One row represents a send to one destination on one channel. Both example rows r
 
 `source_type` and `source_uid` identify the invitation and are the notification's only source relationship. Require both together, allowlist source types, and validate existence, type, matching tenant scope and authorization in the backend at creation and dispatch. Index the pair. Since a polymorphic UID cannot have a conventional foreign key to multiple tables, define deletion, concurrency and retention rules to prevent orphaned or stale delivery work. For provider invitations, `source_version` snapshots `token_generation` and must match the current generation before dispatch; other source types define their own version semantics.
 
+Each row also has `message_content` as a validated PostgreSQL `JSONB` object. Examples below are redacted message snapshots; they are not exact copies of a delivered body containing a secret link.
+
+```json
+{
+  "subject": "Provider invitation",
+  "body": "Complete registration using the invitation link: [redacted]"
+}
+```
+
+```json
+{
+  "template_name": "provider_invitation",
+  "language": "en",
+  "parameters": {
+    "provider_name": "Example Provider",
+    "invitation_link": "[redacted]"
+  }
+}
+```
+
+The first example is email content; the second is WhatsApp template content. SMS can use `{"body":"Complete registration using the invitation link: [redacted]"}`. JSONB is not encryption: apply access controls and retention to content. Keep the actual token-bearing link only in short-lived encrypted delivery storage, and remove it after use or expiry. Never place it in logs or delivery responses.
+
 For an SMS invitation, create another notification with channel `SMS` and a protected phone destination. SMS and WhatsApp are separate channels even when using the same number. Normalize destinations, restrict and encrypt their storage as appropriate, and mask them in routine displays and logs. The destination is not automatically a verified login identity. Confirm channel consent, template and provider requirements before sending.
 
 ### `notification_delivery_attempt` — proposed delivery tracking
@@ -57,7 +79,15 @@ For an SMS invitation, create another notification with channel `SMS` and a prot
 | 1   | `ndat0001` | `acct0001`          | `org00001`       | `cent0001` | `noti0001`       |          1 | `EMAIL_SERVICE`   | `email-example-1` | `DELIVERED` | 2027-01-10T10:01:00Z |
 | 2   | `ndat0002` | `acct0001`          | `org00001`       | `cent0001` | `noti0002`       |          1 | `MESSAGE_SERVICE` | `msg-example-1`   | `SUBMITTED` | 2027-01-10T10:01:00Z |
 
-Each attempt references its notification and inherits its scope. Make `attempt_no` unique within the notification. Record only integration-confirmed outcomes and sanitized errors; process authenticated delivery callbacks idempotently and reconcile uncertain sends before retrying. Delivery and invitation acceptance have independent statuses.
+Each attempt references its notification and inherits its scope. Make `attempt_no` unique within the notification. An optional `provider_response` JSONB column stores a bounded, sanitized response per attempt, for example `{"accepted":true,"code":"QUEUED"}`. Remove secrets, destinations, message content and full links as needed, restrict access and set retention limits. Record only integration-confirmed outcomes and sanitized errors; process authenticated delivery callbacks idempotently and reconcile uncertain sends before retrying. Delivery and invitation acceptance have independent statuses; preserve callback history separately if required.
+
+### `in_app_notification` — proposed portal inbox
+
+| id  | uid        | recipient_type   | recipient_uid | central_account_uid | organization_uid | center_uid | source_type           | source_uid | title               | message                             | read_at |
+| --- | ---------- | ---------------- | ------------- | ------------------- | ---------------- | ---------- | --------------------- | ---------- | ------------------- | ----------------------------------- | ------- |
+| 1   | `ian00001` | `PLATFORM_ADMIN` | `admn0001`    | `acct0001`          | `org00001`       | `cent0001` | `PROVIDER_INVITATION` | `pinv0001` | Invitation accepted | A provider accepted the invitation. | NULL    |
+
+This notification is shown to one portal recipient; each recipient has an independent `read_at`. Recipient and source are polymorphic type/UID pairs, so the backend must validate their types, existence, tenant scope and authorization. Recheck current access when opening the source. Protect display content and avoid secrets; define retention and indexing for recipient and unread queries. It is separate from external delivery and may be created when an invitation is accepted, according to the approved notification policy.
 
 ### `outbox_event` — proposed use of the planned shared outbox
 

@@ -3462,6 +3462,7 @@ References: [PostgreSQL transaction isolation](https://www.postgresql.org/docs/c
 | type                     | intake_invitation |
 | channel                  | sms               |
 | destination_snapshot     | protected-value   |
+| message_content          | {"body":"Please complete registration."} |
 | template_version         | 1                 |
 | status                   | sent              |
 | created_by               | -                 |
@@ -3471,6 +3472,8 @@ References: [PostgreSQL transaction isolation](https://www.postgresql.org/docs/c
 | created_at               | 2026-12-12T00:00Z |
 
 **Source relationship — proposed:** `source_type` identifies the source record type and `source_uid` holds that record's UID; both are present together or both are null for a message without a source. For example, `PROVIDER_INVITATION` identifies `provider_invitation.uid`. A polymorphic UID cannot have a normal foreign key to multiple tables: allowlist source types and validate source existence, matching type, tenant scope and authorization in the backend at creation and before dispatch. Index `(source_type, source_uid)`, preserve source and delivery history according to retention policy, and define deletion and concurrency behavior to prevent orphaned or stale work. `source_version` is an optional source-specific generation snapshot, not a foreign key or a universal record revision; define its meaning per supported source type.
+
+**Message content — proposed:** `message_content` is a PostgreSQL `JSONB` object containing the channel-specific message snapshot, such as email subject and body, SMS body, or WhatsApp template name, language and parameters. Validate its structure for each channel and record the template version. Protect content with appropriate access controls, retention and encryption; JSONB is not encryption. For token-bearing invitations, store a redacted content snapshot in this column and keep the full link only in short-lived encrypted delivery storage, deleting it when no longer needed. The redacted snapshot is not an exact copy of the delivered secret-bearing body. Never include raw tokens or full links in logs or provider response records.
 
 **Provider invitation delivery — proposed:** Each notification represents one channel and destination for one send. Require `source_type = PROVIDER_INVITATION`, its invitation UID as `source_uid`, and the invitation's `token_generation` as `source_version`. Increment the invitation generation when rotating its token, and check it before dispatch so stale queued notifications are not sent. Copy the invitation's tenant scope exactly, including a null platform scope, and require a valid matching invitation. Authorize access via the invitation and its scope, never by null tenant fields. Record each selected email address or normalized international phone number as a protected destination snapshot; SMS and WhatsApp can use the same phone number but are distinct channels. Restrict access, mask destinations in routine displays and logs, and define encryption, retention and deletion policies. Do not automatically use an unverified contact as a provider login identity.
 
@@ -3491,6 +3494,7 @@ For example, one invitation may produce an email notification and a WhatsApp not
 | attempt_no            | 1                 |
 | provider              | example           |
 | external_id?          | SMS01             |
+| provider_response?    | {"accepted":true} |
 | status                | sent              |
 | attempted_at          | —                 |
 | created_by            | -                 |
@@ -3499,7 +3503,29 @@ For example, one invitation may produce an email notification and a WhatsApp not
 | updated_by_user_type? | —                 |
 | created_at            | 2026-12-12T00:00Z |
 
-**Delivery rules:** `notification_uid` references `notification.uid`; attempts inherit its tenant scope and destination, and `attempt_no` is unique per notification. Track queued, submitted, delivered, failed, or unknown outcomes separately from invitation status. Preserve external message references and sanitized error codes, process authenticated callbacks idempotently, and reconcile uncertain outcomes before retrying to limit duplicate messages. Delivery status reflects only what the integration confirms; define provider-specific statuses and callback behavior during implementation.
+**Delivery rules:** `notification_uid` references `notification.uid`; attempts inherit its tenant scope and destination, and `attempt_no` is unique per notification. Store each attempt's sanitized response or bounded response metadata in optional `provider_response` JSONB, removing secrets, full invitation links, destinations and message content as needed. Apply access controls, retention and size limits. Track queued, submitted, delivered, failed, or unknown outcomes separately from invitation status. Preserve external message references and sanitized error codes, process authenticated callbacks idempotently, and reconcile uncertain outcomes before retrying to limit duplicate messages. Delivery status reflects only what the integration confirms; define provider-specific statuses and callback behavior during implementation. Preserve callback history separately if required.
+
+### in_app_notification — proposed
+
+**Usage:** Displays a notification to one signed-in portal user, independently of external delivery.
+
+| Column | Example value |
+| --- | --- |
+| id | 1 |
+| uid | IAN01 |
+| recipient_type | PLATFORM_ADMIN |
+| recipient_uid | ADM01 |
+| central_account_uid? | CA01 |
+| organization_uid? | ORG01 |
+| center_uid? | C01 |
+| source_type? | PROVIDER_INVITATION |
+| source_uid? | PINV01 |
+| title | Invitation accepted |
+| message | A provider accepted the invitation. |
+| read_at? | — |
+| created_at | 2026-12-25T10:00Z |
+
+**Rules:** One row belongs to one recipient, so read state is independent per user. Allowlist recipient and source types; require matching type and UID pairs and validate existence, tenant scope and authorization in the backend. These polymorphic references do not have ordinary foreign keys to multiple tables. Index recipient and unread access paths, and decide retention and deletion policies. Do not treat a null tenant scope as global access. Recheck current authorization when opening the source; do not place tokens or unnecessary sensitive details in display content. This table and its relationship to notification preferences remain proposed.
 
 ### integration_event
 
