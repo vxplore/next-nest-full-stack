@@ -74,6 +74,16 @@ export const PROGRAM_FORM_STATUS_OPTIONS: {
   { value: "ACTIVE", label: "Active" },
 ];
 
+export const PROGRAM_ALL_STATUS_OPTIONS: {
+  value: ProgramStatus;
+  label: string;
+}[] = [
+  { value: "DRAFT", label: "Draft" },
+  { value: "ACTIVE", label: "Active" },
+  { value: "INACTIVE", label: "Inactive" },
+  { value: "ARCHIVED", label: "Archived" },
+];
+
 export function formatCatalogueDate(value: string): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "—";

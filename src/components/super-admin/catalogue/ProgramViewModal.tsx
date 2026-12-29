@@ -9,6 +9,7 @@ import {
   Stack,
   Text,
 } from "@mantine/core";
+import { IconPencil } from "@tabler/icons-react";
 import type { ProgramListItem } from "@/lib/api/super-admin/catalogue";
 import {
   PROGRAM_STATUS_BADGE_COLORS,
@@ -20,6 +21,7 @@ type ProgramViewModalProps = {
   opened: boolean;
   item: ProgramListItem | null;
   onClose: () => void;
+  onEdit: (item: ProgramListItem) => void;
 };
 
 function DetailRow({
@@ -45,13 +47,14 @@ export default function ProgramViewModal({
   opened,
   item,
   onClose,
+  onEdit,
 }: ProgramViewModalProps) {
   return (
     <Modal opened={opened} onClose={onClose} title="Program Details" centered>
       {item ? (
         <Stack gap="sm">
           <DetailRow label="Name" value={item.name} />
-          <DetailRow label="UID" value={item.uid} />
+          {/* <DetailRow label="UID" value={item.uid} /> */}
           <DetailRow
             label="Category"
             value={`${item.category} (${item.categoryCode})`}
@@ -110,11 +113,20 @@ export default function ProgramViewModal({
             label="Updated At"
             value={formatCatalogueDate(item.updatedAt)}
           />
-          <DetailRow label="Updated By" value={item.updatedBy ?? "—"} />
+          {/* <DetailRow label="Updated By" value={item.updatedBy ?? "—"} /> */}
 
           <Group justify="flex-end" mt="md">
             <Button variant="default" onClick={onClose}>
               Close
+            </Button>
+            <Button
+              leftSection={<IconPencil size={16} />}
+              onClick={() => {
+                onClose();
+                onEdit(item);
+              }}
+            >
+              Edit
             </Button>
           </Group>
         </Stack>

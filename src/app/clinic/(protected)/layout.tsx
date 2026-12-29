@@ -9,4 +9,3 @@ export default function ClinicLayout({ children }: { children: ReactNode }) {
     </Suspense>
   );
 }
-// git check

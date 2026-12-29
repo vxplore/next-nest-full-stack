@@ -8,6 +8,7 @@ import {
   Card,
   Group,
   Loader,
+  Modal,
   Select,
   Stack,
   Table,
@@ -18,20 +19,26 @@ import {
 import { useDebouncedValue } from "@mantine/hooks";
 import {
   IconEye,
+  IconPencil,
   IconPlus,
   IconRefresh,
   IconSearch,
+  IconSwitchHorizontal,
 } from "@tabler/icons-react";
 import { useEffect, useMemo, useState } from "react";
+import { toast } from "@/components/commons/toast-message";
 import TablePagination from "@/components/super-admin/ui/TablePagination";
 import {
   getPrograms,
+  updateProgramStatus,
   type ProgramListItem,
+  type ProgramStatus,
 } from "@/lib/api/super-admin/catalogue";
 import ProgramFormModal from "./ProgramFormModal";
 import ProgramViewModal from "./ProgramViewModal";
 import {
   DEFAULT_PAGE_SIZE,
+  PROGRAM_ALL_STATUS_OPTIONS,
   PROGRAM_STATUS_BADGE_COLORS,
   PROGRAM_STATUS_FILTER_OPTIONS,
   PROGRAM_VERSION_STATUS_COLORS,
@@ -55,7 +62,12 @@ export default function ProgramsPanel() {
   const [reloadKey, setReloadKey] = useState(0);
 
   const [formOpened, setFormOpened] = useState(false);
+  const [editingItem, setEditingItem] = useState<ProgramListItem | null>(null);
   const [viewingItem, setViewingItem] = useState<ProgramListItem | null>(null);
+  const [statusModalItem, setStatusModalItem] =
+    useState<ProgramListItem | null>(null);
+  const [nextStatus, setNextStatus] = useState<ProgramStatus>("ACTIVE");
+  const [updatingStatus, setUpdatingStatus] = useState(false);
 
   if (lastDebouncedSearch !== debouncedSearch) {
     setLastDebouncedSearch(debouncedSearch);
@@ -100,6 +112,39 @@ export default function ProgramsPanel() {
     return items.slice(start, start + limit);
   }, [items, safePage, limit]);
 
+  function handleOpenCreate() {
+    setEditingItem(null);
+    setFormOpened(true);
+  }
+
+  function handleOpenEdit(item: ProgramListItem) {
+    setEditingItem(item);
+    setFormOpened(true);
+  }
+
+  function handleOpenStatusModal(item: ProgramListItem) {
+    setStatusModalItem(item);
+    setNextStatus(item.status);
+  }
+
+  async function handleConfirmStatusUpdate() {
+    if (!statusModalItem || updatingStatus) return;
+    setUpdatingStatus(true);
+
+    try {
+      await updateProgramStatus(statusModalItem.uid, nextStatus);
+      toast.success("Program status updated successfully.");
+      setStatusModalItem(null);
+      setReloadKey((prev) => prev + 1);
+    } catch (requestError) {
+      toast.error(
+        getErrorMessage(requestError, "Failed to update program status."),
+      );
+    } finally {
+      setUpdatingStatus(false);
+    }
+  }
+
   return (
     <Stack gap="md" p="lg">
       <Group justify="space-between" align="center" gap="md" wrap="wrap">
@@ -140,7 +185,7 @@ export default function ProgramsPanel() {
           </Tooltip>
           <Button
             leftSection={<IconPlus size={16} />}
-            onClick={() => setFormOpened(true)}
+            onClick={handleOpenCreate}
             className="btn-primary"
           >
             Add Program
@@ -276,6 +321,26 @@ export default function ProgramsPanel() {
                             <IconEye size={16} />
                           </ActionIcon>
                         </Tooltip>
+                        <Tooltip label="Edit">
+                          <ActionIcon
+                            variant="subtle"
+                            color="blue"
+                            aria-label={`Edit ${item.name}`}
+                            onClick={() => handleOpenEdit(item)}
+                          >
+                            <IconPencil size={16} />
+                          </ActionIcon>
+                        </Tooltip>
+                        <Tooltip label="Change status">
+                          <ActionIcon
+                            variant="subtle"
+                            color="teal"
+                            aria-label={`Change status for ${item.name}`}
+                            onClick={() => handleOpenStatusModal(item)}
+                          >
+                            <IconSwitchHorizontal size={16} />
+                          </ActionIcon>
+                        </Tooltip>
                       </Group>
                     </Table.Td>
                   </Table.Tr>
@@ -301,6 +366,7 @@ export default function ProgramsPanel() {
 
       <ProgramFormModal
         opened={formOpened}
+        item={editingItem}
         onClose={() => setFormOpened(false)}
         onSaved={() => setReloadKey((prev) => prev + 1)}
       />
@@ -309,7 +375,54 @@ export default function ProgramsPanel() {
         opened={Boolean(viewingItem)}
         item={viewingItem}
         onClose={() => setViewingItem(null)}
+        onEdit={handleOpenEdit}
       />
+
+      <Modal
+        opened={Boolean(statusModalItem)}
+        onClose={() => {
+          if (!updatingStatus) setStatusModalItem(null);
+        }}
+        title="Update Program Status"
+        centered
+      >
+        <Stack gap="md">
+          <Text size="sm">
+            Select a new status for{" "}
+            <Text span fw={600}>
+              {statusModalItem?.name}
+            </Text>
+            .
+          </Text>
+          <Select
+            label="Status"
+            data={PROGRAM_ALL_STATUS_OPTIONS}
+            value={nextStatus}
+            allowDeselect={false}
+            disabled={updatingStatus}
+            onChange={(value) => {
+              if (value) setNextStatus(value as ProgramStatus);
+            }}
+          />
+          <Group justify="flex-end">
+            <Button
+              variant="default"
+              onClick={() => setStatusModalItem(null)}
+              disabled={updatingStatus}
+            >
+              Cancel
+            </Button>
+            <Button
+              loading={updatingStatus}
+              disabled={nextStatus === statusModalItem?.status}
+              onClick={handleConfirmStatusUpdate}
+              className="btn-primary"
+            >
+              Update Status
+            </Button>
+          </Group>
+        </Stack>
+      </Modal>
     </Stack>
   );
 }
