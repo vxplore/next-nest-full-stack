@@ -23,6 +23,7 @@ import {
   ListProductsQueryDto,
 } from "./dtos/request/create-product.dto";
 import {
+  ProductCategoryDto,
   ProductDetailsDto,
   ProductListResponseDto,
   ProductTabCountsDto,
@@ -54,7 +55,11 @@ export class ProductsController {
   @ApiOperation({
     summary: "List active program categories for clinic products",
   })
-  @ApiOkResponse({ description: "Active program categories retrieved." })
+  @ApiOkResponse({
+    type: ProductCategoryDto,
+    isArray: true,
+    description: "Active program categories retrieved.",
+  })
   async categories(@Req() request: ClinicRequest) {
     this.user(request);
     return apiSuccess(await this.products.categories());

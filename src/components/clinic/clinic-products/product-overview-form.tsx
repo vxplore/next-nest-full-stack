@@ -1,11 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import type { ProductDetail, ProductStatus } from "./types";
+import type { ProductCategory, ProductDetail, ProductStatus } from "./types";
 
 type ProductOverviewFormProps = {
   value: ProductDetail;
-  categories: string[];
+  categories: ProductCategory[];
   onChange: (next: ProductDetail) => void;
 };
 
@@ -15,10 +15,19 @@ const STATUS_OPTIONS: Array<{
   description: string;
 }> = [
   {
+    value: "LIVE",
+    title: "Live",
+    description: "On storefront and available to invite",
+  },
+  {
+    value: "INVITE_ONLY",
+    title: "Invite only",
+    description: "Hidden from storefront; staff can enrol",
+  },
+  {
     value: "DRAFT",
     title: "Draft",
-    description:
-      "Publishing is available after clinical content and storefront setup.",
+    description: "Not available to patients",
   },
 ];
 
@@ -75,9 +84,16 @@ export default function ProductOverviewForm({
             </label>
             <select
               id="therapy-category"
-              value={value.categoryLabel}
+              value={value.categoryUid}
               onChange={(e) =>
-                onChange({ ...value, categoryLabel: e.target.value })
+                onChange({
+                  ...value,
+                  categoryUid: e.target.value,
+                  categoryLabel:
+                    categories.find(
+                      (category) => category.uid === e.target.value,
+                    )?.name ?? "",
+                })
               }
               className="mt-1.5 h-9 w-full rounded-md border border-slate-300 bg-white px-3 text-[13px] text-slate-900 focus:border-slate-500 focus:outline-none"
             >
@@ -86,9 +102,9 @@ export default function ProductOverviewForm({
                   ? "Select a category"
                   : "No active categories"}
               </option>
-              {categories.map((cat) => (
-                <option key={cat} value={cat}>
-                  {cat}
+              {categories.map((category) => (
+                <option key={category.uid} value={category.uid}>
+                  {category.name}
                 </option>
               ))}
             </select>
@@ -188,7 +204,7 @@ export default function ProductOverviewForm({
             Product status
           </div>
 
-          <div className="mt-2 grid grid-cols-1 gap-3">
+          <div className="mt-2 flex flex-wrap gap-3 w-full">
             {STATUS_OPTIONS.map((opt) => {
               const selected = value.status === opt.value;
               return (

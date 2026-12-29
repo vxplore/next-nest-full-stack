@@ -12,15 +12,20 @@ import {
 import ProductDetailTabs from "./product-detail-tabs";
 import ProductOverviewForm from "./product-overview-form";
 import ReadyToSellSidebar from "./ready-to-sell-sidebar";
-import type { ProductDetail, ProductDetailTab } from "./types";
+import type { ProductCategory, ProductDetail, ProductDetailTab } from "./types";
+import { ProductPlansPricingTab } from "./product-plans-pricing-tab";
 
 const EMPTY_PRODUCT: ProductDetail = {
   name: "",
+  categoryUid: "",
   categoryLabel: "",
   sku: "",
   shortDescription: "",
   tags: ["GLP-1", "Injection", "HSA/FSA"],
   status: "DRAFT",
+  plansPricing: {
+    plans: [],
+  },
 };
 
 type ProductEditorPageProps = {
@@ -37,7 +42,7 @@ export default function ProductEditorPage({
   const [form, setForm] = useState<ProductDetail>(EMPTY_PRODUCT);
   const [loading, setLoading] = useState(mode === "edit");
   const [saving, setSaving] = useState(false);
-  const [categories, setCategories] = useState<string[]>([]);
+  const [categories, setCategories] = useState<ProductCategory[]>([]);
   const [categoriesLoading, setCategoriesLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -49,9 +54,13 @@ export default function ProductEditorPage({
         setCategories(items);
         setForm((current) => ({
           ...current,
-          categoryLabel: items.includes(current.categoryLabel)
-            ? current.categoryLabel
-            : (items[0] ?? ""),
+          categoryUid: items.some((item) => item.uid === current.categoryUid)
+            ? current.categoryUid
+            : (items[0]?.uid ?? ""),
+          categoryLabel:
+            items.find((item) => item.uid === current.categoryUid)?.name ??
+            items[0]?.name ??
+            "",
         }));
         if (items.length === 0) {
           setError("No active program categories are available.");
@@ -95,8 +104,21 @@ export default function ProductEditorPage({
   }, [mode, productId]);
 
   async function handleSave() {
-    if (!form.name.trim() || !form.categoryLabel.trim()) {
+    if (!form.name.trim() || !form.categoryUid) {
       setError("Product name and category are required.");
+      return;
+    }
+    if (
+      form.plansPricing.plans.some(
+        (plan) =>
+          !plan.courseLabel.trim() ||
+          plan.durationMonths < 1 ||
+          plan.durationMonths > 120 ||
+          plan.patientPriceCents < 1 ||
+          plan.patientPriceCents > 999_999_999_999,
+      )
+    ) {
+      setError("Each plan needs a course label, duration, and patient price.");
       return;
     }
 
@@ -108,17 +130,32 @@ export default function ProductEditorPage({
       if (mode === "create") {
         await createProduct({
           name: form.name.trim(),
-          categoryLabel: form.categoryLabel,
+          categoryUid: form.categoryUid,
           sku: form.sku.trim(),
           shortDescription: form.shortDescription.trim(),
           tags: form.tags,
           status: form.status,
+          plans: form.plansPricing.plans.map(
+            ({
+              courseLabel,
+              durationMonths,
+              patientPriceCents,
+              billing,
+              visibleOnStorefront,
+            }) => ({
+              courseLabel,
+              durationMonths,
+              patientPriceCents,
+              billing,
+              visibleOnStorefront,
+            }),
+          ),
         });
         router.replace("/clinic/products");
       } else if (productId) {
         const updated = await updateProduct(productId, {
           name: form.name.trim(),
-          categoryLabel: form.categoryLabel,
+          categoryUid: form.categoryUid,
           sku: form.sku.trim(),
           shortDescription: form.shortDescription.trim(),
           tags: form.tags,
@@ -223,6 +260,13 @@ export default function ProductEditorPage({
               value={form}
               categories={categories}
               onChange={setForm}
+            />
+          ) : activeTab === "plans_pricing" ? (
+            <ProductPlansPricingTab
+              value={form.plansPricing}
+              onChange={(plansPricing) =>
+                setForm((current) => ({ ...current, plansPricing }))
+              }
             />
           ) : (
             <div className="rounded-lg border border-slate-200 bg-white p-6 text-[13px] text-slate-600">

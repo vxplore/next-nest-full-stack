@@ -5,6 +5,7 @@ import {
   CreateProductPayload,
   ProductDetail,
   UpdateProductPayload,
+  ProductCategory,
 } from "@/components/clinic/clinic-products/types";
 import { api } from "../client";
 
@@ -18,8 +19,10 @@ const ENDPOINTS = {
 
 export async function fetchProductCategories(
   signal?: AbortSignal,
-): Promise<string[]> {
-  const res = await api.get<string[]>(ENDPOINTS.productCategories, { signal });
+): Promise<ProductCategory[]> {
+  const res = await api.get<ProductCategory[]>(ENDPOINTS.productCategories, {
+    signal,
+  });
 
   if (!res.success || !res.data) {
     throw new Error(res.message || "Failed to load product categories.");
