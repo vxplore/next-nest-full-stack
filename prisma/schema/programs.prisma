@@ -51,7 +51,8 @@ model program {
   created_at           DateTime           @default(now())
   updated_at           DateTime           @updatedAt
 
-  versions program_version[]
+  versions        program_version[]
+  center_programs center_program[]
 
   @@unique([uid, central_account_uid, organization_uid])
   @@index([central_account_uid])
@@ -113,6 +114,9 @@ model center_program {
   center_uid String
   center     center @relation(fields: [center_uid, organization_uid, central_account_uid], references: [uid, organization_uid, central_account_uid], onDelete: Cascade)
 
+  program_uid String
+  program     program @relation(fields: [program_uid], references: [uid], onDelete: Restrict)
+
   program_version_uid String
   program_version     program_version @relation(fields: [program_version_uid], references: [uid], onDelete: Restrict)
 
@@ -143,6 +147,7 @@ model center_program {
   @@index([central_account_uid])
   @@index([organization_uid])
   @@index([center_uid])
+  @@index([program_uid])
   @@index([program_version_uid])
   @@index([status])
 }

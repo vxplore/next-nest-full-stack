@@ -589,6 +589,7 @@ export class ProductsService {
             central_account_uid: user.centralAccountUid,
             organization_uid: user.organizationUid,
             center_uid: user.centerUid,
+            program_uid: program.uid,
             program_version_uid: version.uid,
             name,
             program_category_uid: category.uid,

@@ -213,7 +213,7 @@ export default function ProductEditorPage({
             <div>
               <Link
                 href="/clinic/products"
-                className="text-[12px] font-medium text-slate-500 hover:text-slate-900"
+                className="text-[11px] font-medium text-slate-500 hover:text-slate-900"
               >
                 ← Products
               </Link>
@@ -230,7 +230,7 @@ export default function ProductEditorPage({
                 )}
               </div>
 
-              <p className="mt-0.5 text-[12px] text-slate-500">
+              <p className="mt-0.5 text-[11px] text-slate-500">
                 {mode === "create"
                   ? `${form.categoryLabel}${form.sku ? ` · SKU ${form.sku}` : ""} · Draft`
                   : (form.updatedMeta ??
@@ -242,7 +242,7 @@ export default function ProductEditorPage({
               <button
                 type="button"
                 onClick={() => setActiveTab("storefront_listing")}
-                className="h-9 rounded-md border border-slate-300 bg-white px-3.5 text-[13px] font-medium text-slate-800 hover:bg-slate-50"
+                className="h-9 rounded-md border border-slate-300 bg-white px-3.5 text-[12px] font-medium text-slate-800 hover:bg-slate-50"
               >
                 Preview on storefront
               </button>
@@ -255,7 +255,7 @@ export default function ProductEditorPage({
                   categoriesLoading ||
                   categories.length === 0
                 }
-                className="h-9 rounded-md bg-slate-900 px-4 text-[13px] font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+                className="h-9 rounded-md bg-slate-900 px-4 text-[12px] font-medium text-white hover:bg-slate-800 disabled:opacity-50"
               >
                 {saving
                   ? "Saving…"
@@ -269,7 +269,7 @@ export default function ProductEditorPage({
           {error && (
             <div
               role="alert"
-              className="rounded-md border border-rose-200 bg-rose-50 px-4 py-2 text-[12px] text-rose-700"
+              className="rounded-md border border-rose-200 bg-rose-50 px-4 py-2 text-[11px] text-rose-700"
             >
               {error}
             </div>
@@ -277,7 +277,7 @@ export default function ProductEditorPage({
           {notice && (
             <div
               role="status"
-              className="rounded-md border border-emerald-200 bg-emerald-50 px-4 py-2 text-[12px] text-emerald-800"
+              className="rounded-md border border-emerald-200 bg-emerald-50 px-4 py-2 text-[11px] text-emerald-800"
             >
               {notice}
             </div>
@@ -286,7 +286,7 @@ export default function ProductEditorPage({
           <ProductDetailTabs activeTab={activeTab} onChange={setActiveTab} />
 
           {loading ? (
-            <div className="rounded-lg border border-slate-200 bg-white p-10 text-center text-[13px] text-slate-500">
+            <div className="rounded-lg border border-slate-200 bg-white p-10 text-center text-[12px] text-slate-500">
               Loading product…
             </div>
           ) : activeTab === "overview" ? (
@@ -303,7 +303,7 @@ export default function ProductEditorPage({
               }
             />
           ) : (
-            <div className="rounded-lg border border-slate-200 bg-white p-6 text-[13px] text-slate-600">
+            <div className="rounded-lg border border-slate-200 bg-white p-6 text-[12px] text-slate-600">
               Configure{" "}
               <span className="font-semibold text-slate-900">
                 {activeTab.replace("_", " ")}
@@ -323,7 +323,7 @@ export default function ProductEditorPage({
                   categoriesLoading ||
                   categories.length === 0
                 }
-                className="h-9 rounded-md bg-slate-900 px-4 text-[13px] font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+                className="h-9 rounded-md bg-slate-900 px-4 text-[12px] font-medium text-white hover:bg-slate-800 disabled:opacity-50"
               >
                 {saving ? "Saving…" : "Save and Next"}
               </button>

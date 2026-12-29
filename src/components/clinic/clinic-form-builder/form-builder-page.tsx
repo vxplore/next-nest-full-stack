@@ -1982,6 +1982,13 @@ export function FormBuilderPage({
               {doc.items.map((item, idx) => {
                 const isSection = item.type === "section";
                 const isNote = item.type === "note";
+                const isUnderSection =
+                  !isSection &&
+                  doc.items.slice(0, idx).some((prev) => prev.type === "section");
+                const isLastInSection =
+                  isUnderSection &&
+                  (idx === doc.items.length - 1 ||
+                    doc.items[idx + 1]?.type === "section");
                 const indexLabel = isSection
                   ? "§"
                   : isNote
@@ -2002,12 +2009,28 @@ export function FormBuilderPage({
                         setSelectedId(item.id);
                       }
                     }}
-                    className={`flex cursor-pointer items-start justify-between gap-4 rounded-lg border px-4 py-3.5 transition-colors ${
+                    className={`relative flex cursor-pointer items-start justify-between gap-4 rounded-lg border px-4 py-3.5 transition-colors ${
+                      isUnderSection ? "ml-6" : ""
+                    } ${
                       isSelected
                         ? "border-slate-900 ring-1 ring-slate-900"
                         : "border-slate-200 hover:border-slate-300"
                     }`}
                   >
+                    {isUnderSection && (
+                      <>
+                        <span
+                          aria-hidden="true"
+                          className={`pointer-events-none absolute -left-3.5 -top-2.5 w-px bg-slate-200 ${
+                            isLastInSection ? "bottom-1/2" : "bottom-0"
+                          }`}
+                        />
+                        <span
+                          aria-hidden="true"
+                          className="pointer-events-none absolute -left-3.5 top-1/2 h-px w-3.5 bg-slate-200"
+                        />
+                      </>
+                    )}
                     <div className="flex items-start gap-3.5">
                       <span className="mt-0.5 w-4 text-center text-[12px] font-medium text-slate-400">
                         {indexLabel}

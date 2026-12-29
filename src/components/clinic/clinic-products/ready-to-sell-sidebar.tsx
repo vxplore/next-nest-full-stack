@@ -15,7 +15,7 @@ export default function ReadyToSellSidebar({
     <aside className="space-y-4">
       <div className="rounded-lg border border-slate-200 bg-white p-4">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="text-[14px] font-semibold text-slate-900">
+          <h2 className="text-[13px] font-semibold text-slate-900">
             Ready to sell?
           </h2>
           <span className="rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
@@ -23,7 +23,7 @@ export default function ReadyToSellSidebar({
           </span>
         </div>
 
-        <ul className="mt-4 space-y-3.5 text-[12px]">
+        <ul className="mt-4 space-y-3.5 text-[11px]">
           <li className="flex items-start gap-2.5">
             <span className="mt-0.5 font-semibold text-emerald-600">✓</span>
             <div>
@@ -106,10 +106,10 @@ export default function ReadyToSellSidebar({
 
       {atAGlance && (
         <div className="rounded-lg border border-slate-200 bg-white p-4">
-          <h3 className="text-[13px] font-semibold text-slate-900">
+          <h3 className="text-[12px] font-semibold text-slate-900">
             At a glance
           </h3>
-          <dl className="mt-3 space-y-2 text-[12px]">
+          <dl className="mt-3 space-y-2 text-[11px]">
             <div className="flex items-center justify-between">
               <dt className="text-slate-500">Active patients</dt>
               <dd className="font-semibold tabular-nums text-slate-900">
