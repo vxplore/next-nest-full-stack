@@ -30,7 +30,7 @@ export default function ProductDetailTabs({
             key={tab.id}
             type="button"
             onClick={() => onChange(tab.id)}
-            className={`relative pb-3 text-[13px] font-medium transition-colors ${
+            className={`relative pb-3 text-[12px] font-medium transition-colors ${
               isActive
                 ? "text-slate-900"
                 : "text-slate-500 hover:text-slate-800"

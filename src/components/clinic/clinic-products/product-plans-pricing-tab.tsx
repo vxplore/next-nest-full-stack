@@ -105,7 +105,7 @@ export function ProductPlansPricingTab({
   return (
     <div className="space-y-5">
       {/* Price lock banner */}
-      <div className="flex items-center gap-2.5 rounded-xl border border-sky-200 bg-sky-50/70 px-4 py-3 text-[13px] text-sky-950">
+      <div className="flex items-center gap-2.5 rounded-xl border border-sky-200 bg-sky-50/70 px-4 py-3 text-[12px] text-sky-950">
         <span
           aria-hidden="true"
           className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-sky-400 text-[11px] font-semibold text-sky-700"
@@ -119,7 +119,7 @@ export function ProductPlansPricingTab({
         </p>
       </div>
 
-      <div className="rounded-lg border border-slate-200 bg-white px-4 py-3 text-[12px] text-slate-600">
+      <div className="rounded-lg border border-slate-200 bg-white px-4 py-3 text-[11px] text-slate-600">
         Course duration, patient price, billing, and storefront visibility are
         saved. Pharmacy costs, margin, active-patient counts, and other payment
         settings are not configured yet.
@@ -129,16 +129,16 @@ export function ProductPlansPricingTab({
       <section className="rounded-xl border border-slate-200 bg-white p-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-[15px] font-semibold text-slate-900">Plans</h2>
-          <p className="text-[12px] text-slate-500">
+          <p className="text-[11px] text-slate-500">
             Card saved at checkout · charged after provider approval and
             pharmacy acceptance
           </p>
         </div>
 
         <div className="mt-4 overflow-x-auto">
-          <table className="w-full min-w-195 border-collapse text-left text-[13px]">
+          <table className="w-full min-w-195 border-collapse text-left text-[12px]">
             <thead>
-              <tr className="border-b border-slate-200 text-[12px] font-medium text-slate-500">
+              <tr className="border-b border-slate-200 text-[11px] font-medium text-slate-500">
                 <th className="py-2.5 pr-4">Course</th>
                 <th className="py-2.5 px-4 text-right">Patient price</th>
                 <th className="py-2.5 px-4 text-right">Per month</th>
@@ -194,7 +194,7 @@ export function ProductPlansPricingTab({
                         setPlanError(null);
                         setEditingPlan({ ...plan });
                       }}
-                      className="h-8 rounded-md border border-slate-300 bg-white px-3 text-[12px] font-medium text-slate-800 hover:bg-slate-50"
+                      className="h-8 rounded-md border border-slate-300 bg-white px-3 text-[11px] font-medium text-slate-800 hover:bg-slate-50"
                     >
                       Edit
                     </button>
@@ -206,13 +206,13 @@ export function ProductPlansPricingTab({
         </div>
 
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-3">
-          <p className="text-[12px] text-slate-500">
+          <p className="text-[11px] text-slate-500">
             Pharmacy costs and patient counts will appear when configured.
           </p>
           <button
             type="button"
             onClick={openNewPlanModal}
-            className="text-[13px] font-medium text-slate-900 hover:underline"
+            className="text-[12px] font-medium text-slate-900 hover:underline"
           >
             + Add plan
           </button>
@@ -242,7 +242,7 @@ export function ProductPlansPricingTab({
             </h3>
 
             <div className="mt-4 grid gap-4 sm:grid-cols-2">
-              <label className="block text-[12px] font-medium text-slate-700">
+              <label className="block text-[11px] font-medium text-slate-700">
                 Course label
                 <input
                   type="text"
@@ -253,11 +253,11 @@ export function ProductPlansPricingTab({
                       courseLabel: e.target.value,
                     })
                   }
-                  className="mt-1 h-9 w-full rounded-md border border-slate-300 px-3 text-[13px] text-slate-900"
+                  className="mt-1 h-9 w-full rounded-md border border-slate-300 px-3 text-[12px] text-slate-900"
                 />
               </label>
 
-              <label className="block text-[12px] font-medium text-slate-700">
+              <label className="block text-[11px] font-medium text-slate-700">
                 Duration (months)
                 <input
                   type="number"
@@ -270,11 +270,11 @@ export function ProductPlansPricingTab({
                       durationMonths: Math.max(1, Number(e.target.value) || 1),
                     })
                   }
-                  className="mt-1 h-9 w-full rounded-md border border-slate-300 px-3 text-[13px] text-slate-900"
+                  className="mt-1 h-9 w-full rounded-md border border-slate-300 px-3 text-[12px] text-slate-900"
                 />
               </label>
 
-              <label className="block text-[12px] font-medium text-slate-700">
+              <label className="block text-[11px] font-medium text-slate-700">
                 Patient price (USD)
                 <input
                   type="number"
@@ -290,11 +290,11 @@ export function ProductPlansPricingTab({
                       ),
                     })
                   }
-                  className="mt-1 h-9 w-full rounded-md border border-slate-300 px-3 text-[13px] text-slate-900"
+                  className="mt-1 h-9 w-full rounded-md border border-slate-300 px-3 text-[12px] text-slate-900"
                 />
               </label>
 
-              <label className="block text-[12px] font-medium text-slate-700">
+              <label className="block text-[11px] font-medium text-slate-700">
                 Billing cadence
                 <select
                   value={editingPlan.billing}
@@ -304,7 +304,7 @@ export function ProductPlansPricingTab({
                       billing: e.target.value as BillingCadence,
                     })
                   }
-                  className="mt-1 h-9 w-full rounded-md border border-slate-300 bg-white px-2.5 text-[13px] text-slate-900"
+                  className="mt-1 h-9 w-full rounded-md border border-slate-300 bg-white px-2.5 text-[12px] text-slate-900"
                 >
                   <option value="MONTHLY_SUBSCRIPTION">
                     Monthly subscription
@@ -318,7 +318,7 @@ export function ProductPlansPricingTab({
                 </select>
               </label>
 
-              <label className="flex items-center gap-2 text-[12px] font-medium text-slate-700 sm:col-span-2">
+              <label className="flex items-center gap-2 text-[11px] font-medium text-slate-700 sm:col-span-2">
                 <input
                   type="checkbox"
                   checked={editingPlan.visibleOnStorefront}
@@ -335,7 +335,7 @@ export function ProductPlansPricingTab({
             </div>
 
             {planError && (
-              <p role="alert" className="mt-3 text-[12px] text-rose-700">
+              <p role="alert" className="mt-3 text-[11px] text-rose-700">
                 {planError}
               </p>
             )}
@@ -348,14 +348,14 @@ export function ProductPlansPricingTab({
                   setIsCreating(false);
                   setPlanError(null);
                 }}
-                className="h-9 rounded-md border border-slate-300 bg-white px-4 text-[13px] font-medium text-slate-700 hover:bg-slate-50"
+                className="h-9 rounded-md border border-slate-300 bg-white px-4 text-[12px] font-medium text-slate-700 hover:bg-slate-50"
               >
                 Cancel
               </button>
               <button
                 type="button"
                 onClick={() => handleSavePlan(editingPlan)}
-                className="h-9 rounded-md bg-slate-900 px-4 text-[13px] font-medium text-white hover:bg-slate-800"
+                className="h-9 rounded-md bg-slate-900 px-4 text-[12px] font-medium text-white hover:bg-slate-800"
               >
                 Save plan
               </button>

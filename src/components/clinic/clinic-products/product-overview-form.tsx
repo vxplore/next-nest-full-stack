@@ -54,13 +54,13 @@ export default function ProductOverviewForm({
 
   return (
     <div className="rounded-lg border border-slate-200 bg-white p-6">
-      <h2 className="text-[14px] font-semibold text-slate-900">Basics</h2>
+      <h2 className="text-[13px] font-semibold text-slate-900">Basics</h2>
 
       <div className="mt-4 space-y-5">
         <div>
           <label
             htmlFor="product-name"
-            className="block text-[12px] font-medium text-slate-700"
+            className="block text-[11px] font-medium text-slate-700"
           >
             Product name <span className="text-rose-500">*</span>
           </label>
@@ -70,7 +70,7 @@ export default function ProductOverviewForm({
             value={value.name}
             onChange={(e) => onChange({ ...value, name: e.target.value })}
             placeholder="e.g. Tirzepatide Weight Loss Program"
-            className="mt-1.5 h-9 w-full rounded-md border border-slate-300 px-3 text-[13px] text-slate-900 focus:border-slate-500 focus:outline-none"
+            className="mt-1.5 h-9 w-full rounded-md border border-slate-300 px-3 text-[12px] text-slate-900 focus:border-slate-500 focus:outline-none"
           />
         </div>
 
@@ -78,7 +78,7 @@ export default function ProductOverviewForm({
           <div>
             <label
               htmlFor="therapy-category"
-              className="block text-[12px] font-medium text-slate-700"
+              className="block text-[11px] font-medium text-slate-700"
             >
               Therapy category <span className="text-rose-500">*</span>
             </label>
@@ -95,7 +95,7 @@ export default function ProductOverviewForm({
                     )?.name ?? "",
                 })
               }
-              className="mt-1.5 h-9 w-full rounded-md border border-slate-300 bg-white px-3 text-[13px] text-slate-900 focus:border-slate-500 focus:outline-none"
+              className="mt-1.5 h-9 w-full rounded-md border border-slate-300 bg-white px-3 text-[12px] text-slate-900 focus:border-slate-500 focus:outline-none"
             >
               <option value="" disabled>
                 {categories.length
@@ -113,7 +113,7 @@ export default function ProductOverviewForm({
           <div>
             <label
               htmlFor="internal-sku"
-              className="block text-[12px] font-medium text-slate-700"
+              className="block text-[11px] font-medium text-slate-700"
             >
               Internal SKU
             </label>
@@ -123,7 +123,7 @@ export default function ProductOverviewForm({
               value={value.sku}
               onChange={(e) => onChange({ ...value, sku: e.target.value })}
               placeholder="e.g. WS-TIRZ"
-              className="mt-1.5 h-9 w-full rounded-md border border-slate-300 px-3 text-[13px] text-slate-900 focus:border-slate-500 focus:outline-none"
+              className="mt-1.5 h-9 w-full rounded-md border border-slate-300 px-3 text-[12px] text-slate-900 focus:border-slate-500 focus:outline-none"
             />
           </div>
         </div>
@@ -131,7 +131,7 @@ export default function ProductOverviewForm({
         <div>
           <label
             htmlFor="short-description"
-            className="block text-[12px] font-medium text-slate-700"
+            className="block text-[11px] font-medium text-slate-700"
           >
             Short description
           </label>
@@ -144,7 +144,7 @@ export default function ProductOverviewForm({
               onChange({ ...value, shortDescription: e.target.value })
             }
             placeholder="Describe the program, check-ins, and dosing cadence."
-            className="mt-1.5 w-full rounded-md border border-slate-300 p-3 text-[13px] text-slate-900 focus:border-slate-500 focus:outline-none"
+            className="mt-1.5 w-full rounded-md border border-slate-300 p-3 text-[12px] text-slate-900 focus:border-slate-500 focus:outline-none"
           />
           <p className="mt-1 text-[11px] text-slate-500">
             Shown on the storefront card and checkout. 140 characters max.
@@ -152,7 +152,7 @@ export default function ProductOverviewForm({
         </div>
 
         <div>
-          <div className="text-[12px] font-medium text-slate-700">Tags</div>
+          <div className="text-[11px] font-medium text-slate-700">Tags</div>
           <div className="mt-2 flex flex-wrap items-center gap-2">
             {value.tags.map((tag) => (
               <button
@@ -160,7 +160,7 @@ export default function ProductOverviewForm({
                 type="button"
                 onClick={() => removeTag(tag)}
                 title="Remove tag"
-                className="inline-flex items-center gap-1 rounded-full border border-slate-300 bg-white px-3 py-1 text-[12px] font-medium text-slate-800 hover:bg-slate-50"
+                className="inline-flex items-center gap-1 rounded-full border border-slate-300 bg-white px-3 py-1 text-[11px] font-medium text-slate-800 hover:bg-slate-50"
               >
                 <span className="text-emerald-600">✓</span>
                 <span>{tag}</span>
@@ -184,13 +184,13 @@ export default function ProductOverviewForm({
                   }
                 }}
                 placeholder="Tag name"
-                className="h-7 w-28 rounded-full border border-slate-400 px-3 text-[12px] text-slate-900 focus:outline-none"
+                className="h-7 w-28 rounded-full border border-slate-400 px-3 text-[11px] text-slate-900 focus:outline-none"
               />
             ) : (
               <button
                 type="button"
                 onClick={() => setAddingTag(true)}
-                className="rounded-full border border-slate-300 bg-white px-3 py-1 text-[12px] font-medium text-slate-700 hover:bg-slate-50"
+                className="rounded-full border border-slate-300 bg-white px-3 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50"
               >
                 + Add tag
               </button>
@@ -199,8 +199,8 @@ export default function ProductOverviewForm({
         </div>
 
         <div className="border-t border-slate-100 pt-5">
-          <div className="text-[13px] font-semibold text-slate-900">Status</div>
-          <div className="mt-3 text-[12px] font-medium text-slate-700">
+          <div className="text-[12px] font-semibold text-slate-900">Status</div>
+          <div className="mt-3 text-[11px] font-medium text-slate-700">
             Product status
           </div>
 
@@ -224,7 +224,7 @@ export default function ProductOverviewForm({
                     className="mt-0.5 accent-slate-900"
                   />
                   <div>
-                    <div className="text-[13px] font-semibold text-slate-900">
+                    <div className="text-[12px] font-semibold text-slate-900">
                       {opt.title}
                     </div>
                     <div className="mt-0.5 text-[11px] text-slate-500">
