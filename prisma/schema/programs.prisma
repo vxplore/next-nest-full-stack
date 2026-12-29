@@ -4,7 +4,7 @@
 
 model program_category {
   id   Int    @id @default(autoincrement())
-  uid  String @unique @default(uuid())
+  uid  String @unique @default(nanoid(8))
   code String @unique
   name String
 
@@ -24,7 +24,7 @@ model program_category {
 
 model program {
   id  Int    @id @default(autoincrement())
-  uid String @unique @default(uuid())
+  uid String @unique @default(nanoid(8))
 
   central_account_uid String?
   central_account     central_account? @relation(fields: [central_account_uid], references: [uid], onDelete: Restrict)
@@ -62,7 +62,7 @@ model program {
 
 model program_version {
   id  Int    @id @default(autoincrement())
-  uid String @unique @default(uuid())
+  uid String @unique @default(nanoid(8))
 
   central_account_uid String?
   central_account     central_account? @relation(fields: [central_account_uid], references: [uid], onDelete: Restrict)

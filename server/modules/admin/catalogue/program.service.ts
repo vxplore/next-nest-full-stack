@@ -195,43 +195,50 @@ export class ProgramService {
 
     const status = dto.status ?? ProgramStatus.ACTIVE;
 
-    return this.prisma.$transaction(async (transaction) => {
-      const program = await transaction.program.create({
-        data: {
-          owner_type: "PLATFORM",
-          program_category_uid: category.uid,
-          name: dto.name,
-          status,
-          created_by: admin.uid,
-          created_by_user_type: CreatedByUserType.SUPER_ADMIN,
-          versions: {
-            create: {
-              version_no: 1,
-              status: status === ProgramStatus.DRAFT ? "DRAFT" : "PUBLISHED",
-              created_by: admin.uid,
-              created_by_user_type: CreatedByUserType.SUPER_ADMIN,
+    return withUidRetry(() =>
+      this.prisma.$transaction(async (transaction) => {
+        const programUid = createUid();
+        const versionUid = createUid();
+
+        const program = await transaction.program.create({
+          data: {
+            uid: programUid,
+            owner_type: "PLATFORM",
+            program_category_uid: category.uid,
+            name: dto.name,
+            status,
+            created_by: admin.uid,
+            created_by_user_type: CreatedByUserType.SUPER_ADMIN,
+            versions: {
+              create: {
+                uid: versionUid,
+                version_no: 1,
+                status: status === ProgramStatus.DRAFT ? "DRAFT" : "PUBLISHED",
+                created_by: admin.uid,
+                created_by_user_type: CreatedByUserType.SUPER_ADMIN,
+              },
             },
           },
-        },
-        select: {
-          uid: true,
-          name: true,
-          status: true,
-          program_category: { select: { uid: true, name: true } },
-          versions: {
-            select: { uid: true, version_no: true, status: true },
+          select: {
+            uid: true,
+            name: true,
+            status: true,
+            program_category: { select: { uid: true, name: true } },
+            versions: {
+              select: { uid: true, version_no: true, status: true },
+            },
           },
-        },
-      });
+        });
 
-      return {
-        uid: program.uid,
-        name: program.name,
-        category: program.program_category,
-        status: program.status,
-        version: program.versions[0],
-      };
-    });
+        return {
+          uid: program.uid,
+          name: program.name,
+          category: program.program_category,
+          status: program.status,
+          version: program.versions[0],
+        };
+      }),
+    );
   }
 
   async updateProgram(
