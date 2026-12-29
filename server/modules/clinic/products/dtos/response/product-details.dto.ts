@@ -26,6 +26,54 @@ export class ProductDetailsDto {
   status!: "LIVE" | "INVITE_ONLY" | "DRAFT";
 }
 
+export class ProductEditorPlanDto {
+  @ApiProperty()
+  id!: string;
+
+  @ApiProperty()
+  courseLabel!: string;
+
+  @ApiProperty()
+  durationMonths!: number;
+
+  @ApiProperty()
+  patientPriceCents!: number;
+
+  @ApiProperty({
+    enum: ["MONTHLY_SUBSCRIPTION", "UPFRONT_3_MONTHS", "UPFRONT_6_MONTHS"],
+  })
+  billing!: "MONTHLY_SUBSCRIPTION" | "UPFRONT_3_MONTHS" | "UPFRONT_6_MONTHS";
+
+  @ApiProperty()
+  billingLabel!: string;
+
+  @ApiProperty()
+  visibleOnStorefront!: boolean;
+
+  @ApiProperty({ nullable: true })
+  estPharmacyCostCents!: number | null;
+
+  @ApiProperty({ nullable: true })
+  shippingCostCents!: number | null;
+
+  @ApiProperty({ nullable: true })
+  marginDollars!: number | null;
+
+  @ApiProperty({ nullable: true })
+  marginPercent!: number | null;
+
+  @ApiProperty({ nullable: true })
+  activePatients!: number | null;
+}
+
+export class ProductEditorDetailsDto extends ProductDetailsDto {
+  @ApiProperty()
+  updatedMeta!: string;
+
+  @ApiProperty({ type: [ProductEditorPlanDto] })
+  plansPricing!: { plans: ProductEditorPlanDto[] };
+}
+
 export class ProductCategoryDto {
   @ApiProperty()
   uid!: string;

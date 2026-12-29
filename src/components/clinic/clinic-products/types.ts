@@ -129,7 +129,7 @@ export type ProductPlanInput = Pick<
   | "patientPriceCents"
   | "billing"
   | "visibleOnStorefront"
->;
+> & { id?: string };
 
 export type ProductPlansPricingState = {
   plans: ProductPlan[];

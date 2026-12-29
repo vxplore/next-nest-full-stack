@@ -18,10 +18,15 @@ import { createUid, withUidRetry } from "../../../common/uid";
 import { PrismaService } from "../../prisma/prisma.service";
 import type { ClinicRequest } from "../auth/clinic-access.guard";
 import type {
+  CreateProductPlanDto,
   CreateProductDto,
   ListProductsQueryDto,
+  UpdateProductDto,
 } from "./dtos/request/create-product.dto";
-import { ProductDetailsDto } from "./dtos/response/product-details.dto";
+import {
+  ProductDetailsDto,
+  ProductEditorDetailsDto,
+} from "./dtos/response/product-details.dto";
 
 type ClinicUser = NonNullable<ClinicRequest["clinicUser"]>;
 
@@ -88,6 +93,39 @@ function clinicCanView(record: ClinicProductRecord, user: ClinicUser): boolean {
   );
 }
 
+function billingCadence(
+  intervalValue: number | null,
+  intervalUnit: DurationUnit | null,
+): CreateProductPlanDto["billing"] {
+  if (intervalUnit === DurationUnit.MONTH && intervalValue === 3) {
+    return "UPFRONT_3_MONTHS";
+  }
+  if (intervalUnit === DurationUnit.MONTH && intervalValue === 6) {
+    return "UPFRONT_6_MONTHS";
+  }
+  return "MONTHLY_SUBSCRIPTION";
+}
+
+function billingLabel(billing: CreateProductPlanDto["billing"]): string {
+  if (billing === "UPFRONT_3_MONTHS") return "Upfront, renews every 3 months";
+  if (billing === "UPFRONT_6_MONTHS") return "Upfront, renews every 6 months";
+  return "Monthly subscription";
+}
+
+function durationInMonths(value: number, unit: DurationUnit): number {
+  if (unit === DurationUnit.YEAR) return value * 12;
+  if (unit === DurationUnit.WEEK)
+    return Math.max(1, Math.ceil((value * 7) / 30));
+  if (unit === DurationUnit.DAY) return Math.max(1, Math.ceil(value / 30));
+  return value;
+}
+
+function chargeIntervalFor(billing: CreateProductPlanDto["billing"]): number {
+  if (billing === "UPFRONT_3_MONTHS") return 3;
+  if (billing === "UPFRONT_6_MONTHS") return 6;
+  return 1;
+}
+
 @Injectable()
 export class ProductsService {
   constructor(private readonly prisma: PrismaService) {}
@@ -118,6 +156,294 @@ export class ProductsService {
       // TODO: Return the clinic promo-code count when that model is implemented.
       promoCodes: 0,
     };
+  }
+
+  private hasInvalidPlans(plans: CreateProductPlanDto[]): boolean {
+    return (
+      plans.length > 20 ||
+      plans.some(
+        (plan) =>
+          !plan.courseLabel.trim() ||
+          !Number.isInteger(plan.durationMonths) ||
+          plan.durationMonths < 1 ||
+          plan.durationMonths > 120 ||
+          !Number.isInteger(plan.patientPriceCents) ||
+          plan.patientPriceCents < 1 ||
+          plan.patientPriceCents > 999_999_999_999,
+      )
+    );
+  }
+
+  async get(id: string, user: ClinicUser) {
+    const record = await this.prisma.center_program.findFirst({
+      where: { uid: id, center_uid: user.centerUid, status: Status.ACTIVE },
+      include: CENTER_PROGRAM_INCLUDE,
+    });
+    if (!record || !clinicCanView(record, user)) {
+      throw new NotFoundException("Product not found.");
+    }
+
+    return this.toEditorDetails(record);
+  }
+
+  private async savePlans(
+    transaction: Prisma.TransactionClient,
+    record: ClinicProductRecord,
+    plans: CreateProductPlanDto[],
+    user: ClinicUser,
+  ) {
+    if (this.hasInvalidPlans(plans)) {
+      throw new BadRequestException(
+        "Each plan needs a course label, duration, and patient price.",
+      );
+    }
+
+    const existingPlans = new Map(record.plans.map((plan) => [plan.uid, plan]));
+    const seenIds = new Set<string>();
+    const actor = {
+      created_by: user.uid,
+      created_by_user_type: CreatedByUserType.ORGANIZATION_USER,
+    };
+    const effectiveFrom = new Date();
+
+    for (const plan of plans) {
+      if (plan.id && seenIds.has(plan.id)) {
+        throw new BadRequestException("A plan was included more than once.");
+      }
+      if (plan.id) seenIds.add(plan.id);
+
+      const existing = plan.id ? existingPlans.get(plan.id) : undefined;
+      if (plan.id && !existing) {
+        if (plan.id.startsWith("plan-")) {
+          throw new BadRequestException(
+            "New plans must not include an existing plan identifier.",
+          );
+        }
+        throw new BadRequestException("Plan does not belong to this product.");
+      }
+
+      if (!existing) {
+        const created = await transaction.center_program_plan.create({
+          data: {
+            uid: createUid(),
+            central_account_uid: user.centralAccountUid,
+            organization_uid: user.organizationUid,
+            center_uid: user.centerUid,
+            center_program_uid: record.uid,
+            name: plan.courseLabel.trim(),
+            status: Status.ACTIVE,
+            ...actor,
+          },
+          select: { uid: true },
+        });
+        await this.createPlanVersion(
+          transaction,
+          created.uid,
+          plan,
+          user,
+          1,
+          effectiveFrom,
+        );
+        continue;
+      }
+
+      if (existing.name !== plan.courseLabel.trim()) {
+        await transaction.center_program_plan.update({
+          where: { uid: existing.uid },
+          data: {
+            name: plan.courseLabel.trim(),
+            updated_by: user.uid,
+            updated_by_user_type: CreatedByUserType.ORGANIZATION_USER,
+          },
+        });
+      }
+
+      const currentVersion = existing.versions[0];
+      const chargeInterval = chargeIntervalFor(plan.billing);
+      const termsChanged =
+        !currentVersion ||
+        currentVersion.course_duration_unit !== DurationUnit.MONTH ||
+        currentVersion.course_duration_value !== plan.durationMonths ||
+        Math.round(Number(currentVersion.amount_per_charge) * 100) !==
+          plan.patientPriceCents ||
+        currentVersion.billing_type !== ProgramPlanBillingType.RECURRING ||
+        currentVersion.charge_interval_unit !== DurationUnit.MONTH ||
+        currentVersion.charge_interval_value !== chargeInterval ||
+        currentVersion.visible_on_storefront !== plan.visibleOnStorefront;
+      if (!termsChanged) continue;
+
+      const latestVersion =
+        await transaction.center_program_plan_version.findFirst({
+          where: { center_program_plan_uid: existing.uid },
+          orderBy: { version_no: "desc" },
+          select: { version_no: true },
+        });
+      const versionNo = (latestVersion?.version_no ?? 0) + 1;
+      const nextEffectiveFrom = currentVersion
+        ? new Date(
+            Math.max(
+              effectiveFrom.getTime(),
+              currentVersion.effective_from.getTime() + 1,
+            ),
+          )
+        : effectiveFrom;
+
+      if (currentVersion && !currentVersion.effective_to) {
+        await transaction.center_program_plan_version.update({
+          where: { uid: currentVersion.uid },
+          data: {
+            effective_to: nextEffectiveFrom,
+            updated_by: user.uid,
+            updated_by_user_type: CreatedByUserType.ORGANIZATION_USER,
+          },
+        });
+      }
+
+      await this.createPlanVersion(
+        transaction,
+        existing.uid,
+        plan,
+        user,
+        versionNo,
+        nextEffectiveFrom,
+      );
+    }
+
+    const removedPlanIds = [...existingPlans.keys()].filter(
+      (planId) => !seenIds.has(planId),
+    );
+    if (removedPlanIds.length > 0) {
+      await transaction.center_program_plan.updateMany({
+        where: {
+          uid: { in: removedPlanIds },
+          center_program_uid: record.uid,
+        },
+        data: {
+          status: Status.INACTIVE,
+          updated_by: user.uid,
+          updated_by_user_type: CreatedByUserType.ORGANIZATION_USER,
+        },
+      });
+    }
+  }
+
+  private async createPlanVersion(
+    transaction: Prisma.TransactionClient,
+    planUid: string,
+    plan: CreateProductPlanDto,
+    user: ClinicUser,
+    versionNo: number,
+    effectiveFrom: Date,
+  ) {
+    await transaction.center_program_plan_version.create({
+      data: {
+        uid: createUid(),
+        central_account_uid: user.centralAccountUid,
+        organization_uid: user.organizationUid,
+        center_uid: user.centerUid,
+        center_program_plan_uid: planUid,
+        version_no: versionNo,
+        course_duration_value: plan.durationMonths,
+        course_duration_unit: DurationUnit.MONTH,
+        amount_per_charge: (plan.patientPriceCents / 100).toFixed(2),
+        currency: "USD",
+        billing_type: ProgramPlanBillingType.RECURRING,
+        charge_interval_value: chargeIntervalFor(plan.billing),
+        charge_interval_unit: DurationUnit.MONTH,
+        visible_on_storefront: plan.visibleOnStorefront,
+        status: ProgramVersionStatus.PUBLISHED,
+        effective_from: effectiveFrom,
+        created_by: user.uid,
+        created_by_user_type: CreatedByUserType.ORGANIZATION_USER,
+      },
+    });
+  }
+
+  async update(id: string, dto: UpdateProductDto, user: ClinicUser) {
+    if (dto.plans !== undefined && this.hasInvalidPlans(dto.plans)) {
+      throw new BadRequestException(
+        "Each plan needs a course label, duration, and patient price.",
+      );
+    }
+    if (dto.name !== undefined && !dto.name.trim()) {
+      throw new BadRequestException("Product name is required.");
+    }
+    if (dto.categoryUid !== undefined && !dto.categoryUid.trim()) {
+      throw new BadRequestException("Product category is required.");
+    }
+
+    await withUidRetry(() =>
+      this.prisma.$transaction(async (transaction) => {
+        const record = await transaction.center_program.findFirst({
+          where: { uid: id, center_uid: user.centerUid, status: Status.ACTIVE },
+          include: CENTER_PROGRAM_INCLUDE,
+        });
+        if (!record || !clinicCanView(record, user)) {
+          throw new NotFoundException("Product not found.");
+        }
+
+        const data: Prisma.center_programUpdateInput = {
+          updated_by: user.uid,
+          updated_by_user_type: CreatedByUserType.ORGANIZATION_USER,
+        };
+        if (dto.name !== undefined) data.name = dto.name.trim();
+        if (dto.categoryUid !== undefined) {
+          const category = await transaction.program_category.findFirst({
+            where: { uid: dto.categoryUid.trim(), status: Status.ACTIVE },
+            select: { uid: true },
+          });
+          if (!category) {
+            throw new NotFoundException("Active program category not found.");
+          }
+          data.program_category = { connect: { uid: category.uid } };
+        }
+        if (dto.sku !== undefined) {
+          const sku = dto.sku.trim() || null;
+          if (
+            sku &&
+            (await transaction.center_program.findFirst({
+              where: {
+                center_uid: user.centerUid,
+                internal_sku: sku,
+                uid: { not: record.uid },
+              },
+              select: { id: true },
+            }))
+          ) {
+            throw new BadRequestException(
+              "Internal SKU is already in use at this clinic.",
+            );
+          }
+          data.internal_sku = sku;
+        }
+        if (dto.shortDescription !== undefined) {
+          data.short_description = dto.shortDescription.trim() || null;
+        }
+        if (dto.tags !== undefined) {
+          data.tags = [
+            ...new Set(dto.tags.map((tag) => tag.trim()).filter(Boolean)),
+          ];
+        }
+        if (dto.status !== undefined) {
+          data.product_status =
+            dto.status === "LIVE"
+              ? CenterProgramProductStatus.LIVE
+              : dto.status === "INVITE_ONLY"
+                ? CenterProgramProductStatus.INVITE_ONLY
+                : CenterProgramProductStatus.DRAFT;
+        }
+        await transaction.center_program.update({
+          where: { uid: record.uid },
+          data,
+        });
+
+        if (dto.plans !== undefined) {
+          await this.savePlans(transaction, record, dto.plans, user);
+        }
+      }),
+    );
+
+    return this.get(id, user);
   }
 
   async list(query: ListProductsQueryDto, user: ClinicUser) {
@@ -189,24 +515,11 @@ export class ProductsService {
   async create(dto: CreateProductDto, user: ClinicUser) {
     const name = dto.name.trim();
     const categoryUid = dto.categoryUid.trim();
-    const plans = dto.plans ?? [];
     if (!name || !categoryUid) {
       throw new BadRequestException("Product name and category are required.");
     }
-    if (
-      plans.length > 20 ||
-      plans.some(
-        (plan) =>
-          !plan.courseLabel.trim() ||
-          !Number.isInteger(plan.durationMonths) ||
-          plan.durationMonths < 1 ||
-          plan.durationMonths > 120 ||
-          plan.durationMonths > 120 ||
-          !Number.isInteger(plan.patientPriceCents) ||
-          plan.patientPriceCents < 1 ||
-          plan.patientPriceCents > 999_999_999_999,
-      )
-    ) {
+    const plans = dto.plans ?? [];
+    if (this.hasInvalidPlans(plans)) {
       throw new BadRequestException(
         "Each plan needs a course label, duration, and patient price.",
       );
@@ -350,6 +663,61 @@ export class ProductsService {
         } satisfies ProductDetailsDto;
       }),
     );
+  }
+
+  private toEditorDetails(
+    record: ClinicProductRecord,
+  ): ProductEditorDetailsDto {
+    const program = record.program_version.program;
+    const plans = record.plans.flatMap((plan) => {
+      const version = plan.versions[0];
+      if (!version) return [];
+
+      const billing = billingCadence(
+        version.charge_interval_value,
+        version.charge_interval_unit,
+      );
+      const durationMonths = durationInMonths(
+        version.course_duration_value,
+        version.course_duration_unit,
+      );
+      const patientPriceCents = Math.round(
+        Number(version.amount_per_charge) * 100,
+      );
+      return [
+        {
+          id: plan.uid,
+          courseLabel: plan.name,
+          durationMonths,
+          patientPriceCents,
+          perMonthCents: Math.round(patientPriceCents / durationMonths),
+          billing,
+          billingLabel: billingLabel(billing),
+          visibleOnStorefront: version.visible_on_storefront,
+          estPharmacyCostCents: null,
+          shippingCostCents: null,
+          marginDollars: null,
+          marginPercent: null,
+          activePatients: null,
+        },
+      ];
+    });
+
+    return {
+      id: record.uid,
+      name: record.name,
+      categoryUid: record.program_category_uid ?? program.program_category_uid,
+      categoryLabel:
+        record.program_category?.name ??
+        program.program_category?.name ??
+        "Uncategorized",
+      sku: record.internal_sku ?? "",
+      shortDescription: record.short_description ?? "",
+      tags: record.tags,
+      status: storefrontStatus(record),
+      updatedMeta: record.updated_at.toISOString(),
+      plansPricing: { plans },
+    };
   }
 
   private toRow(record: ClinicProductRecord) {

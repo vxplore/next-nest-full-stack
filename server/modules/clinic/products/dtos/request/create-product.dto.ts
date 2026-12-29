@@ -1,12 +1,13 @@
 import { Type } from "class-transformer";
+import { PartialType } from "@nestjs/swagger";
 import {
   ArrayMaxSize,
   IsArray,
+  IsBoolean,
   IsIn,
   IsInt,
   IsOptional,
   IsString,
-  IsBoolean,
   Max,
   MaxLength,
   Min,
@@ -78,6 +79,11 @@ export class CreateProductDto {
 }
 
 export class CreateProductPlanDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  id?: string;
+
   @IsString()
   @MinLength(1)
   @MaxLength(80)
@@ -101,6 +107,8 @@ export class CreateProductPlanDto {
   @IsBoolean()
   visibleOnStorefront!: boolean;
 }
+
+export class UpdateProductDto extends PartialType(CreateProductDto) {}
 
 export class ListProductsQueryDto {
   @IsOptional()

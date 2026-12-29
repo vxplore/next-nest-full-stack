@@ -31,14 +31,16 @@ const EMPTY_PRODUCT: ProductDetail = {
 type ProductEditorPageProps = {
   mode: "create" | "edit";
   productId?: string;
+  initialTab?: ProductDetailTab;
 };
 
 export default function ProductEditorPage({
   mode,
   productId,
+  initialTab = "overview",
 }: ProductEditorPageProps) {
   const router = useRouter();
-  const [activeTab, setActiveTab] = useState<ProductDetailTab>("overview");
+  const [activeTab, setActiveTab] = useState<ProductDetailTab>(initialTab);
   const [form, setForm] = useState<ProductDetail>(EMPTY_PRODUCT);
   const [loading, setLoading] = useState(mode === "edit");
   const [saving, setSaving] = useState(false);
@@ -103,67 +105,99 @@ export default function ProductEditorPage({
     return () => controller.abort();
   }, [mode, productId]);
 
-  async function handleSave() {
+  function productPayload() {
+    return {
+      name: form.name.trim(),
+      categoryUid: form.categoryUid,
+      sku: form.sku.trim(),
+      shortDescription: form.shortDescription.trim(),
+      tags: form.tags,
+      status: form.status,
+      plans: form.plansPricing.plans.map(
+        ({
+          id,
+          courseLabel,
+          durationMonths,
+          patientPriceCents,
+          billing,
+          visibleOnStorefront,
+        }) => ({
+          id,
+          courseLabel,
+          durationMonths,
+          patientPriceCents,
+          billing,
+          visibleOnStorefront,
+        }),
+      ),
+    };
+  }
+
+  function validateForm() {
     if (!form.name.trim() || !form.categoryUid) {
       setError("Product name and category are required.");
-      return;
+      return false;
     }
     if (
       form.plansPricing.plans.some(
         (plan) =>
           !plan.courseLabel.trim() ||
+          !Number.isInteger(plan.durationMonths) ||
           plan.durationMonths < 1 ||
           plan.durationMonths > 120 ||
+          !Number.isInteger(plan.patientPriceCents) ||
           plan.patientPriceCents < 1 ||
           plan.patientPriceCents > 999_999_999_999,
       )
     ) {
       setError("Each plan needs a course label, duration, and patient price.");
-      return;
+      return false;
     }
+    return true;
+  }
+
+  async function saveProduct() {
+    if (mode === "create") return createProduct(productPayload());
+    if (!productId) throw new Error("Product identifier is missing.");
+    return updateProduct(productId, productPayload());
+  }
+
+  async function handleSave() {
+    if (!validateForm()) return;
 
     setSaving(true);
     setError(null);
     setNotice(null);
 
     try {
+      const savedProduct = await saveProduct();
       if (mode === "create") {
-        await createProduct({
-          name: form.name.trim(),
-          categoryUid: form.categoryUid,
-          sku: form.sku.trim(),
-          shortDescription: form.shortDescription.trim(),
-          tags: form.tags,
-          status: form.status,
-          plans: form.plansPricing.plans.map(
-            ({
-              courseLabel,
-              durationMonths,
-              patientPriceCents,
-              billing,
-              visibleOnStorefront,
-            }) => ({
-              courseLabel,
-              durationMonths,
-              patientPriceCents,
-              billing,
-              visibleOnStorefront,
-            }),
-          ),
-        });
         router.replace("/clinic/products");
-      } else if (productId) {
-        const updated = await updateProduct(productId, {
-          name: form.name.trim(),
-          categoryUid: form.categoryUid,
-          sku: form.sku.trim(),
-          shortDescription: form.shortDescription.trim(),
-          tags: form.tags,
-          status: form.status,
-        });
-        setForm(updated);
+      } else {
+        setForm(savedProduct);
         setNotice("Changes saved.");
       }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to save product.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleSaveAndNext() {
+    if (mode !== "create" || !validateForm()) return;
+
+    setSaving(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const product = await saveProduct();
+      if (!product.id) {
+        throw new Error("The product was created without an identifier.");
+      }
+      router.replace(
+        `/clinic/products/${encodeURIComponent(product.id)}?tab=plans_pricing`,
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to save product.");
     } finally {
@@ -275,6 +309,24 @@ export default function ProductEditorPage({
                 {activeTab.replace("_", " ")}
               </span>{" "}
               after saving the product basics.
+            </div>
+          )}
+
+          {mode === "create" && activeTab === "overview" && (
+            <div className="flex justify-end border-t border-slate-200 pt-4">
+              <button
+                type="button"
+                onClick={handleSaveAndNext}
+                disabled={
+                  saving ||
+                  loading ||
+                  categoriesLoading ||
+                  categories.length === 0
+                }
+                className="h-9 rounded-md bg-slate-900 px-4 text-[13px] font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+              >
+                {saving ? "Saving…" : "Save and Next"}
+              </button>
             </div>
           )}
         </div>

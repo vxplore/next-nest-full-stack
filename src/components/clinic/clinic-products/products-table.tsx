@@ -11,6 +11,7 @@ type ProductsTableProps = {
   total: number;
   totalPages: number;
   onPageChange: (page: number) => void;
+  onEdit: (productId: string) => void;
 };
 
 const storefrontStyles: Record<
@@ -51,6 +52,7 @@ export default function ProductsTable({
   total,
   totalPages,
   onPageChange,
+  onEdit,
 }: ProductsTableProps) {
   const start = total === 0 ? 0 : (page - 1) * limit + 1;
   const end = Math.min(page * limit, total);
@@ -67,6 +69,7 @@ export default function ProductsTable({
               <th className="px-4 py-3">Storefront</th>
               <th className="px-4 py-3 text-right">Active patients</th>
               <th className="px-4 py-3">Readiness</th>
+              <th className="px-4 py-3 text-right">Actions</th>
             </tr>
           </thead>
 
@@ -74,7 +77,7 @@ export default function ProductsTable({
             {loading ? (
               <tr>
                 <td
-                  colSpan={6}
+                  colSpan={7}
                   className="px-4 py-10 text-center text-slate-500"
                 >
                   Loading products...
@@ -83,7 +86,7 @@ export default function ProductsTable({
             ) : error ? (
               <tr>
                 <td
-                  colSpan={6}
+                  colSpan={7}
                   className="px-4 py-10 text-center text-rose-600"
                 >
                   {error}
@@ -92,7 +95,7 @@ export default function ProductsTable({
             ) : rows.length === 0 ? (
               <tr>
                 <td
-                  colSpan={6}
+                  colSpan={7}
                   className="px-4 py-10 text-center text-slate-500"
                 >
                   No products match your current filters.
@@ -136,6 +139,16 @@ export default function ProductsTable({
                       >
                         {row.readinessLabel}
                       </span>
+                    </td>
+                    <td className="px-4 py-3.5 text-right align-top">
+                      <button
+                        type="button"
+                        onClick={() => onEdit(row.id)}
+                        aria-label={`Edit ${row.name}`}
+                        className="h-8 rounded-md border border-slate-300 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                      >
+                        Edit
+                      </button>
                     </td>
                   </tr>
                 );

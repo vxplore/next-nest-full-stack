@@ -2,6 +2,8 @@ import {
   Body,
   Controller,
   Get,
+  Param,
+  Patch,
   Post,
   Query,
   Req,
@@ -21,10 +23,12 @@ import type { ClinicRequest } from "../auth/clinic-access.guard";
 import {
   CreateProductDto,
   ListProductsQueryDto,
+  UpdateProductDto,
 } from "./dtos/request/create-product.dto";
 import {
   ProductCategoryDto,
   ProductDetailsDto,
+  ProductEditorDetailsDto,
   ProductListResponseDto,
   ProductTabCountsDto,
 } from "./dtos/response/product-details.dto";
@@ -75,6 +79,13 @@ export class ProductsController {
     return apiSuccess(await this.products.list(query, this.user(request)));
   }
 
+  @Get(":id")
+  @ApiOperation({ summary: "Get a clinic product for editing" })
+  @ApiOkResponse({ type: ProductEditorDetailsDto })
+  async get(@Param("id") id: string, @Req() request: ClinicRequest) {
+    return apiSuccess(await this.products.get(id, this.user(request)));
+  }
+
   @Post()
   @ApiOperation({ summary: "Create a product for the current clinic" })
   @ApiCreatedResponse({ type: ProductDetailsDto })
@@ -82,6 +93,20 @@ export class ProductsController {
     return apiSuccess(
       await this.products.create(body, this.user(request)),
       "Product created",
+    );
+  }
+
+  @Patch(":id")
+  @ApiOperation({ summary: "Update a clinic product and its plans" })
+  @ApiOkResponse({ type: ProductEditorDetailsDto })
+  async update(
+    @Param("id") id: string,
+    @Body() body: UpdateProductDto,
+    @Req() request: ClinicRequest,
+  ) {
+    return apiSuccess(
+      await this.products.update(id, body, this.user(request)),
+      "Product updated",
     );
   }
 }

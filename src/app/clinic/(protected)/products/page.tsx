@@ -166,6 +166,9 @@ export default function ClinicProductsPage() {
         total={total}
         totalPages={totalPages}
         onPageChange={setPage}
+        onEdit={(productId) =>
+          router.push(`/clinic/products/${encodeURIComponent(productId)}`)
+        }
       />
     </section>
   );
