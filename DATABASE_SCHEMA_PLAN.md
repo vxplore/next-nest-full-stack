@@ -1346,11 +1346,12 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | --------------------- | --------------------- |
 | id                    | 1                     |
 | uid                   | PINV01                |
-| central_account_uid?  | CA01                  |
-| organization_uid?     | ORG01                 |
-| center_uid?           | C01                   |
+| central_account_uid?  | —                     |
+| organization_uid?     | —                     |
+| center_uid?           | —                     |
+| provider_network_uid  | PNET01                |
 | provider_uid?         | DR01                  |
-| engagement_uid?       | ENG01                 |
+| engagement_uid?       | —                     |
 | intended_npi?         | 1234567890            |
 | token_hash            | secure-token-hash     |
 | token_generation      | 1                     |
@@ -1364,7 +1365,9 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | updated_by_user_type? | —                     |
 | created_at            | 2026-12-25T10:00Z     |
 
-**Rules:** A center invitation requires all three matching tenant UIDs; a platform invitation has no center scope. `provider_uid`, when known, references `provider.uid`. `engagement_uid`, when present, references `provider_engagement.uid` and must match the provider and center; a platform invitation cannot reference a center engagement. The optional NPI is an intended identifier, not proof of identity or a verified credential. Resolve duplicate or conflicting provider identities through an authorized review; do not silently merge records.
+**Rules:** For this flow, the UI's provider group is represented by the proposed `provider_network`; confirm that these terms refer to the same business entity. A super admin selects an active provider group when creating the invitation, recorded in `provider_network_uid` referencing `provider_network.uid`. Super admin invitations are platform-scoped: all three tenant UIDs and `engagement_uid` are null. Any future center invitation requires all three matching tenant UIDs and a separate authorized flow. `provider_uid`, when known, references `provider.uid`. `engagement_uid`, when present in a center invitation, references `provider_engagement.uid` and must match the provider and center. The optional NPI is an intended identifier, not proof of identity or a verified credential. Resolve duplicate or conflicting provider identities through an authorized review; do not silently merge records.
+
+On successful acceptance, resolve the intended provider and atomically consume the invitation and create the selected group membership, or reuse the provider's existing active membership without creating a duplicate. Validate that the group is still active before acceptance; if not, leave the invitation unaccepted and require an authorized resolution. Handle concurrent acceptance and duplicate membership with database constraints and transactional checks. Membership is a group connection, not proof of credential verification, clinic access, or permission to review or prescribe. Record acceptance and membership attribution; preserve membership history. Define status and group requirements for any future non-super-admin invitation flows separately.
 
 The invitation is independent of its delivery channel. One invitation may have one or more linked `notification` records for `EMAIL`, `SMS`, or `WHATSAPP`, each with its own destination and delivery history. The super admin selects the channel and destination; email is not required for an SMS or WhatsApp invitation. Verify that the recipient is entitled to claim the intended provider identity using the approved onboarding policy; control of a message destination alone is not proof of professional identity. Acceptance and credential verification are separate, and an accepted invitation alone does not authorize a center engagement, case review, or prescribing.
 

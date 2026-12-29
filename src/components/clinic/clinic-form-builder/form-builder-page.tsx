@@ -446,6 +446,49 @@ function renderMarkdownToHtml(markdown: string): string {
   return out.join("");
 }
 
+function evaluateAfterTextTemplate(
+  template: string,
+  items: BuilderItem[],
+  answers: Record<string, string | string[]>,
+): string {
+  if (!template.includes("{{")) return template;
+
+  const vars: Record<string, number> = {};
+  for (const it of items) {
+    const key = it.settings?.variableId?.trim() || it.id;
+    const raw = answers[it.id];
+    if (it.type === "height_weight" && typeof raw === "string") {
+      const [hStr = "", wStr = ""] = raw.split("|");
+      const h = Number(hStr);
+      const w = Number(wStr);
+      if (hStr.trim() && Number.isFinite(h)) vars[`${key}.height`] = h;
+      if (wStr.trim() && Number.isFinite(w)) vars[`${key}.weight`] = w;
+    } else if (typeof raw === "string" && raw.trim() !== "") {
+      const n = Number(raw.trim());
+      if (Number.isFinite(n)) vars[key] = n;
+    }
+  }
+
+  return template.replace(/\{\{([^}]+)\}\}/g, (_, rawExpr: string) => {
+    let expr = rawExpr.trim();
+    let missingVar = false;
+    expr = expr.replace(/[A-Za-z_][A-Za-z0-9_.]*/g, (ident) => {
+      if (ident in vars) return String(vars[ident]);
+      missingVar = true;
+      return "0";
+    });
+    if (missingVar) return "—";
+    if (!/^[0-9+\-*/().\s]+$/.test(expr)) return "—";
+    try {
+      const result = Function(`"use strict"; return (${expr});`)();
+      if (typeof result !== "number" || !Number.isFinite(result)) return "—";
+      return Number.isInteger(result) ? String(result) : result.toFixed(1);
+    } catch {
+      return "—";
+    }
+  });
+}
+
 function validatePreviewQuestion(
   item: BuilderItem,
   value: string | string[] | undefined,
@@ -471,6 +514,50 @@ function validatePreviewQuestion(
         ? "Ingresa un número válido."
         : "Please enter a valid number.";
     }
+    const min = item.settings?.min ? Number(item.settings.min) : undefined;
+    const max = item.settings?.max ? Number(item.settings.max) : undefined;
+    if (min !== undefined && Number.isFinite(min) && num < min) {
+      return isEs ? `El valor mínimo es ${min}.` : `Minimum value is ${min}.`;
+    }
+    if (max !== undefined && Number.isFinite(max) && num > max) {
+      return isEs ? `El valor máximo es ${max}.` : `Maximum value is ${max}.`;
+    }
+  }
+
+  if (item.type === "short_text" && typeof value === "string") {
+    const trimmed = value.trim();
+    const minLen = item.settings?.minLength
+      ? Number(item.settings.minLength)
+      : undefined;
+    const maxLen = item.settings?.maxLength
+      ? Number(item.settings.maxLength)
+      : undefined;
+    if (minLen !== undefined && Number.isFinite(minLen) && trimmed.length < minLen) {
+      return isEs
+        ? `Debe tener al menos ${minLen} caracteres.`
+        : `Must be at least ${minLen} characters.`;
+    }
+    if (maxLen !== undefined && Number.isFinite(maxLen) && trimmed.length > maxLen) {
+      return isEs
+        ? `No puede exceder ${maxLen} caracteres.`
+        : `Must be at most ${maxLen} characters.`;
+    }
+    if (
+      item.settings?.textFormat === "email" &&
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)
+    ) {
+      return isEs
+        ? "Ingresa un correo electrónico válido."
+        : "Please enter a valid email address.";
+    }
+    if (
+      item.settings?.textFormat === "phone" &&
+      !/^[+\d\s().-]{7,20}$/.test(trimmed)
+    ) {
+      return isEs
+        ? "Ingresa un número de teléfono válido."
+        : "Please enter a valid phone number.";
+    }
   }
 
   if (item.type === "date" && typeof value === "string") {
@@ -478,6 +565,35 @@ function validatePreviewQuestion(
       return isEs
         ? "Ingresa una fecha válida."
         : "Please enter a valid date.";
+    }
+    if (item.settings?.minDate && value < item.settings.minDate) {
+      return isEs
+        ? `La fecha debe ser igual o posterior a ${item.settings.minDate}.`
+        : `Date must be on or after ${item.settings.minDate}.`;
+    }
+    if (item.settings?.maxDate && value > item.settings.maxDate) {
+      return isEs
+        ? `La fecha debe ser igual o anterior a ${item.settings.maxDate}.`
+        : `Date must be on or before ${item.settings.maxDate}.`;
+    }
+  }
+
+  if (item.type === "multiple_choice" && Array.isArray(value)) {
+    const minSel = item.settings?.minSelections
+      ? Number(item.settings.minSelections)
+      : undefined;
+    const maxSel = item.settings?.maxSelections
+      ? Number(item.settings.maxSelections)
+      : undefined;
+    if (minSel !== undefined && Number.isFinite(minSel) && value.length < minSel) {
+      return isEs
+        ? `Selecciona al menos ${minSel} opciones.`
+        : `Select at least ${minSel} option(s).`;
+    }
+    if (maxSel !== undefined && Number.isFinite(maxSel) && value.length > maxSel) {
+      return isEs
+        ? `Selecciona como máximo ${maxSel} opciones.`
+        : `Select at most ${maxSel} option(s).`;
     }
   }
 
@@ -490,6 +606,7 @@ function renderPatientQuestion(
   answers: Record<string, string | string[]>,
   onAnswerChange: (questionId: string, value: string | string[]) => void,
   isMobile = false,
+  allItems: BuilderItem[] = [],
 ) {
   const label = item.label[locale] || item.label.en || "Question";
   const helpText = item.helpText[locale] || item.helpText.en;
@@ -507,7 +624,10 @@ function renderPatientQuestion(
     const contentFormat =
       (item.settings?.contentFormat as "normal" | "html" | "md" | undefined) ??
       "normal";
-    const noteContent = item.settings?.content ?? "";
+    const rawNoteContent = item.settings?.content ?? "";
+    const noteContent = rawNoteContent
+      ? evaluateAfterTextTemplate(rawNoteContent, allItems, answers)
+      : "";
     return (
       <aside
         className={
@@ -796,10 +916,25 @@ function renderPatientQuestion(
           "mm-yyyy": "\\d{2}-\\d{4}",
           "yyyy-mm-dd": "\\d{4}-\\d{2}-\\d{2}",
         };
+        const parsedDate =
+          item.settings?.showAge === "true" && answer
+            ? new Date(answer)
+            : null;
+        const computedAge =
+          parsedDate && !Number.isNaN(parsedDate.getTime())
+            ? Math.max(
+                0,
+                Math.floor(
+                  (Date.now() - parsedDate.getTime()) /
+                    (365.25 * 24 * 60 * 60 * 1000),
+                ),
+              )
+            : null;
         return (
-          <input
-            type="text"
-            inputMode="numeric"
+          <div className="space-y-2">
+            <input
+              type="text"
+              inputMode="numeric"
             maxLength={format === "mm-yyyy" ? 7 : 10}
             pattern={patternByFormat[format] ?? patternByFormat["yyyy-mm-dd"]}
             placeholder={
@@ -811,13 +946,22 @@ function renderPatientQuestion(
             onChange={(event) => onAnswerChange(item.id, event.target.value)}
             className={`${fieldClassName} ${presentation === "compact" ? "max-w-xs" : ""}`}
           />
+            {computedAge !== null && (
+              <div className="inline-flex items-center gap-1.5 rounded-md bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700">
+                <span>{locale === "es" ? "Edad:" : "Age:"}</span>
+                <span className="font-semibold text-slate-900">
+                  {computedAge} {locale === "es" ? "años" : "years"}
+                </span>
+              </div>
+            )}
+          </div>
         );
       })();
       break;
     case "height_weight":
       field = (
         <div
-          className={`grid gap-3 ${presentation === "side_by_side" ? "sm:grid-cols-2" : "grid-cols-1"}`}
+          className={`grid gap-3 ${presentation === "side_by_side" && !isMobile ? "sm:grid-cols-2" : "grid-cols-1"}`}
         >
           {[
             locale === "es" ? "Estatura" : "Height",
@@ -960,6 +1104,7 @@ type PreviewSection = {
   label: BuilderItem["label"];
   helpText: BuilderItem["helpText"];
   subformName: BuilderItem["label"];
+  displayCondition?: BuilderItem["displayCondition"];
   items: BuilderItem[];
 };
 
@@ -974,6 +1119,7 @@ function getPreviewSections(items: BuilderItem[]): PreviewSection[] {
         id: item.id,
         label: item.label,
         helpText: item.helpText,
+        displayCondition: item.displayCondition,
         subformName: {
           en: item.settings?.subformName_en ?? item.settings?.subformName ?? "",
           es: item.settings?.subformName_es ?? item.settings?.subformName ?? "",
@@ -1155,8 +1301,13 @@ export function FormBuilderPage({
     [doc.items, selectedId],
   );
   const previewSections = useMemo(
-    () => getPreviewSections(doc.items),
-    [doc.items],
+    () =>
+      getPreviewSections(doc.items).filter((section) => {
+        const cond = section.displayCondition;
+        if (!cond) return true;
+        return answerMatches(previewAnswers[cond.questionId], cond.value);
+      }),
+    [doc.items, previewAnswers],
   );
   const currentPreviewStepIndex = Math.min(
     previewStepIndex,
@@ -2102,6 +2253,16 @@ export function FormBuilderPage({
                         previewAnswers,
                         setPreviewAnswer,
                         previewDevice === "mobile",
+                        doc.items,
+                      )}
+                      {item.settings?.afterText && (
+                        <p className="mt-2 text-xs text-slate-600">
+                          {evaluateAfterTextTemplate(
+                            item.settings.afterText,
+                            doc.items,
+                            previewAnswers,
+                          )}
+                        </p>
                       )}
                       {itemError && (
                         <p
@@ -2568,6 +2729,209 @@ export function FormBuilderPage({
                       The question above is the section topic; this name appears
                       as its subform heading.
                     </p>
+                  </section>
+                )}
+
+                {selectedItem.type !== "section" &&
+                  selectedItem.type !== "note" && (
+                    <section className="space-y-2 border-t border-slate-100 pt-4">
+                      <label className="block text-[12px] font-medium text-slate-700">
+                        Variable ID
+                        <input
+                          type="text"
+                          value={selectedItem.settings?.variableId ?? ""}
+                          onChange={(e) =>
+                            updateSetting(
+                              "variableId",
+                              e.target.value.replace(/[^A-Za-z0-9_]/g, ""),
+                            )
+                          }
+                          placeholder={selectedItem.id}
+                          className="mt-1.5 h-8 w-full rounded-md border border-slate-300 px-2.5 font-mono text-[12px]"
+                        />
+                      </label>
+                      <p className="text-[11px] text-slate-500">
+                        {selectedItem.type === "height_weight"
+                          ? `Use {{ ${selectedItem.settings?.variableId || selectedItem.id}.height }} and {{ ${selectedItem.settings?.variableId || selectedItem.id}.weight }} in equations.`
+                          : `Use {{ ${selectedItem.settings?.variableId || selectedItem.id} }} in equations.`}
+                      </p>
+                      <label className="block text-[12px] font-medium text-slate-700">
+                        Bottom text / equation
+                        <input
+                          type="text"
+                          value={selectedItem.settings?.afterText ?? ""}
+                          onChange={(e) =>
+                            updateSetting("afterText", e.target.value)
+                          }
+                          placeholder="e.g. BMI: {{ (hw.weight / (hw.height * hw.height)) * 703 }}"
+                          className="mt-1.5 h-8 w-full rounded-md border border-slate-300 px-2.5 text-[12px]"
+                        />
+                      </label>
+                    </section>
+                  )}
+
+                {selectedItem.type === "short_text" && (
+                  <section className="space-y-2 border-t border-slate-100 pt-4">
+                    <span className="block text-[12px] font-medium text-slate-700">
+                      Text constraints
+                    </span>
+                    <div className="grid grid-cols-2 gap-2">
+                      <label className="text-[11px] text-slate-600">
+                        Min length
+                        <input
+                          type="number"
+                          min={0}
+                          value={selectedItem.settings?.minLength ?? ""}
+                          onChange={(e) =>
+                            updateSetting("minLength", e.target.value)
+                          }
+                          placeholder="e.g. 2"
+                          className="mt-1 h-8 w-full rounded-md border border-slate-300 px-2.5 text-[12px]"
+                        />
+                      </label>
+                      <label className="text-[11px] text-slate-600">
+                        Max length
+                        <input
+                          type="number"
+                          min={1}
+                          value={selectedItem.settings?.maxLength ?? ""}
+                          onChange={(e) =>
+                            updateSetting("maxLength", e.target.value)
+                          }
+                          placeholder="e.g. 200"
+                          className="mt-1 h-8 w-full rounded-md border border-slate-300 px-2.5 text-[12px]"
+                        />
+                      </label>
+                    </div>
+                    <label className="block text-[11px] text-slate-600">
+                      Format validation
+                      <select
+                        value={selectedItem.settings?.textFormat ?? "none"}
+                        onChange={(e) =>
+                          updateSetting("textFormat", e.target.value)
+                        }
+                        className="mt-1 h-8 w-full rounded-md border border-slate-300 bg-white px-2.5 text-[12px]"
+                      >
+                        <option value="none">Any text</option>
+                        <option value="email">Email address</option>
+                        <option value="phone">Phone number</option>
+                      </select>
+                    </label>
+                  </section>
+                )}
+
+                {selectedItem.type === "date" && (
+                  <section className="space-y-2 border-t border-slate-100 pt-4">
+                    <span className="block text-[12px] font-medium text-slate-700">
+                      Date constraints
+                    </span>
+                    <div className="grid grid-cols-2 gap-2">
+                      <label className="text-[11px] text-slate-600">
+                        Min date
+                        <input
+                          type="date"
+                          value={selectedItem.settings?.minDate ?? ""}
+                          onChange={(e) =>
+                            updateSetting("minDate", e.target.value)
+                          }
+                          className="mt-1 h-8 w-full rounded-md border border-slate-300 px-2 text-[12px]"
+                        />
+                      </label>
+                      <label className="text-[11px] text-slate-600">
+                        Max date
+                        <input
+                          type="date"
+                          value={selectedItem.settings?.maxDate ?? ""}
+                          onChange={(e) =>
+                            updateSetting("maxDate", e.target.value)
+                          }
+                          className="mt-1 h-8 w-full rounded-md border border-slate-300 px-2 text-[12px]"
+                        />
+                      </label>
+                    </div>
+                    <label className="flex items-center gap-2 pt-1 text-[11px] text-slate-600">
+                      <input
+                        type="checkbox"
+                        checked={selectedItem.settings?.showAge === "true"}
+                        onChange={(e) =>
+                          updateSetting(
+                            "showAge",
+                            e.target.checked ? "true" : "false",
+                          )
+                        }
+                        className="rounded border-slate-300"
+                      />
+                      <span>Calculate &amp; display age (for DOB)</span>
+                    </label>
+                  </section>
+                )}
+
+                {selectedItem.type === "file_upload" && (
+                  <section className="space-y-2 border-t border-slate-100 pt-4">
+                    <span className="block text-[12px] font-medium text-slate-700">
+                      File upload constraints
+                    </span>
+                    <label className="block text-[11px] text-slate-600">
+                      Accepted file types
+                      <input
+                        type="text"
+                        value={selectedItem.settings?.acceptedFileTypes ?? ""}
+                        onChange={(e) =>
+                          updateSetting("acceptedFileTypes", e.target.value)
+                        }
+                        placeholder="e.g. .pdf,.jpg,.png"
+                        className="mt-1 h-8 w-full rounded-md border border-slate-300 px-2.5 text-[12px]"
+                      />
+                    </label>
+                    <label className="block text-[11px] text-slate-600">
+                      Max file size (MB)
+                      <input
+                        type="number"
+                        min={1}
+                        value={selectedItem.settings?.maxFileSizeMB ?? ""}
+                        onChange={(e) =>
+                          updateSetting("maxFileSizeMB", e.target.value)
+                        }
+                        placeholder="e.g. 10"
+                        className="mt-1 h-8 w-full rounded-md border border-slate-300 px-2.5 text-[12px]"
+                      />
+                    </label>
+                  </section>
+                )}
+
+                {selectedItem.type === "multiple_choice" && (
+                  <section className="space-y-2 border-t border-slate-100 pt-4">
+                    <span className="block text-[12px] font-medium text-slate-700">
+                      Selection constraints
+                    </span>
+                    <div className="grid grid-cols-2 gap-2">
+                      <label className="text-[11px] text-slate-600">
+                        Min selections
+                        <input
+                          type="number"
+                          min={0}
+                          value={selectedItem.settings?.minSelections ?? ""}
+                          onChange={(e) =>
+                            updateSetting("minSelections", e.target.value)
+                          }
+                          placeholder="e.g. 1"
+                          className="mt-1 h-8 w-full rounded-md border border-slate-300 px-2.5 text-[12px]"
+                        />
+                      </label>
+                      <label className="text-[11px] text-slate-600">
+                        Max selections
+                        <input
+                          type="number"
+                          min={1}
+                          value={selectedItem.settings?.maxSelections ?? ""}
+                          onChange={(e) =>
+                            updateSetting("maxSelections", e.target.value)
+                          }
+                          placeholder="e.g. 3"
+                          className="mt-1 h-8 w-full rounded-md border border-slate-300 px-2.5 text-[12px]"
+                        />
+                      </label>
+                    </div>
                   </section>
                 )}
 
