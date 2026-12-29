@@ -213,3 +213,92 @@ enum CenterServiceModelStatus {
   RETIRED
   ARCHIVED
 }
+
+enum NotificationChannel {
+  EMAIL
+  SMS
+  WHATSAPP
+}
+
+enum NotificationStatus {
+  PENDING
+  QUEUED
+  SUBMITTED
+  DELIVERED
+  FAILED
+  CANCELLED
+  UNKNOWN
+}
+
+enum NotificationJobStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+enum NotificationDeliveryAttemptStatus {
+  QUEUED
+  SUBMITTED
+  DELIVERED
+  FAILED
+  UNKNOWN
+}
+
+enum NotificationSourceType {
+  PROVIDER_INVITATION
+  INTAKE_INVITATION
+  ORGANIZATION_USER_INVITATION
+  ONBOARDING_APPLICATION
+  OTHER
+}
+
+enum InAppNotificationRecipientType {
+  PLATFORM_ADMIN
+  ORGANIZATION_USER
+  PROVIDER
+  PATIENT
+}
+
+enum ProviderStatus {
+  PENDING_VERIFICATION
+  ACTIVE
+  INACTIVE
+  SUSPENDED
+}
+
+enum ProviderVerificationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  EXPIRED
+}
+
+enum ProviderDocumentPurpose {
+  LICENSE
+  QUALIFICATION
+  IDENTITY
+  MALPRACTICE
+  OTHER
+}
+
+enum ProviderCredentialReviewType {
+  PROFILE
+  LICENSE
+  QUALIFICATION
+  DOCUMENT
+}
+
+enum ProviderEngagementSource {
+  CLINIC
+  NETWORK
+}
+
+enum ProviderEngagementStatus {
+  PENDING
+  ACTIVE
+  INACTIVE
+  SUSPENDED
+  TERMINATED
+}

@@ -4,7 +4,7 @@
 
 model document {
   id  Int    @id @default(autoincrement())
-  uid String @unique @default(uuid())
+  uid String @unique @default(nanoid(8))
 
   original_filename String @db.VarChar(255)
   stored_filename   String @db.VarChar(255)
@@ -35,7 +35,8 @@ model document {
   created_at DateTime  @default(now()) @db.Timestamptz(6)
   updated_at DateTime  @updatedAt @db.Timestamptz(6)
 
-  outbox_jobs file_storage_outbox[]
+  outbox_jobs        file_storage_outbox[]
+  provider_documents provider_document[]
 
   @@index([status])
   @@index([storage_provider])
@@ -49,7 +50,7 @@ model document {
 
 model file_storage_outbox {
   id  Int    @id @default(autoincrement())
-  uid String @unique @default(uuid())
+  uid String @unique @default(nanoid(8))
 
   file_upload_uid String
   document        document @relation(fields: [file_upload_uid], references: [uid], onDelete: Cascade)

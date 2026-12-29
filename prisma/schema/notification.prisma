@@ -1,0 +1,150 @@
+// -----------------------------------------------------------------------------
+// NOTIFICATIONS & DELIVERY
+// -----------------------------------------------------------------------------
+
+model notification {
+  id  Int    @id @default(autoincrement())
+  uid String @unique @default(nanoid(8))
+
+  central_account_uid String?
+  central_account     central_account? @relation(fields: [central_account_uid], references: [uid], onDelete: Restrict)
+
+  organization_uid String?
+  organization     organization? @relation(fields: [organization_uid, central_account_uid], references: [uid, central_account_uid], onDelete: Restrict)
+
+  center_uid String?
+  center     center? @relation(fields: [center_uid, organization_uid, central_account_uid], references: [uid, organization_uid, central_account_uid], onDelete: Restrict, map: "notification_center_scope_fkey")
+
+  source_type    NotificationSourceType?
+  source_uid     String?
+  source_version Int?
+
+  type                 String
+  channel              NotificationChannel
+  destination_snapshot String
+  message_content      Json
+  template_version     Int                 @default(1)
+  status               NotificationStatus  @default(PENDING)
+
+  created_by           String?
+  created_by_user_type CreatedByUserType?
+  updated_by           String?
+  updated_by_user_type CreatedByUserType?
+  created_at           DateTime           @default(now())
+  updated_at           DateTime           @updatedAt
+
+  jobs              notification_jobs[]
+  delivery_attempts notification_delivery_attempt[]
+
+  @@index([central_account_uid])
+  @@index([organization_uid, central_account_uid])
+  @@index([center_uid, organization_uid, central_account_uid])
+  @@index([source_type, source_uid])
+  @@index([status])
+  @@index([channel])
+}
+
+model notification_jobs {
+  id  Int    @id @default(autoincrement())
+  uid String @unique @default(nanoid(8))
+
+  central_account_uid String?
+  central_account     central_account? @relation(fields: [central_account_uid], references: [uid], onDelete: Restrict)
+
+  organization_uid String?
+  organization     organization? @relation(fields: [organization_uid, central_account_uid], references: [uid, central_account_uid], onDelete: Restrict)
+
+  center_uid String?
+  center     center? @relation(fields: [center_uid, organization_uid, central_account_uid], references: [uid, organization_uid, central_account_uid], onDelete: Restrict, map: "notification_jobs_center_scope_fkey")
+
+  notification_uid String
+  notification     notification @relation(fields: [notification_uid], references: [uid], onDelete: Cascade)
+
+  status       NotificationJobStatus @default(PENDING)
+  attempts     Int                   @default(0)
+  max_attempts Int                   @default(5)
+  last_error   String?
+  locked_at    DateTime?
+  locked_by    String?
+  available_at DateTime              @default(now())
+  completed_at DateTime?
+  created_at   DateTime              @default(now())
+  updated_at   DateTime              @updatedAt
+
+  @@index([status, available_at])
+  @@index([notification_uid])
+  @@index([central_account_uid])
+  @@index([organization_uid, central_account_uid])
+  @@index([center_uid, organization_uid, central_account_uid])
+}
+
+model notification_delivery_attempt {
+  id  Int    @id @default(autoincrement())
+  uid String @unique @default(nanoid(8))
+
+  central_account_uid String?
+  central_account     central_account? @relation(fields: [central_account_uid], references: [uid], onDelete: Restrict)
+
+  organization_uid String?
+  organization     organization? @relation(fields: [organization_uid, central_account_uid], references: [uid, central_account_uid], onDelete: Restrict)
+
+  center_uid String?
+  center     center? @relation(fields: [center_uid, organization_uid, central_account_uid], references: [uid, organization_uid, central_account_uid], onDelete: Restrict, map: "notification_delivery_attempt_center_scope_fkey")
+
+  notification_uid String
+  notification     notification @relation(fields: [notification_uid], references: [uid], onDelete: Cascade)
+
+  attempt_no        Int
+  provider          String
+  external_id       String?
+  provider_response Json?
+  status            NotificationDeliveryAttemptStatus @default(QUEUED)
+  attempted_at      DateTime                          @default(now())
+
+  created_by           String?
+  created_by_user_type CreatedByUserType?
+  updated_by           String?
+  updated_by_user_type CreatedByUserType?
+  created_at           DateTime           @default(now())
+  updated_at           DateTime           @updatedAt
+
+  @@unique([notification_uid, attempt_no])
+  @@index([notification_uid])
+  @@index([external_id])
+  @@index([status])
+  @@index([central_account_uid])
+  @@index([organization_uid, central_account_uid])
+  @@index([center_uid, organization_uid, central_account_uid])
+}
+
+model in_app_notification {
+  id  Int    @id @default(autoincrement())
+  uid String @unique @default(nanoid(8))
+
+  recipient_type InAppNotificationRecipientType
+  recipient_uid  String
+
+  central_account_uid String?
+  central_account     central_account? @relation(fields: [central_account_uid], references: [uid], onDelete: Restrict)
+
+  organization_uid String?
+  organization     organization? @relation(fields: [organization_uid, central_account_uid], references: [uid, central_account_uid], onDelete: Restrict)
+
+  center_uid String?
+  center     center? @relation(fields: [center_uid, organization_uid, central_account_uid], references: [uid, organization_uid, central_account_uid], onDelete: Restrict, map: "in_app_notification_center_scope_fkey")
+
+  source_type NotificationSourceType?
+  source_uid  String?
+
+  title      String
+  message    String
+  read_at    DateTime?
+  created_at DateTime  @default(now())
+  updated_at DateTime  @updatedAt
+
+  @@index([recipient_type, recipient_uid, read_at])
+  @@index([source_type, source_uid])
+  @@index([central_account_uid])
+  @@index([organization_uid, central_account_uid])
+  @@index([center_uid, organization_uid, central_account_uid])
+}

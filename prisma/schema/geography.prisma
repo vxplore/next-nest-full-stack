@@ -40,7 +40,7 @@ model country_timezone {
 
 model state {
   id          Int      @id @default(autoincrement())
-  uid         String   @unique @default(uuid())
+  uid         String   @unique @default(nanoid(8))
   country_uid String
   country     country  @relation(fields: [country_uid], references: [uid], onDelete: Restrict)
   name        String

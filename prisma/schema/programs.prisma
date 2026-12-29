@@ -103,7 +103,7 @@ model program_version {
 
 model center_program {
   id  Int    @id @default(autoincrement())
-  uid String @unique @default(uuid())
+  uid String @unique @default(nanoid(8))
 
   central_account_uid String
   central_account     central_account @relation(fields: [central_account_uid], references: [uid], onDelete: Cascade)
@@ -154,7 +154,7 @@ model center_program {
 
 model center_program_plan {
   id  Int    @id @default(autoincrement())
-  uid String @unique @default(uuid())
+  uid String @unique @default(nanoid(8))
 
   central_account_uid String
   central_account     central_account @relation(fields: [central_account_uid], references: [uid], onDelete: Cascade)
@@ -190,7 +190,7 @@ model center_program_plan {
 
 model center_program_plan_version {
   id  Int    @id @default(autoincrement())
-  uid String @unique @default(uuid())
+  uid String @unique @default(nanoid(8))
 
   central_account_uid String
   central_account     central_account @relation(fields: [central_account_uid], references: [uid], onDelete: Cascade)
