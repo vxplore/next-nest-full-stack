@@ -14,7 +14,7 @@ This is a proposed design for a super admin to invite a provider to the platform
 ```text
 Super admin -> provider_invitation -> notification (one per channel)
                                     -> notification_delivery_attempt (one or more attempts)
-                                    -> outbox_event (delivery work)
+                                    -> notification_jobs (delivery work)
 Recipient   -> identity verification -> invitation acceptance -> provider profile
             -> credentials and verification -> clinic engagement and permissions
 ```
@@ -89,14 +89,14 @@ Each attempt references its notification and inherits its scope. Make `attempt_n
 
 This notification is shown to one portal recipient; each recipient has an independent `read_at`. Recipient and source are polymorphic type/UID pairs, so the backend must validate their types, existence, tenant scope and authorization. Recheck current access when opening the source. Protect display content and avoid secrets; define retention and indexing for recipient and unread queries. It is separate from external delivery and may be created when an invitation is accepted, according to the approved notification policy.
 
-### `outbox_event` — proposed use of the planned shared outbox
+### `notification_jobs` — proposed delivery queue
 
-| id  | uid        | notification_uid | event_type                 | status      | available_at         | created_at           |
-| --- | ---------- | ---------------- | -------------------------- | ----------- | -------------------- | -------------------- |
-| 1   | `outb0001` | `noti0001`       | `SEND_PROVIDER_INVITATION` | `COMPLETED` | 2027-01-10T10:00:00Z | 2027-01-10T10:00:00Z |
-| 2   | `outb0002` | `noti0002`       | `SEND_PROVIDER_INVITATION` | `COMPLETED` | 2027-01-10T10:00:00Z | 2027-01-10T10:00:00Z |
+| id  | uid        | central_account_uid | organization_uid | center_uid | notification_uid | status      | available_at         | created_at           |
+| --- | ---------- | ------------------- | ---------------- | ---------- | ---------------- | ----------- | -------------------- | -------------------- |
+| 1   | `njob0001` | `acct0001`          | `org00001`       | `cent0001` | `noti0001`       | `COMPLETED` | 2027-01-10T10:00:00Z | 2027-01-10T10:00:00Z |
+| 2   | `njob0002` | `acct0001`          | `org00001`       | `cent0001` | `noti0002`       | `COMPLETED` | 2027-01-10T10:00:00Z | 2027-01-10T10:00:00Z |
 
-These fields illustrate a proposed notification relationship; reconcile them with the shared outbox design before implementation. Outbox completion means the worker completed its send operation, not that the recipient accepted the invitation. Create the invitation, notifications and delivery work transactionally. The worker checks invitation validity and token generation before sending.
+Each job references a notification and has matching tenant scope. Job completion means the worker completed its send operation, not that delivery or invitation acceptance occurred. Create the invitation, notifications and jobs transactionally. Workers claim jobs safely under concurrency and check invitation validity and token generation before sending. Define idempotency, retry, stale-claim recovery and cancellation before implementation. The shared `outbox_event` is a separate proposed mechanism for other workflows.
 
 Asynchronous sending requires temporary access to the token-bearing link. Store any such payload encrypted with restricted access and a short lifetime, then delete it when no longer needed. Never put raw tokens or full invitation links in normal logs, delivery-attempt records, or provider error text. A race with an already dispatched message cannot be recalled; token validation must still reject the old generation.
 
@@ -145,4 +145,4 @@ The clinic connection and its permissions are separate from accepting the invita
 - Define invitation expiry, duplicate pending invitations, allowed resend frequency, rate limits, idempotency, audit events and notification retention.
 - Confirm email, SMS and WhatsApp service providers, supported delivery receipts, templates and recipient consent requirements. Do not assume integration support.
 - Define credential evidence, state-specific verification, expiration and re-verification, and the exact clinical permissions that require each check.
-- Reconcile proposed tables and fields with Prisma and the shared notification, outbox, document and identity designs; create migrations and enforce tenant consistency before implementation.
+- Reconcile proposed tables and fields with Prisma and the shared notification, document and identity designs; create migrations and enforce tenant consistency before implementation.

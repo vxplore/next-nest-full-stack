@@ -3477,7 +3477,26 @@ References: [PostgreSQL transaction isolation](https://www.postgresql.org/docs/c
 
 **Provider invitation delivery — proposed:** Each notification represents one channel and destination for one send. Require `source_type = PROVIDER_INVITATION`, its invitation UID as `source_uid`, and the invitation's `token_generation` as `source_version`. Increment the invitation generation when rotating its token, and check it before dispatch so stale queued notifications are not sent. Copy the invitation's tenant scope exactly, including a null platform scope, and require a valid matching invitation. Authorize access via the invitation and its scope, never by null tenant fields. Record each selected email address or normalized international phone number as a protected destination snapshot; SMS and WhatsApp can use the same phone number but are distinct channels. Restrict access, mask destinations in routine displays and logs, and define encryption, retention and deletion policies. Do not automatically use an unverified contact as a provider login identity.
 
-For example, one invitation may produce an email notification and a WhatsApp notification, with separate delivery attempts. Delivery or a provider's acknowledgement is not invitation acceptance. Use approved templates and channel-specific opt-in, delivery, and provider requirements; confirm WhatsApp availability and template rules with the selected integration. Avoid patient information and sensitive credentials in messages. For asynchronous delivery, protect the short-lived token-bearing payload or link in encrypted, access-restricted delivery storage until it is sent or expires; never write raw tokens or full links to application logs, delivery-attempt records, or provider error text. Delete the payload when no longer needed. Transactionally coordinate invitation issuance and the delivery outbox so failed sends can be retried without creating extra invitations.
+For example, one invitation may produce an email notification and a WhatsApp notification, with separate delivery attempts. Delivery or a provider's acknowledgement is not invitation acceptance. Use approved templates and channel-specific opt-in, delivery, and provider requirements; confirm WhatsApp availability and template rules with the selected integration. Avoid patient information and sensitive credentials in messages. For asynchronous delivery, protect the short-lived token-bearing payload or link in encrypted, access-restricted delivery storage until it is sent or expires; never write raw tokens or full links to application logs, delivery-attempt records, or provider error text. Delete the payload when no longer needed. Transactionally coordinate invitation issuance and `notification_jobs` creation so failed sends can be retried without creating extra invitations.
+
+### notification_jobs — proposed
+
+**Usage:** Queues one notification for asynchronous delivery and retry.
+
+| Column | Example value |
+| --- | --- |
+| id | 1 |
+| uid | NJOB01 |
+| central_account_uid? | CA01 |
+| organization_uid? | ORG01 |
+| center_uid? | C01 |
+| notification_uid | N01 |
+| status | PENDING |
+| available_at | 2026-12-25T10:00Z |
+| created_at | 2026-12-25T10:00Z |
+| updated_at | 2026-12-25T10:00Z |
+
+**Rules:** `notification_uid` references `notification.uid`; job scope must match the notification. Create each notification and its job transactionally with the invitation. Workers claim jobs safely under concurrency, check invitation validity and token generation before dispatch, and record delivery attempts separately. Define retry, idempotency, stale claim recovery, cancellation and uncertain-send reconciliation before implementation. A completed job does not imply delivery or invitation acceptance. Protect temporary token-bearing payloads and delete them when no longer needed. `outbox_event` remains the separate proposed shared event mechanism for other workflows.
 
 ### notification_delivery_attempt
 
