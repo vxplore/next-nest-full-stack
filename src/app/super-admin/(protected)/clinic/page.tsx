@@ -22,6 +22,7 @@ import {
   IconUsers,
 } from "@tabler/icons-react";
 import { useDebouncedValue } from "@mantine/hooks";
+import { toast } from "@/components/commons/toast-message";
 import { ApiError, api } from "@/lib/api/super-admin/client";
 import { useEffect, useState } from "react";
 import SummaryCard from "@/components/super-admin/ui/SummaryCard";
@@ -146,6 +147,9 @@ export default function CenterPage() {
     useState(debouncedSearch);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("ALL");
   const [selectedCenter, setSelectedCenter] = useState<Center | null>(null);
+  const [accessingCenterUid, setAccessingCenterUid] = useState<string | null>(
+    null,
+  );
 
   if (lastDebouncedSearch !== debouncedSearch) {
     setLastDebouncedSearch(debouncedSearch);
@@ -212,6 +216,41 @@ export default function CenterPage() {
   const hasFilters =
     debouncedSearch.trim().length > 0 || statusFilter !== "ALL";
 
+  const clinicAccess = async (centerUid: string) => {
+    if (accessingCenterUid) return;
+    setAccessingCenterUid(centerUid);
+    try {
+      const params = new URLSearchParams({
+        page: "1",
+        limit: "10",
+        search: centerUid,
+      });
+      const response = await api.get<CenterListResponse>(
+        `/admin/centers?${params.toString()}`,
+      );
+      if (
+        !response.success ||
+        !response.data ||
+        !Array.isArray(response.data.items)
+      ) {
+        throw new Error("The centers API returned an invalid response.");
+      }
+
+      const center = response.data.items.find((item) => item.uid === centerUid);
+      if (!center) throw new Error("Center not found.");
+      // setSelectedCenter(center);
+      console.log(center)
+    } catch (requestError) {
+      toast.error(
+        requestError instanceof ApiError || requestError instanceof Error
+          ? requestError.message
+          : "Unable to access center details.",
+      );
+    } finally {
+      setAccessingCenterUid(null);
+    }
+  };
+
   return (
     <div className="mx-auto w-full max-w-9xl">
       <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -230,7 +269,6 @@ export default function CenterPage() {
           value={summary.pending}
           icon={<IconEye size={20} />}
         />
-        {/* <button className="btn-primary">Add clinic</button> */}
       </div>
 
       {error && (
@@ -335,31 +373,17 @@ export default function CenterPage() {
                   <Table.Tr key={center.uid}>
                     <Table.Td>
                       <Text fw={600}>{center.name}</Text>
-                      {/* <Text c="dimmed" size="xs">
-                        {center.uid}
-                      </Text> */}
-                      {/* {center.code && (
-                        <Text c="dimmed" size="xs">
-                          Code: {center.code}
-                        </Text>
-                      )} */}
                     </Table.Td>
                     <Table.Td>
                       <Text>
                         {center.central_account?.name ??
                           center.central_account_uid}
                       </Text>
-                      {/* <Text c="dimmed" size="xs">
-                        {center.central_account_uid}
-                      </Text> */}
                     </Table.Td>
                     <Table.Td>
                       <Text>
                         {center.organization?.name ?? center.organization_uid}
                       </Text>
-                      {/* <Text c="dimmed" size="xs">
-                        {center.organization_uid}
-                      </Text> */}
                     </Table.Td>
                     <Table.Td>
                       <Badge
@@ -407,6 +431,17 @@ export default function CenterPage() {
                       >
                         View
                       </Button>
+                      <Button
+                        className="p-2! hover:cursor-pointer!"
+                        loading={accessingCenterUid === center.uid}
+                        disabled={
+                          accessingCenterUid !== null &&
+                          accessingCenterUid !== center.uid
+                        }
+                        onClick={() => clinicAccess(center.uid)}
+                      >
+                        Access
+                      </Button>
                     </Table.Td>
                   </Table.Tr>
                 ))
@@ -440,7 +475,6 @@ export default function CenterPage() {
             <Text c="dimmed" size="sm">
               Center and central account details
             </Text>
-            <DetailRow label="Center UID" value={selectedCenter.uid} />
             <DetailRow
               label="Central account"
               value={
@@ -449,25 +483,11 @@ export default function CenterPage() {
               }
             />
             <DetailRow
-              label="Central account UID"
-              value={selectedCenter.central_account_uid}
-            />
-            <DetailRow
-              label="Account owner UID"
-              value={
-                selectedCenter.central_account?.owner_user_uid ?? "Unassigned"
-              }
-            />
-            <DetailRow
               label="Organization"
               value={
                 selectedCenter.organization?.name ??
                 selectedCenter.organization_uid
               }
-            />
-            <DetailRow
-              label="Organization UID"
-              value={selectedCenter.organization_uid}
             />
             <Divider />
             <DetailRow label="Email" value={selectedCenter.email} />
