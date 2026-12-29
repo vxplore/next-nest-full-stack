@@ -1351,8 +1351,9 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | center_uid?           | C01                   |
 | provider_uid?         | DR01                  |
 | engagement_uid?       | ENG01                 |
-| intended_email        | provider@example.test |
+| intended_npi?         | 1234567890            |
 | token_hash            | secure-token-hash     |
+| token_generation      | 1                     |
 | status                | PENDING               |
 | expires_at            | 2027-01-01T10:00Z     |
 | accepted_at?          | —                     |
@@ -1363,7 +1364,11 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | updated_by_user_type? | —                     |
 | created_at            | 2026-12-25T10:00Z     |
 
-**Rules:** Store only the token hash. A center invitation requires all three matching tenant UIDs; a platform invitation has no center scope. The provider or engagement may be linked when identified. Acceptance and credential verification are separate; an accepted invitation alone does not authorize case review. Audit the actual inviter according to their user type.
+**Rules:** A center invitation requires all three matching tenant UIDs; a platform invitation has no center scope. `provider_uid`, when known, references `provider.uid`. `engagement_uid`, when present, references `provider_engagement.uid` and must match the provider and center; a platform invitation cannot reference a center engagement. The optional NPI is an intended identifier, not proof of identity or a verified credential. Resolve duplicate or conflicting provider identities through an authorized review; do not silently merge records.
+
+The invitation is independent of its delivery channel. One invitation may have one or more linked `notification` records for `EMAIL`, `SMS`, or `WHATSAPP`, each with its own destination and delivery history. The super admin selects the channel and destination; email is not required for an SMS or WhatsApp invitation. Verify that the recipient is entitled to claim the intended provider identity using the approved onboarding policy; control of a message destination alone is not proof of professional identity. Acceptance and credential verification are separate, and an accepted invitation alone does not authorize a center engagement, case review, or prescribing.
+
+Store only a hash of a high-entropy, single-use invitation token on this record. Check status, expiry, scope, and identity requirements and consume acceptance atomically; acceptance invalidates the token across all channels. Revocation or expiry prevents further acceptance. On resend or destination change, issue a replacement token and atomically invalidate the prior token before sending; queued messages with an invalidated token must be cancelled when possible and cannot be used if delivered. Define duplicate-invitation, expiry, rate-limit, and account-recovery policies before implementation. Audit the actual inviter according to their user type.
 
 ### provider_network — proposed
 
@@ -3442,24 +3447,31 @@ References: [PostgreSQL transaction isolation](https://www.postgresql.org/docs/c
 
 **Usage:** Records a message to be sent to a patient or another recipient.
 
-| Column                | Example value     |
-| --------------------- | ----------------- |
-| id                    | 1                 |
-| uid                   | N01               |
-| central_account_uid?  | CA01              |
-| organization_uid?     | ORG01             |
-| center_uid?           | C01               |
-| case_uid?             | CASE01            |
-| patient_uid?          | P01               |
-| type                  | intake_invitation |
-| channel               | sms               |
-| template_version      | 1                 |
-| status                | sent              |
-| created_by            | -                 |
-| created_by_user_type  | system            |
-| updated_by?           | —                 |
-| updated_by_user_type? | —                 |
-| created_at            | 2026-12-12T00:00Z |
+| Column                   | Example value     |
+| ------------------------ | ----------------- |
+| id                       | 1                 |
+| uid                      | N01               |
+| central_account_uid?     | CA01              |
+| organization_uid?        | ORG01             |
+| center_uid?              | C01               |
+| case_uid?                | CASE01            |
+| patient_uid?             | P01               |
+| provider_invitation_uid? | —                 |
+| invitation_token_generation? | —             |
+| type                     | intake_invitation |
+| channel                  | sms               |
+| destination_snapshot     | protected-value   |
+| template_version         | 1                 |
+| status                   | sent              |
+| created_by               | -                 |
+| created_by_user_type    | system            |
+| updated_by?              | —                 |
+| updated_by_user_type?    | —                 |
+| created_at               | 2026-12-12T00:00Z |
+
+**Provider invitation delivery — proposed:** `provider_invitation_uid`, when present, references `provider_invitation.uid`; each notification represents one channel and destination for one send. Store the invitation's `token_generation` in `invitation_token_generation` when enqueuing; increment the invitation generation when rotating its token, and check it before dispatch so stale queued notifications are not sent. For this message type, copy the invitation's tenant scope exactly, including a null platform scope, and require a valid matching invitation. Authorize access via the invitation and its scope, never by null tenant fields. Record each selected email address or normalized international phone number as a protected destination snapshot; SMS and WhatsApp can use the same phone number but are distinct channels. Restrict access, mask destinations in routine displays and logs, and define encryption, retention and deletion policies. Do not automatically use an unverified contact as a provider login identity.
+
+For example, one invitation may produce an email notification and a WhatsApp notification, with separate delivery attempts. Delivery or a provider's acknowledgement is not invitation acceptance. Use approved templates and channel-specific opt-in, delivery, and provider requirements; confirm WhatsApp availability and template rules with the selected integration. Avoid patient information and sensitive credentials in messages. For asynchronous delivery, protect the short-lived token-bearing payload or link in encrypted, access-restricted delivery storage until it is sent or expires; never write raw tokens or full links to application logs, delivery-attempt records, or provider error text. Delete the payload when no longer needed. Transactionally coordinate invitation issuance and the delivery outbox so failed sends can be retried without creating extra invitations.
 
 ### notification_delivery_attempt
 
@@ -3483,6 +3495,8 @@ References: [PostgreSQL transaction isolation](https://www.postgresql.org/docs/c
 | updated_by?           | —                 |
 | updated_by_user_type? | —                 |
 | created_at            | 2026-12-12T00:00Z |
+
+**Delivery rules:** `notification_uid` references `notification.uid`; attempts inherit its tenant scope and destination, and `attempt_no` is unique per notification. Track queued, submitted, delivered, failed, or unknown outcomes separately from invitation status. Preserve external message references and sanitized error codes, process authenticated callbacks idempotently, and reconcile uncertain outcomes before retrying to limit duplicate messages. Delivery status reflects only what the integration confirms; define provider-specific statuses and callback behavior during implementation.
 
 ### integration_event
 
