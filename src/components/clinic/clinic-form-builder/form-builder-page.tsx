@@ -224,12 +224,14 @@ function MedicationListField({
   answer,
   onAnswerChange,
   fieldClassName,
+  isMobile = false,
 }: {
   item: BuilderItem;
   locale: BuilderLocale;
   answer: string | string[] | undefined;
   onAnswerChange: (questionId: string, value: string | string[]) => void;
   fieldClassName: string;
+  isMobile?: boolean;
 }) {
   const savedRows = readMedicationRows(answer).filter(
     (row) => row.medicine || row.dose || row.frequency,
@@ -301,7 +303,11 @@ function MedicationListField({
           </button>
         </div>
       ))}
-      <div className="grid gap-2 rounded-lg border border-slate-200 bg-slate-50 p-3 sm:grid-cols-[1fr_1fr_1fr_auto]">
+      <div
+        className={`grid grid-cols-1 gap-2 rounded-lg border border-slate-200 bg-slate-50 p-3 ${
+          isMobile ? "" : "sm:grid-cols-[1fr_1fr_1fr_auto]"
+        }`}
+      >
         {(
           [
             ["medicine", labels.medicine, labels.medicinePlaceholder],
@@ -364,11 +370,126 @@ function formatDateAnswer(value: string, format: string): string {
   }
 }
 
+function renderMarkdownToHtml(markdown: string): string {
+  const escaped = markdown
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+
+  const inline = (text: string) =>
+    text
+      .replace(/`([^`]+)`/g, "<code>$1</code>")
+      .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+      .replace(/\*([^*]+)\*/g, "<em>$1</em>")
+      .replace(
+        /\[([^\]]+)\]\((https?:\/\/[^)]+)\)/g,
+        '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>',
+      );
+
+  const lines = escaped.split(/\r?\n/);
+  const out: string[] = [];
+  let inUl = false;
+  let inOl = false;
+
+  const closeLists = () => {
+    if (inUl) {
+      out.push("</ul>");
+      inUl = false;
+    }
+    if (inOl) {
+      out.push("</ol>");
+      inOl = false;
+    }
+  };
+
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (!trimmed) {
+      closeLists();
+      continue;
+    }
+    if (trimmed.startsWith("### ")) {
+      closeLists();
+      out.push(`<h3>${inline(trimmed.slice(4))}</h3>`);
+    } else if (trimmed.startsWith("## ")) {
+      closeLists();
+      out.push(`<h2>${inline(trimmed.slice(3))}</h2>`);
+    } else if (trimmed.startsWith("# ")) {
+      closeLists();
+      out.push(`<h1>${inline(trimmed.slice(2))}</h1>`);
+    } else if (/^[-*]\s+/.test(trimmed)) {
+      if (inOl) {
+        out.push("</ol>");
+        inOl = false;
+      }
+      if (!inUl) {
+        out.push("<ul>");
+        inUl = true;
+      }
+      out.push(`<li>${inline(trimmed.replace(/^[-*]\s+/, ""))}</li>`);
+    } else if (/^\d+\.\s+/.test(trimmed)) {
+      if (inUl) {
+        out.push("</ul>");
+        inUl = false;
+      }
+      if (!inOl) {
+        out.push("<ol>");
+        inOl = true;
+      }
+      out.push(`<li>${inline(trimmed.replace(/^\d+\.\s+/, ""))}</li>`);
+    } else {
+      closeLists();
+      out.push(`<p>${inline(trimmed)}</p>`);
+    }
+  }
+  closeLists();
+  return out.join("");
+}
+
+function validatePreviewQuestion(
+  item: BuilderItem,
+  value: string | string[] | undefined,
+  locale: BuilderLocale,
+): string | null {
+  if (item.type === "section" || item.type === "note") return null;
+
+  const isEs = locale === "es";
+  const isEmpty =
+    item.type === "multiple_choice"
+      ? !Array.isArray(value) || value.length === 0
+      : typeof value !== "string" || value.trim().length === 0;
+
+  if (item.required && isEmpty) {
+    return isEs ? "Este campo es obligatorio." : "This field is required.";
+  }
+  if (isEmpty) return null;
+
+  if (item.type === "number_with_unit" && typeof value === "string") {
+    const num = Number(value.trim());
+    if (!Number.isFinite(num)) {
+      return isEs
+        ? "Ingresa un número válido."
+        : "Please enter a valid number.";
+    }
+  }
+
+  if (item.type === "date" && typeof value === "string") {
+    if (Number.isNaN(Date.parse(value))) {
+      return isEs
+        ? "Ingresa una fecha válida."
+        : "Please enter a valid date.";
+    }
+  }
+
+  return null;
+}
+
 function renderPatientQuestion(
   item: BuilderItem,
   locale: BuilderLocale,
   answers: Record<string, string | string[]>,
   onAnswerChange: (questionId: string, value: string | string[]) => void,
+  isMobile = false,
 ) {
   const label = item.label[locale] || item.label.en || "Question";
   const helpText = item.helpText[locale] || item.helpText.en;
@@ -383,17 +504,39 @@ function renderPatientQuestion(
       declaration: "border-slate-300 bg-slate-50 text-slate-900",
       warning: "border-amber-300 bg-amber-50 text-amber-950",
     }[presentation];
+    const contentFormat =
+      (item.settings?.contentFormat as "normal" | "html" | "md" | undefined) ??
+      "normal";
+    const noteContent = item.settings?.content ?? "";
     return (
       <aside
-        className={`rounded-lg border p-4 ${noteStyle}`}
+        className={
+          contentFormat === "html"
+            ? undefined
+            : `rounded-lg border p-4 ${noteStyle}`
+        }
         aria-label={label}
       >
         {label && label !== "Important note" && (
           <h3 className="font-semibold">{label}</h3>
         )}
-        {item.settings?.content && (
+        {noteContent && contentFormat === "html" && (
+          <div
+            className="text-sm leading-relaxed"
+            dangerouslySetInnerHTML={{ __html: noteContent }}
+          />
+        )}
+        {noteContent && contentFormat === "md" && (
+          <div
+            className="space-y-2 text-sm leading-relaxed [&_a]:underline [&_code]:rounded [&_code]:bg-black/5 [&_code]:px-1 [&_code]:py-0.5 [&_h1]:text-base [&_h1]:font-semibold [&_h2]:text-sm [&_h2]:font-semibold [&_h3]:text-sm [&_h3]:font-medium [&_li]:ml-4 [&_ol]:list-decimal [&_ul]:list-disc"
+            dangerouslySetInnerHTML={{
+              __html: renderMarkdownToHtml(noteContent),
+            }}
+          />
+        )}
+        {noteContent && contentFormat === "normal" && (
           <p className="whitespace-pre-line text-sm leading-relaxed">
-            {item.settings.content}
+            {noteContent}
           </p>
         )}
       </aside>
@@ -739,6 +882,7 @@ function renderPatientQuestion(
             answer={answers[item.id]}
             onAnswerChange={onAnswerChange}
             fieldClassName={fieldClassName}
+            isMobile={isMobile}
           />
         );
       break;
@@ -940,7 +1084,15 @@ export function FormBuilderPage({
   const [previewAnswers, setPreviewAnswers] = useState<
     Record<string, string | string[]>
   >({});
+  const [previewErrors, setPreviewErrors] = useState<Record<string, string>>(
+    {},
+  );
   const [previewStepIndex, setPreviewStepIndex] = useState(0);
+  const [previewDevice, setPreviewDevice] = useState<"desktop" | "mobile">(
+    "desktop",
+  );
+  const [previewStepsOpen, setPreviewStepsOpen] = useState(true);
+  const [previewSubmitted, setPreviewSubmitted] = useState(false);
   const [versionHistoryOpen, setVersionHistoryOpen] = useState(false);
   const [versionHistory, setVersionHistory] = useState<
     FormVersionHistoryItem[]
@@ -1073,7 +1225,40 @@ export function FormBuilderPage({
     }));
   }
 
+  function validatePreviewStep(stepIndex: number): boolean {
+    const step = previewSections[stepIndex];
+    if (!step) return true;
+    const nextErrors: Record<string, string> = {};
+    for (const item of step.items) {
+      if (
+        item.displayCondition &&
+        !answerMatches(
+          previewAnswers[item.displayCondition.questionId],
+          item.displayCondition.value,
+        )
+      ) {
+        continue;
+      }
+      const err = validatePreviewQuestion(
+        item,
+        previewAnswers[item.id],
+        locale,
+      );
+      if (err) {
+        nextErrors[item.id] = err;
+      }
+    }
+    setPreviewErrors(nextErrors);
+    return Object.keys(nextErrors).length === 0;
+  }
+
   function setPreviewAnswer(questionId: string, value: string | string[]) {
+    setPreviewErrors((current) => {
+      if (!current[questionId]) return current;
+      const next = { ...current };
+      delete next[questionId];
+      return next;
+    });
     setPreviewAnswers((current) => {
       const next = { ...current, [questionId]: value };
       const changedIndex = doc.items.findIndex(
@@ -1721,12 +1906,108 @@ export function FormBuilderPage({
 
       {previewOpen ? (
         /* Patient screen: a framed display with its own scroll area and footer */
-        <div className="mx-auto flex h-[calc(100dvh-7rem)] min-h-[28rem] w-full max-w-7xl flex-col overflow-hidden rounded-2xl border-[6px] border-slate-800 bg-slate-50 shadow-2xl sm:border-[12px] sm:rounded-3xl">
+        <div
+          className={`mx-auto flex h-[calc(100dvh-7rem)] min-h-[28rem] w-full flex-col overflow-hidden rounded-2xl border-[6px] border-slate-800 bg-slate-50 shadow-2xl transition-all sm:rounded-3xl sm:border-[12px] ${
+            previewDevice === "mobile" ? "max-w-[390px]" : "max-w-7xl"
+          }`}
+        >
+          <div className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-200 bg-white px-4 py-2 text-xs">
+            <div className="inline-flex rounded-md border border-slate-200 bg-slate-50 p-0.5">
+              <button
+                type="button"
+                onClick={() => setPreviewDevice("desktop")}
+                className={`rounded px-2.5 py-1 font-medium ${
+                  previewDevice === "desktop"
+                    ? "bg-slate-900 text-white"
+                    : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                Desktop
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setPreviewDevice("mobile");
+                  setPreviewStepsOpen(false);
+                }}
+                className={`rounded px-2.5 py-1 font-medium ${
+                  previewDevice === "mobile"
+                    ? "bg-slate-900 text-white"
+                    : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                Mobile
+              </button>
+            </div>
+            {!previewSubmitted && (
+              <button
+                type="button"
+                onClick={() => setPreviewStepsOpen((v) => !v)}
+                className="rounded-md border border-slate-200 bg-white px-2.5 py-1 font-medium text-slate-700 hover:bg-slate-50"
+              >
+                {previewStepsOpen
+                  ? locale === "es"
+                    ? "Ocultar temas"
+                    : "Hide topics"
+                  : locale === "es"
+                    ? "Temas de salud"
+                    : "Health topics"}
+              </button>
+            )}
+          </div>
+
           <div
             ref={previewScrollRef}
-            className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6"
+            className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6"
           >
-          <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_260px]">
+          {previewSubmitted ? (
+            <div className="mx-auto my-8 max-w-md rounded-xl border border-emerald-200 bg-white p-6 text-center shadow-sm">
+              <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-emerald-100 text-lg font-bold text-emerald-700">
+                ✓
+              </div>
+              <h2 className="text-lg font-semibold text-slate-900">
+                {locale === "es"
+                  ? "Formulario completado (Vista previa)"
+                  : "Form completed (Preview)"}
+              </h2>
+              <p className="mt-2 text-sm text-slate-600">
+                {locale === "es"
+                  ? "Todas las validaciones pasaron correctamente. En modo vista previa, las respuestas no se guardan."
+                  : "All validations passed. In preview mode, patient responses are not saved."}
+              </p>
+              <div className="mt-5 flex flex-col gap-2 sm:flex-row sm:justify-center">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPreviewSubmitted(false);
+                    setPreviewStepIndex(0);
+                    setPreviewAnswers({});
+                    setPreviewErrors({});
+                  }}
+                  className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50"
+                >
+                  {locale === "es" ? "Reiniciar vista previa" : "Restart preview"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPreviewSubmitted(false);
+                    setPreviewOpen(false);
+                  }}
+                  className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"
+                >
+                  {locale === "es" ? "Volver al editor" : "Back to editor"}
+                </button>
+              </div>
+            </div>
+          ) : (
+          <div
+            className={`grid gap-6 ${
+              previewDevice === "desktop" && previewStepsOpen
+                ? "lg:grid-cols-[minmax(0,1fr)_260px]"
+                : "grid-cols-1"
+            }`}
+          >
             <main className="min-w-0">
               <button
                 type="button"
@@ -1786,7 +2067,9 @@ export function FormBuilderPage({
 
               <form
                 onSubmit={(event) => event.preventDefault()}
-                className="grid grid-cols-1 gap-3 sm:grid-cols-2"
+                className={`grid grid-cols-1 gap-3 ${
+                  previewDevice === "mobile" ? "" : "sm:grid-cols-2"
+                }`}
               >
                 {currentPreviewStep.items.map((item) => {
                   const condition = item.displayCondition;
@@ -1799,13 +2082,18 @@ export function FormBuilderPage({
                   ) {
                     return null;
                   }
+                  const itemError = previewErrors[item.id];
                   return (
                     <div
                       key={item.id}
-                      className={`rounded-lg border border-slate-200 bg-white p-4 sm:p-5 ${
-                        item.settings?.width === "half"
-                          ? "sm:col-span-1"
-                          : "sm:col-span-2"
+                      className={`rounded-lg border bg-white p-4 sm:p-5 ${
+                        itemError ? "border-rose-400 ring-1 ring-rose-200" : "border-slate-200"
+                      } ${
+                        previewDevice === "mobile"
+                          ? "col-span-1"
+                          : item.settings?.width === "half"
+                            ? "sm:col-span-1"
+                            : "sm:col-span-2"
                       }`}
                     >
                       {renderPatientQuestion(
@@ -1813,6 +2101,15 @@ export function FormBuilderPage({
                         locale,
                         previewAnswers,
                         setPreviewAnswer,
+                        previewDevice === "mobile",
+                      )}
+                      {itemError && (
+                        <p
+                          role="alert"
+                          className="mt-2 text-xs font-medium text-rose-600"
+                        >
+                          {itemError}
+                        </p>
                       )}
                     </div>
                   );
@@ -1827,7 +2124,14 @@ export function FormBuilderPage({
               </form>
             </main>
 
-            <aside className="h-fit rounded-lg border border-slate-200 bg-white p-3 lg:sticky lg:top-5">
+            {previewStepsOpen && (
+              <aside
+                className={
+                  previewDevice === "mobile"
+                    ? "absolute inset-y-0 right-0 z-20 w-64 overflow-y-auto border-l border-slate-200 bg-white p-3 shadow-xl"
+                    : "h-fit rounded-lg border border-slate-200 bg-white p-3 lg:sticky lg:top-5"
+                }
+              >
               <h2 className="mb-2 px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                 {locale === "es" ? "Temas de salud" : "Health topics"}
               </h2>
@@ -1875,11 +2179,19 @@ export function FormBuilderPage({
                   : "Preview only: answers are not saved or submitted."}
               </p>
             </aside>
+            )}
           </div>
+          )}
 
           </div>
 
-          <footer className="flex shrink-0 flex-col-reverse gap-2 border-t border-slate-200 bg-white px-4 py-3 sm:flex-row sm:justify-end sm:px-6">
+          <footer
+            className={`flex shrink-0 flex-col-reverse gap-2 border-t border-slate-200 bg-white px-4 py-3 ${
+              previewDevice === "mobile"
+                ? ""
+                : "sm:flex-row sm:justify-end sm:px-6"
+            }`}
+          >
             <button
               type="button"
               onClick={() => {
@@ -1888,7 +2200,9 @@ export function FormBuilderPage({
                   "Preview closed. Patient responses were not saved.",
                 );
               }}
-              className="min-h-11 w-full rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-900 sm:w-auto sm:min-w-56"
+              className={`min-h-11 w-full rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-900 ${
+                previewDevice === "mobile" ? "" : "sm:w-auto sm:min-w-56"
+              }`}
             >
               {locale === "es"
                 ? "Guardar y terminar después"
@@ -1897,16 +2211,22 @@ export function FormBuilderPage({
             <button
               type="button"
               onClick={() => {
+                if (!validatePreviewStep(currentPreviewStepIndex)) {
+                  previewScrollRef.current?.scrollTo({
+                    top: 0,
+                    behavior: "smooth",
+                  });
+                  return;
+                }
                 if (currentPreviewStepIndex < previewSections.length - 1) {
                   setPreviewStepIndex(currentPreviewStepIndex + 1);
                   return;
                 }
-                setPreviewOpen(false);
-                setBanner(
-                  "Preview completed. No patient response was submitted.",
-                );
+                setPreviewSubmitted(true);
               }}
-              className="min-h-11 w-full rounded-lg bg-rose-700 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-800 sm:w-auto sm:min-w-56"
+              className={`min-h-11 w-full rounded-lg bg-rose-700 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-800 ${
+                previewDevice === "mobile" ? "" : "sm:w-auto sm:min-w-56"
+              }`}
             >
               {currentPreviewStepIndex < previewSections.length - 1
                 ? locale === "es"
@@ -1949,7 +2269,11 @@ export function FormBuilderPage({
           <main className="max-h-[calc(100vh-6.5rem)] overflow-y-auto scrollbar-none rounded-lg border border-slate-200 bg-white p-5">
             <div className="mb-4 flex items-center justify-between gap-3">
               <p className="text-[13px] font-semibold text-slate-800">
-                {questionCount} questions · about {doc.estimatedMinutes} minutes
+                {questionCount} {questionCount === 1 ? "question" : "questions"} ·
+                about {Math.max(1, Math.round(questionCount / 4))}{" "}
+                {Math.max(1, Math.round(questionCount / 4)) === 1
+                  ? "minute"
+                  : "minutes"}
               </p>
 
               <div className="inline-flex rounded-md border border-slate-200 bg-slate-50 p-0.5 text-[12px]">
@@ -2249,21 +2573,66 @@ export function FormBuilderPage({
 
                 {selectedItem.type === "note" && (
                   <section className="space-y-2 border-t border-slate-100 pt-4">
-                    <label className="block text-[12px] font-medium text-slate-700">
-                      Note content
-                      <textarea
-                        rows={5}
-                        value={selectedItem.settings?.content ?? ""}
-                        onChange={(event) =>
-                          updateSetting("content", event.target.value)
-                        }
-                        placeholder="Write instructions or a declaration for the patient."
-                        className="mt-1.5 w-full rounded-md border border-slate-300 p-2.5 text-[13px]"
-                      />
-                    </label>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[12px] font-medium text-slate-700">
+                        Note content
+                      </span>
+                      <div
+                        role="group"
+                        aria-label="Note content format"
+                        className="inline-flex rounded-md border border-slate-200 bg-slate-50 p-0.5 text-[11px]"
+                      >
+                        {(
+                          [
+                            { id: "normal", label: "Normal" },
+                            { id: "html", label: "HTML / CSS" },
+                            { id: "md", label: "MD" },
+                          ] as const
+                        ).map((opt) => {
+                          const active =
+                            ((selectedItem.settings?.contentFormat as
+                              | string
+                              | undefined) ?? "normal") === opt.id;
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              onClick={() =>
+                                updateSetting("contentFormat", opt.id)
+                              }
+                              className={`rounded px-2 py-0.5 font-medium transition-colors ${
+                                active
+                                  ? "bg-slate-900 text-white"
+                                  : "text-slate-600 hover:text-slate-900"
+                              }`}
+                            >
+                              {opt.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                    <textarea
+                      rows={5}
+                      value={selectedItem.settings?.content ?? ""}
+                      onChange={(event) =>
+                        updateSetting("content", event.target.value)
+                      }
+                      placeholder={
+                        selectedItem.settings?.contentFormat === "html"
+                          ? "<div>Paste HTML and CSS here...</div>"
+                          : selectedItem.settings?.contentFormat === "md"
+                            ? "Write **Markdown** instructions..."
+                            : "Write instructions or a declaration for the patient."
+                      }
+                      className="w-full rounded-md border border-slate-300 p-2.5 font-mono text-[13px]"
+                    />
                     <p className="text-[11px] leading-relaxed text-slate-500">
-                      Text is displayed safely with line breaks. Choose a preset
-                      style below; HTML and custom CSS are not executed.
+                      {selectedItem.settings?.contentFormat === "html"
+                        ? "HTML and inline/embedded CSS will be rendered in the patient preview."
+                        : selectedItem.settings?.contentFormat === "md"
+                          ? "Markdown formatting (headings, bold, italic, lists, links) will be rendered in the patient preview."
+                          : "Text is displayed safely with line breaks."}
                     </p>
                   </section>
                 )}
