@@ -711,7 +711,7 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 
 `product_status` is `DRAFT`, `INVITE_ONLY`, or `LIVE`: draft products are unavailable to patients; invite-only products are hidden from the storefront but may be offered by staff; live products may appear on the storefront and be offered by staff. The separate `status` controls whether the center-program record is active. Publication readiness and access must still be checked. These rules require application enforcement; the schema fields alone do not implement storefront or invitation behavior.
 
-**Migration:** The Prisma model contains these fields, but a migration has not yet been created or applied. Backfill product names for existing center programs before making `name` required.
+**Migration:** `20261229130000_add_center_program_product_details` defines the new center-product fields, backfills product names and legacy overview settings from the related program/version, and makes `name` required. Existing categories continue to inherit from the related program unless a center-level category override is set.
 
 ### center_program_plan — proposed
 

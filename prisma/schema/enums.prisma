@@ -22,6 +22,12 @@ enum ProgramPlanBillingType {
   RECURRING
 }
 
+enum CenterProgramProductStatus {
+  DRAFT
+  INVITE_ONLY
+  LIVE
+}
+
 enum DurationUnit {
   DAY
   WEEK

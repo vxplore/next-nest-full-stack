@@ -1,5 +1,5 @@
 /**
- * ************************************** PROGRAMS **************************************************************************
+ * ************************************** PROGRAMS **************************************
  */
 
 model program_category {
@@ -17,7 +17,8 @@ model program_category {
   created_at           DateTime           @default(now())
   updated_at           DateTime           @updatedAt
 
-  programs program[]
+  programs        program[]
+  center_products center_program[]
 
   @@index([status])
 }
@@ -115,6 +116,14 @@ model center_program {
   program_version_uid String
   program_version     program_version @relation(fields: [program_version_uid], references: [uid], onDelete: Restrict)
 
+  name                 String
+  program_category_uid String?
+  program_category     program_category?          @relation(fields: [program_category_uid], references: [uid], onDelete: Restrict)
+  internal_sku         String?
+  short_description    String?                    @db.VarChar(140)
+  tags                 String[]                   @default([])
+  product_status       CenterProgramProductStatus @default(DRAFT)
+
   effective_from DateTime?
   effective_to   DateTime?
   status         Status    @default(ACTIVE)
@@ -130,6 +139,7 @@ model center_program {
 
   @@unique([uid, center_uid, organization_uid, central_account_uid])
   @@unique([center_uid, program_version_uid])
+  @@unique([center_uid, internal_sku])
   @@index([central_account_uid])
   @@index([organization_uid])
   @@index([center_uid])

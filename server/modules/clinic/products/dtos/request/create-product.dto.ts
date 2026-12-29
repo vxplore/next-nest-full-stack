@@ -6,10 +6,12 @@ import {
   IsInt,
   IsOptional,
   IsString,
+  IsBoolean,
   Max,
   MaxLength,
   Min,
   MinLength,
+  ValidateNested,
 } from "class-validator";
 
 const PRODUCT_TABS = [
@@ -44,7 +46,7 @@ export class CreateProductDto {
   @IsString()
   @MinLength(1)
   @MaxLength(80)
-  categoryLabel!: string;
+  categoryUid!: string;
 
   @IsOptional()
   @IsString()
@@ -64,8 +66,40 @@ export class CreateProductDto {
   tags?: string[];
 
   @IsOptional()
-  @IsIn(["DRAFT"])
-  status?: "DRAFT";
+  @IsIn(["LIVE", "INVITE_ONLY", "DRAFT"])
+  status?: "LIVE" | "INVITE_ONLY" | "DRAFT";
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(20)
+  @ValidateNested({ each: true })
+  @Type(() => CreateProductPlanDto)
+  plans?: CreateProductPlanDto[];
+}
+
+export class CreateProductPlanDto {
+  @IsString()
+  @MinLength(1)
+  @MaxLength(80)
+  courseLabel!: string;
+
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(120)
+  durationMonths!: number;
+
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(999_999_999_999)
+  patientPriceCents!: number;
+
+  @IsIn(["MONTHLY_SUBSCRIPTION", "UPFRONT_3_MONTHS", "UPFRONT_6_MONTHS"])
+  billing!: "MONTHLY_SUBSCRIPTION" | "UPFRONT_3_MONTHS" | "UPFRONT_6_MONTHS";
+
+  @IsBoolean()
+  visibleOnStorefront!: boolean;
 }
 
 export class ListProductsQueryDto {

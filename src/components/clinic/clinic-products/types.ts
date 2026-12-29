@@ -1,14 +1,7 @@
 export type ProductTab =
-  | "products"
-  | "storefront_studio"
-  | "promo_codes"
-  | "smart_upload";
+  "products" | "storefront_studio" | "promo_codes" | "smart_upload";
 
-export type StorefrontStatus =
-  | "LIVE"
-  | "HIDDEN"
-  | "PENDING_APPROVAL"
-  | "DRAFT";
+export type StorefrontStatus = "LIVE" | "HIDDEN" | "PENDING_APPROVAL" | "DRAFT";
 
 export type ReadinessTone = "success" | "warning" | "neutral" | "danger";
 
@@ -83,14 +76,61 @@ export type ProductAtAGlance = {
 export type ProductDetail = {
   id?: string;
   name: string;
+  categoryUid: string;
   categoryLabel: string;
   sku: string;
   updatedMeta?: string;
   shortDescription: string;
   tags: string[];
   status: ProductStatus;
+  plansPricing: ProductPlansPricingState;
   atAGlance?: ProductAtAGlance;
 };
 
-export type CreateProductPayload = Omit<ProductDetail, "id" | "updatedMeta" | "atAGlance">;
+export type ProductCategory = {
+  uid: string;
+  name: string;
+};
+
+export type CreateProductPayload = {
+  name: string;
+  categoryUid: string;
+  sku: string;
+  shortDescription: string;
+  tags: string[];
+  status: ProductStatus;
+  plans: ProductPlanInput[];
+};
 export type UpdateProductPayload = Partial<CreateProductPayload>;
+
+export type BillingCadence =
+  "MONTHLY_SUBSCRIPTION" | "UPFRONT_3_MONTHS" | "UPFRONT_6_MONTHS";
+
+export type ProductPlan = {
+  id: string;
+  courseLabel: string; // e.g. "1 month", "3 months", "6 months"
+  durationMonths: number;
+  patientPriceCents: number;
+  perMonthCents: number;
+  billing: BillingCadence;
+  billingLabel: string; // e.g. "Monthly subscription", "Upfront, renews every 3 months"
+  visibleOnStorefront: boolean;
+  estPharmacyCostCents: number | null;
+  shippingCostCents: number | null;
+  marginDollars: number | null;
+  marginPercent: number | null;
+  activePatients: number | null;
+};
+
+export type ProductPlanInput = Pick<
+  ProductPlan,
+  | "courseLabel"
+  | "durationMonths"
+  | "patientPriceCents"
+  | "billing"
+  | "visibleOnStorefront"
+>;
+
+export type ProductPlansPricingState = {
+  plans: ProductPlan[];
+};

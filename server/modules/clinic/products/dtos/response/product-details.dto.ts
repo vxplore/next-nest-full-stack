@@ -11,6 +11,9 @@ export class ProductDetailsDto {
   categoryLabel!: string;
 
   @ApiProperty()
+  categoryUid!: string;
+
+  @ApiProperty()
   sku!: string;
 
   @ApiProperty()
@@ -21,6 +24,14 @@ export class ProductDetailsDto {
 
   @ApiProperty({ enum: ["LIVE", "INVITE_ONLY", "DRAFT"] })
   status!: "LIVE" | "INVITE_ONLY" | "DRAFT";
+}
+
+export class ProductCategoryDto {
+  @ApiProperty()
+  uid!: string;
+
+  @ApiProperty()
+  name!: string;
 }
 
 export class ProductRowDto {
