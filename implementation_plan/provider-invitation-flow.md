@@ -21,7 +21,7 @@ Recipient   -> identity verification -> invitation acceptance -> provider profil
 
 ## Scope and identifiers
 
-Numeric `id` values are internal primary keys. Internal relationships use unique eight-character `uid` values and `_uid` foreign keys. A clinic invitation and its related notification and delivery records carry matching `central_account_uid`, `organization_uid`, and `center_uid`. A platform invitation has all three empty; empty tenant scope never grants access to all clinics. A provider is platform shared, while an engagement connects that provider to a particular clinic.
+Numeric `id` values are internal primary keys. Internal relationships use unique eight-character `uid` values and `_uid` columns. Ordinary relationships use foreign keys; the polymorphic notification source requires backend validation because one foreign key cannot reference multiple source tables. A clinic invitation and its related notification and delivery records carry matching `central_account_uid`, `organization_uid`, and `center_uid`. A platform invitation has all three empty; empty tenant scope never grants access to all clinics. A provider is platform shared, while an engagement connects that provider to a particular clinic.
 
 The examples show a clinic invitation created on January 10. `NULL` means not yet known or not applicable. Additional audit fields follow the schema plan even where omitted from a table for readability.
 
@@ -41,10 +41,12 @@ The NPI is an intended identifier, not proof of identity or licensure. `created_
 
 One row represents a send to one destination on one channel. Both example rows refer to the same invitation and token generation.
 
-| id  | uid        | central_account_uid | organization_uid | center_uid | provider_invitation_uid | invitation_token_generation | type                  | channel    | destination_snapshot     | template_version | status      |
-| --- | ---------- | ------------------- | ---------------- | ---------- | ----------------------- | --------------------------: | --------------------- | ---------- | ------------------------ | ---------------: | ----------- |
-| 1   | `noti0001` | `acct0001`          | `org00001`       | `cent0001` | `pinv0001`              |                           1 | `PROVIDER_INVITATION` | `EMAIL`    | protected email snapshot |                1 | `DELIVERED` |
-| 2   | `noti0002` | `acct0001`          | `org00001`       | `cent0001` | `pinv0001`              |                           1 | `PROVIDER_INVITATION` | `WHATSAPP` | protected phone snapshot |                1 | `SUBMITTED` |
+| id  | uid        | central_account_uid | organization_uid | center_uid | source_type           | source_uid | source_version | type                  | channel    | destination_snapshot     | template_version | status      |
+| --- | ---------- | ------------------- | ---------------- | ---------- | --------------------- | ---------- | -------------: | --------------------- | ---------- | ------------------------ | ---------------: | ----------- |
+| 1   | `noti0001` | `acct0001`          | `org00001`       | `cent0001` | `PROVIDER_INVITATION` | `pinv0001` |              1 | `PROVIDER_INVITATION` | `EMAIL`    | protected email snapshot |                1 | `DELIVERED` |
+| 2   | `noti0002` | `acct0001`          | `org00001`       | `cent0001` | `PROVIDER_INVITATION` | `pinv0001` |              1 | `PROVIDER_INVITATION` | `WHATSAPP` | protected phone snapshot |                1 | `SUBMITTED` |
+
+`source_type` and `source_uid` identify the invitation and are the notification's only source relationship. Require both together, allowlist source types, and validate existence, type, matching tenant scope and authorization in the backend at creation and dispatch. Index the pair. Since a polymorphic UID cannot have a conventional foreign key to multiple tables, define deletion, concurrency and retention rules to prevent orphaned or stale delivery work. For provider invitations, `source_version` snapshots `token_generation` and must match the current generation before dispatch; other source types define their own version semantics.
 
 For an SMS invitation, create another notification with channel `SMS` and a protected phone destination. SMS and WhatsApp are separate channels even when using the same number. Normalize destinations, restrict and encrypt their storage as appropriate, and mask them in routine displays and logs. The destination is not automatically a verified login identity. Confirm channel consent, template and provider requirements before sending.
 

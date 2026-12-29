@@ -3456,8 +3456,9 @@ References: [PostgreSQL transaction isolation](https://www.postgresql.org/docs/c
 | center_uid?              | C01               |
 | case_uid?                | CASE01            |
 | patient_uid?             | P01               |
-| provider_invitation_uid? | —                 |
-| invitation_token_generation? | —             |
+| source_type?             | INTAKE_INVITATION |
+| source_uid?              | INV01             |
+| source_version?          | —                 |
 | type                     | intake_invitation |
 | channel                  | sms               |
 | destination_snapshot     | protected-value   |
@@ -3469,7 +3470,9 @@ References: [PostgreSQL transaction isolation](https://www.postgresql.org/docs/c
 | updated_by_user_type?    | —                 |
 | created_at               | 2026-12-12T00:00Z |
 
-**Provider invitation delivery — proposed:** `provider_invitation_uid`, when present, references `provider_invitation.uid`; each notification represents one channel and destination for one send. Store the invitation's `token_generation` in `invitation_token_generation` when enqueuing; increment the invitation generation when rotating its token, and check it before dispatch so stale queued notifications are not sent. For this message type, copy the invitation's tenant scope exactly, including a null platform scope, and require a valid matching invitation. Authorize access via the invitation and its scope, never by null tenant fields. Record each selected email address or normalized international phone number as a protected destination snapshot; SMS and WhatsApp can use the same phone number but are distinct channels. Restrict access, mask destinations in routine displays and logs, and define encryption, retention and deletion policies. Do not automatically use an unverified contact as a provider login identity.
+**Source relationship — proposed:** `source_type` identifies the source record type and `source_uid` holds that record's UID; both are present together or both are null for a message without a source. For example, `PROVIDER_INVITATION` identifies `provider_invitation.uid`. A polymorphic UID cannot have a normal foreign key to multiple tables: allowlist source types and validate source existence, matching type, tenant scope and authorization in the backend at creation and before dispatch. Index `(source_type, source_uid)`, preserve source and delivery history according to retention policy, and define deletion and concurrency behavior to prevent orphaned or stale work. `source_version` is an optional source-specific generation snapshot, not a foreign key or a universal record revision; define its meaning per supported source type.
+
+**Provider invitation delivery — proposed:** Each notification represents one channel and destination for one send. Require `source_type = PROVIDER_INVITATION`, its invitation UID as `source_uid`, and the invitation's `token_generation` as `source_version`. Increment the invitation generation when rotating its token, and check it before dispatch so stale queued notifications are not sent. Copy the invitation's tenant scope exactly, including a null platform scope, and require a valid matching invitation. Authorize access via the invitation and its scope, never by null tenant fields. Record each selected email address or normalized international phone number as a protected destination snapshot; SMS and WhatsApp can use the same phone number but are distinct channels. Restrict access, mask destinations in routine displays and logs, and define encryption, retention and deletion policies. Do not automatically use an unverified contact as a provider login identity.
 
 For example, one invitation may produce an email notification and a WhatsApp notification, with separate delivery attempts. Delivery or a provider's acknowledgement is not invitation acceptance. Use approved templates and channel-specific opt-in, delivery, and provider requirements; confirm WhatsApp availability and template rules with the selected integration. Avoid patient information and sensitive credentials in messages. For asynchronous delivery, protect the short-lived token-bearing payload or link in encrypted, access-restricted delivery storage until it is sent or expires; never write raw tokens or full links to application logs, delivery-attempt records, or provider error text. Delete the payload when no longer needed. Transactionally coordinate invitation issuance and the delivery outbox so failed sends can be retried without creating extra invitations.
 
