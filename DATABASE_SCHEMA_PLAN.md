@@ -1448,6 +1448,30 @@ Store only a hash of a high-entropy, single-use invitation token on this record.
 
 **Rules:** The UIDs reference `provider_group.uid` and `provider.uid`. Preserve membership history and prevent overlapping active periods for the same provider and group.
 
+### provider_group_director — proposed
+
+**Usage:** Records a provider's appointment as medical director of a provider group, including its effective period and history.
+
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | PGDR0001          |
+| provider_group_uid    | PGRP01            |
+| provider_uid          | DR01              |
+| status                | ACTIVE            |
+| effective_from        | 2026-12-25T10:00Z |
+| effective_to?         | —                 |
+| created_by            | ADM01             |
+| created_by_user_type  | PLATFORM_ADMIN    |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-25T10:00Z |
+| updated_at            | 2026-12-25T10:00Z |
+
+**Rules:** `uid` is a unique eight-character identifier. `provider_group_uid` references `provider_group.uid` and `provider_uid` references `provider.uid`. Use UTC effective timestamps; when present, `effective_to` must be later than `effective_from`. Preserve appointment history by closing the previous effective period and creating a new row when the director changes; prevent overlapping active periods for the same provider and group, including concurrent updates. Authorize and audit appointments and changes. A director appointment does not itself grant clinic access, case access or prescribing permission.
+
+**Pending decisions:** Confirm whether a group must have a director, whether more than one director may serve at the same time, whether the director must also have an active group membership, and which credentials and permissions the role requires. If only one director is allowed, enforce non-overlapping active appointments across the group. This table is a proposal, not an implemented Prisma model or migration.
+
 ### center_provider_group — proposed
 
 **Usage:** Attaches a provider group to a center for possible case review.
