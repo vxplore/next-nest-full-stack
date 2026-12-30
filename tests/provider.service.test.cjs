@@ -9,6 +9,14 @@ const {
 
 const actor = { uid: "admn0001", type: "SUPER_ADMIN" };
 
+function createMockEmailService(onWelcomeEmail = () => {}) {
+  return {
+    async sendWelcomeEmail(to, name) {
+      onWelcomeEmail(to, name);
+    },
+  };
+}
+
 function createMockPrisma() {
   const invitations = [];
   const notifications = [];
@@ -165,7 +173,11 @@ function createMockPrisma() {
 
 test("ProviderService.createInvitation stores JSON data, crypto token_hash, and creates notification, job, and delivery attempt for email and whatsapp", async () => {
   const prisma = createMockPrisma();
-  const service = new ProviderService(prisma);
+  const sentEmails = [];
+  const service = new ProviderService(
+    prisma,
+    createMockEmailService((to, name) => sentEmails.push({ to, name })),
+  );
 
   const result = await service.createInvitation(
     {
@@ -194,6 +206,9 @@ test("ProviderService.createInvitation stores JSON data, crypto token_hash, and 
   assert.equal(prisma._store.notifications.length, 2);
   assert.equal(prisma._store.jobs.length, 2);
   assert.equal(prisma._store.attempts.length, 2);
+  assert.deepEqual(sentEmails, [
+    { to: "alicia.moreno@example.com", name: "Dr. Alicia Moreno" },
+  ]);
 
   const channels = prisma._store.notifications.map((n) => n.channel).sort();
   assert.deepEqual(channels, ["EMAIL", "WHATSAPP"]);
@@ -206,7 +221,11 @@ test("ProviderService.createInvitation stores JSON data, crypto token_hash, and 
 
 test("ProviderService.createInvitation works with only name and whatsapp_number", async () => {
   const prisma = createMockPrisma();
-  const service = new ProviderService(prisma);
+  const sentEmails = [];
+  const service = new ProviderService(
+    prisma,
+    createMockEmailService((to, name) => sentEmails.push({ to, name })),
+  );
 
   const result = await service.createInvitation(
     {
@@ -224,11 +243,12 @@ test("ProviderService.createInvitation works with only name and whatsapp_number"
   assert.equal(result.notifications[0].channel, "WHATSAPP");
   assert.equal(prisma._store.jobs.length, 1);
   assert.equal(prisma._store.attempts.length, 1);
+  assert.deepEqual(sentEmails, []);
 });
 
 test("ProviderService.createInvitation rejects when neither email nor whatsapp_number is provided", async () => {
   const prisma = createMockPrisma();
-  const service = new ProviderService(prisma);
+  const service = new ProviderService(prisma, createMockEmailService());
 
   await assert.rejects(
     () => service.createInvitation({ name: "Dr. No Contact" }, actor),
@@ -238,7 +258,7 @@ test("ProviderService.createInvitation rejects when neither email nor whatsapp_n
 
 test("ProviderService.resendInvitation rotates token_hash, increments token_generation, cancels old jobs, and enqueues new records", async () => {
   const prisma = createMockPrisma();
-  const service = new ProviderService(prisma);
+  const service = new ProviderService(prisma, createMockEmailService());
 
   const created = await service.createInvitation(
     { name: "Dr. Resend", email: "resend@example.com" },
@@ -258,7 +278,7 @@ test("ProviderService.resendInvitation rotates token_hash, increments token_gene
 
 test("ProviderService.revokeInvitation revokes invitation and cancels pending jobs and queued notifications", async () => {
   const prisma = createMockPrisma();
-  const service = new ProviderService(prisma);
+  const service = new ProviderService(prisma, createMockEmailService());
 
   const created = await service.createInvitation(
     { name: "Dr. Revoke", email: "revoke@example.com" },
@@ -273,7 +293,7 @@ test("ProviderService.revokeInvitation revokes invitation and cancels pending jo
 
 test("ProviderService.getInvitation throws NotFoundException for unknown UID", async () => {
   const prisma = createMockPrisma();
-  const service = new ProviderService(prisma);
+  const service = new ProviderService(prisma, createMockEmailService());
 
   await assert.rejects(
     () => service.getInvitation("missing1"),

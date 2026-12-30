@@ -184,7 +184,7 @@ export default function ProviderInvitationFormModal({
             >
               Cancel
             </Button>
-            <Button type="submit" loading={submitting}>
+            <Button type="submit" loading={submitting} className="btn-primary">
               Send Invitation
             </Button>
           </Group>

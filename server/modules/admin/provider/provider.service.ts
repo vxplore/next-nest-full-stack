@@ -24,6 +24,7 @@ import {
   CreateProviderInvitationDto,
   ProviderInvitationListQueryDto,
 } from "./dto/provider.dto";
+import { EmailService } from "../../../common/notification/config/email/email.service";
 
 const DEFAULT_INVITATION_EXPIRY_DAYS = 7;
 
@@ -72,7 +73,10 @@ const notificationInclude = {
 
 @Injectable()
 export class ProviderService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly emailService: EmailService,
+  ) {}
 
   private generateTokenHash(): string {
     const rawToken = randomBytes(32).toString("hex");
@@ -253,8 +257,7 @@ export class ProviderService {
     const expiryDays = dto.expires_in_days ?? DEFAULT_INVITATION_EXPIRY_DAYS;
     const expiresAt = new Date(Date.now() + expiryDays * 24 * 60 * 60 * 1000);
     const createdByUserType = this.getCreatedByUserType(actor);
-
-    return this.prisma.$transaction(async (tx) => {
+    const result = await this.prisma.$transaction(async (tx) => {
       const invitation = await withUidRetry(() =>
         tx.provider_invitation.create({
           data: {
@@ -284,6 +287,15 @@ export class ProviderService {
         notifications,
       };
     });
+
+    if (invitationData.email) {
+      await this.emailService.sendWelcomeEmail(
+        invitationData.email,
+        invitationData.name,
+      );
+    }
+
+    return result;
   }
 
   async listInvitations(query: ProviderInvitationListQueryDto = {}) {
