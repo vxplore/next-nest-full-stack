@@ -4,6 +4,7 @@
 - Provider invitation and notification creation code exists; the complete acceptance and delivery workflow below remains a proposed design.
 - The invitation is platform-scoped. Tenant UIDs and `engagement_uid` are `NULL`.
 - Use numeric `id` primary keys and unique eight-character UIDs for relationships.
+- The provider network is the overall network; each provider group is a separate `provider_group` entity within it. The group tables and invitation group reference remain proposed.
 
 ## Flow and schema coverage
 
@@ -20,10 +21,10 @@ The plan does not yet define a complete pre-account verification challenge: `pro
 
 ### `provider_invitation`
 
-| id  | uid        | provider_network_uid | provider_uid | intended_npi | data                                           | token_hash     | token_generation | status    | expires_at           | accepted_at |
-| --- | ---------- | -------------------- | ------------ | ------------ | ---------------------------------------------- | -------------- | ---------------- | --------- | -------------------- | ----------- |
-| 1   | `pinv0001` | `pnet0001`           | NULL         | `1234567890` | `{"first_name":"Alicia","last_name":"Moreno"}` | `hash-example` | 1                | `PENDING` | 2027-01-17T10:00:00Z | NULL        |
-| 2   | `pinv0002` | NULL                 | NULL         | NULL         | `{"first_name":"Alex","last_name":"Lee"}`      | `hash-example` | 1                | `PENDING` | 2027-01-17T10:00:00Z | NULL        |
+| id  | uid        | provider_group_uid | provider_uid | intended_npi | data                                           | token_hash     | token_generation | status    | expires_at           | accepted_at |
+| --- | ---------- | ------------------ | ------------ | ------------ | ---------------------------------------------- | -------------- | ---------------- | --------- | -------------------- | ----------- |
+| 1   | `pinv0001` | `pgrp0001`         | NULL         | `1234567890` | `{"first_name":"Alicia","last_name":"Moreno"}` | `hash-example` | 1                | `PENDING` | 2027-01-17T10:00:00Z | NULL        |
+| 2   | `pinv0002` | NULL               | NULL         | NULL         | `{"first_name":"Alex","last_name":"Lee"}`      | `hash-example` | 1                | `PENDING` | 2027-01-17T10:00:00Z | NULL        |
 
 - The super admin selects email, SMS or WhatsApp; email and provider group are optional.
 - `data` retains validated inviter-entered names for editable prefill after verification.
@@ -64,17 +65,17 @@ The plan does not yet define a complete pre-account verification challenge: `pro
 
 The provider opens the link and chooses **Accept invitation**. This begins acceptance; the invitation becomes `ACCEPTED` only after the required recipient verification and identity matching succeed. Authentication for the onboarding session follows successful acceptance.
 
-| Table                         | Example after acceptance                                    | Action                                                   |
-| ----------------------------- | ----------------------------------------------------------- | -------------------------------------------------------- |
-| `provider_invitation`         | `pinv0001`: `ACCEPTED`, `accepted_at` set                   | Update and consume the token.                            |
-| `provider`                    | `prov0001`: Alicia Moreno, `PENDING_VERIFICATION`           | Create or link after approved identity matching.         |
-| `provider_auth_identity`      | `paid0001`: provider `prov0001`, verified email             | Create or link under the approved account policy.        |
-| `provider_network_membership` | `pnmb0001`: provider `prov0001`, group `pnet0001`, `ACTIVE` | Create or reuse only if the invitation selected a group. |
-| `in_app_notification`         | `ian00001`: admin `admn0001`, invitation accepted           | Optional, according to notification policy.              |
+| Table                       | Example after acceptance                                    | Action                                                   |
+| --------------------------- | ----------------------------------------------------------- | -------------------------------------------------------- |
+| `provider_invitation`       | `pinv0001`: `ACCEPTED`, `accepted_at` set                   | Update and consume the token.                            |
+| `provider`                  | `prov0001`: Alicia Moreno, `PENDING_VERIFICATION`           | Create or link after approved identity matching.         |
+| `provider_auth_identity`    | `paid0001`: provider `prov0001`, verified email             | Create or link under the approved account policy.        |
+| `provider_group_membership` | `pgmb0001`: provider `prov0001`, group `pgrp0001`, `ACTIVE` | Create or reuse only if the invitation selected a group. |
+| `in_app_notification`       | `ian00001`: admin `admn0001`, invitation accepted           | Optional, according to notification policy.              |
 
 - Validate recipient identity, invitation scope, status, token and expiry before acceptance. Choose and specify a pre-account verification mechanism; the existing planned OTP challenge requires an auth identity.
 - Create or link the provider and permitted login identity under the approved matching policy. Do not silently merge conflicting accounts or use an unverified destination as a verified login.
-- If `provider_network_uid` is `NULL`, do not create a membership or modify a group.
+- If `provider_group_uid` is `NULL`, do not create a membership or modify a group.
 - For a selected group, recheck its active status and atomically consume the invitation and create or reuse membership.
 - Prevent duplicate memberships and concurrent acceptance; preserve membership history.
 - Opening a link alone does not accept an invitation. Group membership grants no clinic or clinical permissions.
@@ -82,13 +83,13 @@ The provider opens the link and chooses **Accept invitation**. This begins accep
 
 ### Optional group example
 
-| Table                         | uid        | Example data                                               |
-| ----------------------------- | ---------- | ---------------------------------------------------------- |
-| `provider_network`            | `pnet0001` | Example Provider Group; `ACTIVE`                           |
-| `provider_network_membership` | `pnmb0001` | `provider_network_uid: pnet0001`; `provider_uid: prov0001` |
+| Table                       | uid        | Example data                                             |
+| --------------------------- | ---------- | -------------------------------------------------------- |
+| `provider_group`            | `pgrp0001` | Example Provider Group; `ACTIVE`                         |
+| `provider_group_membership` | `pgmb0001` | `provider_group_uid: pgrp0001`; `provider_uid: prov0001` |
 
 - A group is not created by accepting an invitation. A later group connection needs a separate authorized action.
-- Confirm that provider groups and provider networks are the same business entity.
+- A group is an entity within the overall provider network; membership connects a provider to that group.
 
 ## 3. Authenticate and start account setup
 
