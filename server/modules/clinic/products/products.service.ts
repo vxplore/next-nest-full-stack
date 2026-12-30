@@ -8,6 +8,8 @@ import {
   CreatedByUserType,
   CenterProgramProductStatus,
   DurationUnit,
+  ProgramFormPurpose,
+  ProgramFormTrigger,
   ProgramOwnerType,
   ProgramStatus,
   ProgramPlanBillingType,
@@ -29,6 +31,34 @@ import {
 } from "./dtos/response/product-details.dto";
 
 type ClinicUser = NonNullable<ClinicRequest["clinicUser"]>;
+
+const PURPOSE_FROM_LABEL: Record<string, ProgramFormPurpose> = {
+  Intake: ProgramFormPurpose.INTAKE,
+  "Refill check-in": ProgramFormPurpose.REFILL_CHECK_IN,
+  Consent: ProgramFormPurpose.CONSENT,
+  Lab: ProgramFormPurpose.LAB,
+};
+
+const PURPOSE_TO_LABEL: Record<ProgramFormPurpose, string> = {
+  [ProgramFormPurpose.INTAKE]: "Intake",
+  [ProgramFormPurpose.REFILL_CHECK_IN]: "Refill check-in",
+  [ProgramFormPurpose.CONSENT]: "Consent",
+  [ProgramFormPurpose.LAB]: "Lab",
+};
+
+const TRIGGER_FROM_LABEL: Record<string, ProgramFormTrigger> = {
+  "First visit": ProgramFormTrigger.FIRST_VISIT,
+  "Before each refill": ProgramFormTrigger.BEFORE_EACH_REFILL,
+  "Every 12 months": ProgramFormTrigger.EVERY_12_MONTHS,
+  "If none in last 12 months": ProgramFormTrigger.IF_NONE_IN_LAST_12_MONTHS,
+};
+
+const TRIGGER_TO_LABEL: Record<ProgramFormTrigger, string> = {
+  [ProgramFormTrigger.FIRST_VISIT]: "First visit",
+  [ProgramFormTrigger.BEFORE_EACH_REFILL]: "Before each refill",
+  [ProgramFormTrigger.EVERY_12_MONTHS]: "Every 12 months",
+  [ProgramFormTrigger.IF_NONE_IN_LAST_12_MONTHS]: "If none in last 12 months",
+};
 
 const CENTER_PROGRAM_INCLUDE = {
   program_category: true,
@@ -801,10 +831,10 @@ export class ProductsService {
           return {
             id: rule.uid,
             formUid: form.uid,
-            type: rule.purpose,
+            type: PURPOSE_TO_LABEL[rule.purpose] ?? rule.purpose,
             formName: title,
             versionLabel,
-            when: rule.trigger,
+            when: TRIGGER_TO_LABEL[rule.trigger] ?? rule.trigger,
             status: rule.required
               ? "Required"
               : rule.form_version.status === "PUBLISHED"
@@ -854,8 +884,11 @@ export class ProductsService {
           center_uid: assignment.center_uid,
           center_program_uid: assignment.uid,
           form_version_uid: formVersion.uid,
-          purpose: item.type.trim(),
-          trigger: item.when.trim(),
+          purpose:
+            PURPOSE_FROM_LABEL[item.type.trim()] ?? ProgramFormPurpose.INTAKE,
+          trigger:
+            TRIGGER_FROM_LABEL[item.when.trim()] ??
+            ProgramFormTrigger.FIRST_VISIT,
           required: item.status?.trim() === "Required",
           sequence: index,
           status: Status.ACTIVE,

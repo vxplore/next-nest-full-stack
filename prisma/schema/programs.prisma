@@ -153,6 +153,20 @@ model center_program {
   @@index([status])
 }
 
+enum ProgramFormPurpose {
+  INTAKE
+  REFILL_CHECK_IN
+  CONSENT
+  LAB
+}
+
+enum ProgramFormTrigger {
+  FIRST_VISIT
+  BEFORE_EACH_REFILL
+  EVERY_12_MONTHS
+  IF_NONE_IN_LAST_12_MONTHS
+}
+
 model program_form_assignment_rule {
   id  Int    @id @default(autoincrement())
   uid String @unique @default(nanoid(8))
@@ -169,8 +183,8 @@ model program_form_assignment_rule {
   form_version_uid String
   form_version     form_version @relation(fields: [form_version_uid], references: [uid], onDelete: Restrict)
 
-  purpose        String
-  trigger        String
+  purpose        ProgramFormPurpose
+  trigger        ProgramFormTrigger
   required       Boolean   @default(true)
   sequence       Int       @default(0)
   status         Status    @default(ACTIVE)
