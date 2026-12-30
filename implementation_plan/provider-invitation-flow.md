@@ -5,6 +5,17 @@
 - The invitation is platform-scoped. Tenant UIDs and `engagement_uid` are `NULL`.
 - Use numeric `id` primary keys and unique eight-character UIDs for relationships.
 
+## Flow and schema coverage
+
+1. The super admin sends a platform invitation, optionally selecting a provider group.
+2. The provider opens the link, chooses to accept, and completes the required recipient verification. Successful acceptance consumes the invitation and links or creates the provider account.
+3. The provider authenticates and starts a provider session, then completes account setup: profile, state licenses, qualifications, specialties, and supporting documents as required.
+4. An authorized admin reviews the submitted credentials. Clinic connection and permission to work on cases are separate later steps.
+
+The [database schema plan](../DATABASE_SCHEMA_PLAN.md) contains `provider_invitation`, `provider`, `provider_auth_identity`, `provider_otp_challenge`, `provider_session`, `provider_license`, `document`, `provider_document`, `provider_credential_verification`, `provider_qualification`, `provider_specialty`, and their related master tables. It also describes optional group membership and clinic engagement. Several of these tables or fields are proposed, and their presence in the plan does not establish that the onboarding workflow is implemented.
+
+The plan does not yet define a complete pre-account verification challenge: `provider_otp_challenge` requires an existing `provider_auth_identity`. It also does not define dedicated onboarding progress, submission, or completion records, nor all detailed profile and document requirements. Resolve these gaps and the identity matching policy before implementation; do not assume an invitation token or delivery destination alone proves the provider's professional identity.
+
 ## 1. Send invitation
 
 ### `provider_invitation`
@@ -51,6 +62,8 @@
 
 ## 2. Accept invitation
 
+The provider opens the link and chooses **Accept invitation**. This begins acceptance; the invitation becomes `ACCEPTED` only after the required recipient verification and identity matching succeed. Authentication for the onboarding session follows successful acceptance.
+
 | Table                         | Example after acceptance                                    | Action                                                   |
 | ----------------------------- | ----------------------------------------------------------- | -------------------------------------------------------- |
 | `provider_invitation`         | `pinv0001`: `ACCEPTED`, `accepted_at` set                   | Update and consume the token.                            |
@@ -59,7 +72,8 @@
 | `provider_network_membership` | `pnmb0001`: provider `prov0001`, group `pnet0001`, `ACTIVE` | Create or reuse only if the invitation selected a group. |
 | `in_app_notification`         | `ian00001`: admin `admn0001`, invitation accepted           | Optional, according to notification policy.              |
 
-- Validate identity, invitation scope, status, token and expiry before acceptance.
+- Validate recipient identity, invitation scope, status, token and expiry before acceptance. Choose and specify a pre-account verification mechanism; the existing planned OTP challenge requires an auth identity.
+- Create or link the provider and permitted login identity under the approved matching policy. Do not silently merge conflicting accounts or use an unverified destination as a verified login.
 - If `provider_network_uid` is `NULL`, do not create a membership or modify a group.
 - For a selected group, recheck its active status and atomically consume the invitation and create or reuse membership.
 - Prevent duplicate memberships and concurrent acceptance; preserve membership history.
@@ -76,17 +90,48 @@
 - A group is not created by accepting an invitation. A later group connection needs a separate authorized action.
 - Confirm that provider groups and provider networks are the same business entity.
 
-## 3. Provider onboarding and clinic connection
+## 3. Authenticate and start account setup
 
-| Table                              | uid        | Example data                                                   |
-| ---------------------------------- | ---------- | -------------------------------------------------------------- |
-| `provider_license`                 | `plic0001` | provider `prov0001`; jurisdiction `TX`; verification `PENDING` |
-| `document`                         | `docu0001` | Private credential document.                                   |
-| `provider_document`                | `pdoc0001` | provider `prov0001`; license `plic0001`; document `docu0001`   |
-| `provider_credential_verification` | `pver0001` | provider `prov0001`; license `plic0001`; decision `PENDING`    |
-| `provider_engagement`              | `peng0001` | provider `prov0001`; center `cent0001`; status `PENDING`       |
+| Table                    | uid        | Example data                                                  |
+| ------------------------ | ---------- | ------------------------------------------------------------- |
+| `provider_auth_identity` | `paid0001` | provider `prov0001`; verified login identifier                |
+| `provider_otp_challenge` | `potp0001` | identity `paid0001`; time-limited challenge, when OTP is used |
+| `provider_session`       | `pses0001` | provider `prov0001`; onboarding session; no clinic selection  |
+| `provider`               | `prov0001` | profile for Alicia Moreno; status `PENDING_VERIFICATION`      |
+
+- Authenticate with the approved login method after acceptance. An OTP is optional until the authentication policy is decided; never store raw codes or session tokens.
+- The provider session supports onboarding before clinic connection. Limit access to the provider's own onboarding data and require appropriate authorization for every request.
+- Prefill permitted invitation details after the required checks; the provider can correct them and submit validated profile information. Keep the inviter's original snapshot unchanged.
+- Define required profile fields, contact verification, authentication methods, session expiry, recovery, and onboarding progress and completion before implementation.
+
+## 4. Complete provider profile and credentials
+
+| Table                    | uid        | Example data                                                        |
+| ------------------------ | ---------- | ------------------------------------------------------------------- |
+| `provider`               | `prov0001` | Name and NPI; additional required profile fields to be confirmed    |
+| `provider_license`       | `plic0001` | provider `prov0001`; jurisdiction `TX`; verification `PENDING`      |
+| `provider_license`       | `plic0002` | provider `prov0001`; jurisdiction `CA`; verification `PENDING`      |
+| `master_qualification`   | `qual0001` | Shared qualification: Doctor of Medicine                            |
+| `provider_qualification` | `pqua0001` | provider `prov0001`; qualification `qual0001`; verification pending |
+| `master_specialty`       | `spec0001` | Shared specialty: Family Medicine                                   |
+| `provider_specialty`     | `pspc0001` | provider `prov0001`; specialty `spec0001`                           |
+| `document`               | `docu0001` | Private credential document                                         |
+| `provider_document`      | `pdoc0001` | provider `prov0001`; license `plic0001`; document `docu0001`        |
+
+- Add a separate license for each state and license number, including applicable active and expiration dates. A submitted or expired license is not a verified, current license.
+- Link supporting documents to the provider and, when applicable, the matching license or qualification. Upload and access must be authorized; validate file type and size and protect stored files.
+- Qualifications and specialties are recorded separately when required. Their associations do not by themselves verify a license or establish board certification.
+- Define which profile fields, licenses, documents, qualifications and specialties are mandatory, and how draft, submitted, correction-requested and completed setup states are represented. The existing `provider` profile and plan do not fully specify these requirements.
+
+## 5. Credential review and clinic connection
+
+| Table                              | uid        | Example data                                                     |
+| ---------------------------------- | ---------- | ---------------------------------------------------------------- |
+| `provider_credential_verification` | `pver0001` | provider `prov0001`; license `plic0001`; admin review `APPROVED` |
+| `provider_engagement`              | `peng0001` | provider `prov0001`; center `cent0001`; status `PENDING`         |
 
 - Credentials and verification are separate from invitation acceptance and group membership.
+- Record each completed review with its reviewer, outcome and review time. Request corrections and retain prior decisions where applicable; define the review and resubmission states before implementation.
 - A clinic engagement is a separate, authorized later action with matching tenant scope.
 - Check credentials, jurisdiction, active clinic engagement and permissions before clinical actions.
 - Protect documents and preserve verification history. NPI lookup alone does not verify a license.
@@ -97,4 +142,6 @@
 - Revoked, expired or already consumed invitations cannot be accepted.
 - Decide identity matching, recovery, invitation timing, expiry, rate limits, retries and audit retention.
 - Confirm supported delivery providers, channel consent, templates and credential-review requirements.
+- Confirm pre-account verification, onboarding progress storage, required profile fields and document types, review outcomes, and account setup completion criteria.
+- The current Prisma models do not yet match every planned field or table: in particular, reconcile group membership, qualification and specialty links, and qualification-linked credential documents and reviews before migrations or implementation.
 - Reconcile the proposed fields and tables with Prisma before implementation and migrations.
