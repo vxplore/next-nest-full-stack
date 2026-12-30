@@ -1383,7 +1383,7 @@ For example, three separately accepted agreements produce three submissions and 
 | central_account_uid?  | —                                            |
 | organization_uid?     | —                                            |
 | center_uid?           | —                                            |
-| provider_network_uid? | PNET01                                       |
+| provider_group_uid?   | PGRP01                                       |
 | provider_uid?         | DR01                                         |
 | engagement_uid?       | —                                            |
 | intended_npi?         | 1234567890                                   |
@@ -1400,9 +1400,9 @@ For example, three separately accepted agreements produce three submissions and 
 | updated_by_user_type? | —                                            |
 | created_at            | 2026-12-25T10:00Z                            |
 
-**Rules:** For this flow, the UI's provider group is represented by the proposed `provider_network`; confirm that these terms refer to the same business entity. A super admin may select an active provider group when creating the invitation. When selected, `provider_network_uid` references `provider_network.uid`; otherwise it is null. Super admin invitations are platform-scoped: all three tenant UIDs and `engagement_uid` are null. Any future center invitation requires all three matching tenant UIDs and a separate authorized flow. `provider_uid`, when known, references `provider.uid`. `engagement_uid`, when present in a center invitation, references `provider_engagement.uid` and must match the provider and center. The optional NPI is an intended identifier, not proof of identity or a verified credential. Resolve duplicate or conflicting provider identities through an authorized review; do not silently merge records.
+**Rules:** The provider network is the overall network; an individual provider group is a `provider_group` entity within it. This plan does not introduce a separate network record. A super admin may select an active provider group when creating the invitation. When selected, `provider_group_uid` references `provider_group.uid`; otherwise it is null. Super admin invitations are platform-scoped: all three tenant UIDs and `engagement_uid` are null. Any future center invitation requires all three matching tenant UIDs and a separate authorized flow. `provider_uid`, when known, references `provider.uid`. `engagement_uid`, when present in a center invitation, references `provider_engagement.uid` and must match the provider and center. The optional NPI is an intended identifier, not proof of identity or a verified credential. Resolve duplicate or conflicting provider identities through an authorized review; do not silently merge records.
 
-On successful acceptance, resolve the intended provider and atomically consume the invitation. If a group was selected, create its membership in the same transaction or reuse the provider's existing active membership without creating a duplicate. Validate that the selected group is still active before acceptance; if not, leave the invitation unaccepted and require an authorized resolution. If no group was selected, create no membership and do not modify a network; any later connection requires a separate authorized action. Handle concurrent acceptance and duplicate membership with database constraints and transactional checks. Membership is a group connection, not proof of credential verification, clinic access, or permission to review or prescribe. Record acceptance and membership attribution; preserve membership history. Define status and group requirements for any future non-super-admin invitation flows separately.
+On successful acceptance, resolve the intended provider and atomically consume the invitation. If a group was selected, create its membership in the same transaction or reuse the provider's existing active membership without creating a duplicate. Validate that the selected group is still active before acceptance; if not, leave the invitation unaccepted and require an authorized resolution. If no group was selected, create no membership and do not modify a group; any later connection requires a separate authorized action. Handle concurrent acceptance and duplicate membership with database constraints and transactional checks. Membership is a group connection, not proof of credential verification, clinic access, or permission to review or prescribe. Record acceptance and membership attribution; preserve membership history. Define status and group requirements for any future non-super-admin invitation flows separately.
 
 `data` is a proposed JSONB object containing the inviter-entered onboarding prefill, including `first_name` and `last_name`. Validate allowed fields, types and length on the backend. After the required invitation and recipient verification checks, return only the necessary fields for the provider portal to prefill editable inputs; submitted profile data must be independently validated. Preserve the original invitation data as the admin-entered snapshot when a provider corrects their name. The data is not verified identity and must not contain tokens, passwords or unrelated sensitive information; apply access and retention controls. Keep authoritative relationship, status, scope and token fields in their dedicated columns.
 
@@ -1410,32 +1410,32 @@ The invitation is independent of its delivery channel. One invitation may have o
 
 Store only a hash of a high-entropy, single-use invitation token on this record. Check status, expiry, scope, and identity requirements and consume acceptance atomically; acceptance invalidates the token across all channels. Revocation or expiry prevents further acceptance. On resend or destination change, issue a replacement token and atomically invalidate the prior token before sending; queued messages with an invalidated token must be cancelled when possible and cannot be used if delivered. Define duplicate-invitation, expiry, rate-limit, and account-recovery policies before implementation. Audit the actual inviter according to their user type.
 
-### provider_network — proposed
+### provider_group — proposed
 
-**Usage:** Identifies a provider network managed at the platform level.
+**Usage:** Identifies a provider group managed at the platform level within the overall provider network. This entity was previously named `provider_network` in the plan; it represents a group, not the network as a whole.
 
-| Column                | Example value       |
-| --------------------- | ------------------- |
-| id                    | 1                   |
-| uid                   | PNET01              |
-| name                  | InspirelyMD network |
-| status                | ACTIVE              |
-| created_by            | —                   |
-| created_by_user_type  | —                   |
-| updated_by?           | —                   |
-| updated_by_user_type? | —                   |
-| created_at            | 2026-12-25T10:00Z   |
-| updated_at            | 2026-12-25T10:00Z   |
+| Column                | Example value     |
+| --------------------- | ----------------- |
+| id                    | 1                 |
+| uid                   | PGRP01            |
+| name                  | Example Group     |
+| status                | ACTIVE            |
+| created_by            | —                 |
+| created_by_user_type  | —                 |
+| updated_by?           | —                 |
+| updated_by_user_type? | —                 |
+| created_at            | 2026-12-25T10:00Z |
+| updated_at            | 2026-12-25T10:00Z |
 
-### provider_network_membership — proposed
+### provider_group_membership — proposed
 
-**Usage:** Records a provider's membership in a network.
+**Usage:** Records a provider's membership in a provider group.
 
 | Column                | Example value     |
 | --------------------- | ----------------- |
 | id                    | 1                 |
 | uid                   | PNM01             |
-| provider_network_uid  | PNET01            |
+| provider_group_uid    | PGRP01            |
 | provider_uid          | DR01              |
 | status                | ACTIVE            |
 | effective_from        | 2026-12-25T10:00Z |
@@ -1446,11 +1446,11 @@ Store only a hash of a high-entropy, single-use invitation token on this record.
 | updated_by_user_type? | —                 |
 | created_at            | 2026-12-25T10:00Z |
 
-**Rules:** The UIDs reference `provider_network.uid` and `provider.uid`. Preserve membership history and prevent overlapping active periods for the same provider and network.
+**Rules:** The UIDs reference `provider_group.uid` and `provider.uid`. Preserve membership history and prevent overlapping active periods for the same provider and group.
 
-### center_provider_network — proposed
+### center_provider_group — proposed
 
-**Usage:** Attaches a provider network to a center for possible case review.
+**Usage:** Attaches a provider group to a center for possible case review.
 
 | Column                | Example value     |
 | --------------------- | ----------------- |
@@ -1459,7 +1459,7 @@ Store only a hash of a high-entropy, single-use invitation token on this record.
 | central_account_uid   | CA01              |
 | organization_uid      | ORG01             |
 | center_uid            | C01               |
-| provider_network_uid  | PNET01            |
+| provider_group_uid    | PGRP01            |
 | status                | ACTIVE            |
 | effective_from        | 2026-12-25T10:00Z |
 | effective_to?         | —                 |
@@ -1469,7 +1469,7 @@ Store only a hash of a high-entropy, single-use invitation token on this record.
 | updated_by_user_type? | —                 |
 | created_at            | 2026-12-25T10:00Z |
 
-**Rules:** Tenant UIDs identify the same center and its parents; `provider_network_uid` references `provider_network.uid`. Preserve attachment history and prevent overlapping active periods for the same center and network. Attachment alone does not grant individual provider access; engagement, permissions and credential checks remain required.
+**Rules:** Tenant UIDs identify the same center and its parents; `provider_group_uid` references `provider_group.uid`. Preserve attachment history and prevent overlapping active periods for the same center and group. Attachment alone does not grant individual provider access; engagement, permissions and credential checks remain required. These group tables and the invitation's group reference remain proposed; reconcile existing implementation and any migrations before adopting the names.
 
 ### provider_document — proposed
 
@@ -1538,7 +1538,7 @@ Store only a hash of a high-entropy, single-use invitation token on this record.
 | updated_by_user_type? | —                 |
 | created_at            | 2026-12-12T00:00Z |
 
-**Rules:** `source` identifies whether this engagement came from the clinic (`CLINIC`) or the InspirelyMD network (`NETWORK`). How to represent a provider connected to the same center through both sources remains to be decided. Network attachment and provider permissions require their own authorization rules.
+**Rules:** `source` identifies whether this engagement came from the clinic (`CLINIC`) or the overall provider network (`NETWORK`). How to represent a provider connected to the same center through both sources remains to be decided. Group attachment and provider permissions require their own authorization rules. `NETWORK` remains the engagement source value; it is not the name of the group entity.
 
 ### pharmacy_provider_registration
 
