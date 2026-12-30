@@ -13,6 +13,7 @@ import { OrganizationModule } from "./admin/organization/organization.module";
 import { OrganizationUserModule } from "./admin/organizationUser/organizationUser.module";
 import { ProgramModule } from "./admin/catalogue/program.module";
 import { ProviderModule } from "./admin/provider/provider.module";
+import { ProviderGroupsModule } from "./admin/provider-groups/provider-groups.module";
 import { ClinicAuthModule } from "./clinic/auth/clinic-auth.module";
 import { CountryDetailsModule } from "./public/countryDetails/countryDetails.module";
 import { StorageModule } from "./storage/storage.module";
@@ -40,6 +41,7 @@ import { WhatsappModule } from "../common/notification/config/whatsapp/whatsapp.
     OrganizationUserModule,
     ProgramModule,
     ProviderModule,
+    ProviderGroupsModule,
     MasterDataModule,
     CountryDetailsModule,
     NextModule,

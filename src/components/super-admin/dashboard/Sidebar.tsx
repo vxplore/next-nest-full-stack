@@ -14,9 +14,9 @@ import {
   IconBriefcasePin,
   IconX,
   IconUserSpark,
-  IconHexagonAsterisk, 
-  IconStethoscope
-  
+  IconHexagonAsterisk,
+  IconStethoscope,
+  IconUsersGroup
 } from "@tabler/icons-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -59,6 +59,11 @@ const menuItems = [
     name: "Providers",
     path: "/super-admin/providers",
     icon: IconStethoscope,
+  },
+  {
+    name: "Provider Groups",
+    path: "/super-admin/provider-groups",
+    icon: IconUsersGroup,
   },
   {
     name: "Catalogue & pricing",
