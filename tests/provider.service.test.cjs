@@ -2,7 +2,11 @@
 require("reflect-metadata");
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { BadRequestException, NotFoundException } = require("@nestjs/common");
+const {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} = require("@nestjs/common");
 const {
   ProviderService,
 } = require("../server/modules/admin/provider/provider.service");
@@ -25,6 +29,15 @@ function createMockPrisma() {
 
   const tx = {
     provider_invitation: {
+      async findFirst(args) {
+        const existing = invitations.find(
+          (invitation) =>
+            invitation.status === args.where.status &&
+            invitation.data?.[args.where.data.path[0]] ===
+              args.where.data.equals,
+        );
+        return existing ? { uid: existing.uid } : null;
+      },
       async create(args) {
         const record = {
           id: invitations.length + 1,
@@ -244,6 +257,31 @@ test("ProviderService.createInvitation works with only name and whatsapp_number"
   assert.equal(prisma._store.jobs.length, 1);
   assert.equal(prisma._store.attempts.length, 1);
   assert.deepEqual(sentEmails, []);
+});
+
+test("ProviderService.createInvitation rejects a duplicate pending email invitation", async () => {
+  const prisma = createMockPrisma();
+  const service = new ProviderService(prisma, createMockEmailService());
+
+  await service.createInvitation(
+    { name: "Dr. Alicia Moreno", email: "Alicia.Moreno@Example.com" },
+    actor,
+  );
+
+  await assert.rejects(
+    () =>
+      service.createInvitation(
+        { name: "Dr. Alicia Moreno", email: "alicia.moreno@example.com" },
+        actor,
+      ),
+    (error) =>
+      error instanceof ConflictException &&
+      error.message === "This provider has already been invited.",
+  );
+
+  assert.equal(prisma._store.invitations.length, 1);
+  assert.equal(prisma._store.notifications.length, 1);
+  assert.equal(prisma._store.jobs.length, 1);
 });
 
 test("ProviderService.createInvitation rejects when neither email nor whatsapp_number is provided", async () => {

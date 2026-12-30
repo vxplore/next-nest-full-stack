@@ -61,6 +61,11 @@ export class ProviderController {
       "Create a provider invitation and enqueue notification, job, and delivery attempt records",
   })
   @ApiCreatedResponse({ type: ProviderInvitationSingleResponseDto })
+  @ApiResponse({
+    status: 409,
+    type: ErrorResponseDto,
+    description: "A pending invitation already exists for this email address",
+  })
   async createInvitation(
     @Body() dto: CreateProviderInvitationDto,
     @Req() request: AdminRequest,

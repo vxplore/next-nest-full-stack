@@ -1,5 +1,13 @@
-// src/lib/toast.ts
-import Swal, { type SweetAlertIcon } from "sweetalert2";
+"use client";
+
+import { notifications } from "@mantine/notifications";
+import {
+  IconAlertTriangle,
+  IconCheck,
+  IconInfoCircle,
+  IconX,
+} from "@tabler/icons-react";
+import type { ReactNode } from "react";
 
 export type ToastType = "info" | "success" | "error" | "warning";
 
@@ -10,22 +18,18 @@ export type ToastOptions = {
   onClose?: () => void;
 };
 
-const toastMixin = Swal.mixin({
-  toast: true,
-  position: "top-end",
-  showConfirmButton: false,
-  timerProgressBar: true,
-  didOpen: (toast) => {
-    toast.onmouseenter = Swal.stopTimer;
-    toast.onmouseleave = Swal.resumeTimer;
-  },
-});
+const colorByType: Record<ToastType, string> = {
+  info: "blue",
+  success: "teal",
+  error: "red",
+  warning: "yellow",
+};
 
-const iconByType: Record<ToastType, SweetAlertIcon> = {
-  info: "info",
-  success: "success",
-  error: "error",
-  warning: "warning",
+const iconByType: Record<ToastType, ReactNode> = {
+  info: <IconInfoCircle size={18} />,
+  success: <IconCheck size={18} />,
+  error: <IconX size={18} />,
+  warning: <IconAlertTriangle size={18} />,
 };
 
 export function showToast({
@@ -36,13 +40,13 @@ export function showToast({
 }: ToastOptions) {
   if (typeof window === "undefined") return;
 
-  return toastMixin.fire({
+  return notifications.show({
+    message,
+    color: colorByType[type],
     icon: iconByType[type],
-    title: message,
-    timer: duration,
-    didClose: () => {
-      onClose?.();
-    },
+    autoClose: duration,
+    withCloseButton: true,
+    onClose,
   });
 }
 

@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
@@ -258,6 +259,26 @@ export class ProviderService {
     const expiresAt = new Date(Date.now() + expiryDays * 24 * 60 * 60 * 1000);
     const createdByUserType = this.getCreatedByUserType(actor);
     const result = await this.prisma.$transaction(async (tx) => {
+      if (invitationData.email) {
+        const existingPendingInvitation =
+          await tx.provider_invitation.findFirst({
+            where: {
+              status: InvitationStatus.PENDING,
+              data: {
+                path: ["email"],
+                equals: invitationData.email,
+              },
+            },
+            select: { uid: true },
+          });
+
+        if (existingPendingInvitation) {
+          throw new ConflictException(
+            "This provider has already been invited.",
+          );
+        }
+      }
+
       const invitation = await withUidRetry(() =>
         tx.provider_invitation.create({
           data: {
