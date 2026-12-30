@@ -18,9 +18,8 @@ model form {
   latest_published_version_uid String?          @unique
 
   translations         form_translation[]
-  versions             form_version[]        @relation("FormVersions")
+  versions             form_version[]     @relation("FormVersions")
   submissions          form_submission[]
-  center_program_forms center_program_form[]
   created_by           String?
   created_by_user_type CreatedByUserType?
   updated_by           String?
@@ -68,13 +67,14 @@ model form_version {
   published_by_type   CreatedByUserType?
   schema_snapshot     Json
 
-  submissions          form_submission[]
-  created_by           String?
-  created_by_user_type CreatedByUserType?
-  updated_by           String?
-  updated_by_user_type CreatedByUserType?
-  created_at           DateTime           @default(now())
-  updated_at           DateTime           @updatedAt
+  submissions           form_submission[]
+  form_assignment_rules program_form_assignment_rule[]
+  created_by            String?
+  created_by_user_type  CreatedByUserType?
+  updated_by            String?
+  updated_by_user_type  CreatedByUserType?
+  created_at            DateTime                       @default(now())
+  updated_at            DateTime                       @updatedAt
 
   @@unique([form_uid, version_no])
   @@index([central_account_uid])

@@ -364,17 +364,19 @@ export class FormsService {
         translations: true,
         versions: {
           orderBy: { version_no: "desc" },
-        },
-        center_program_forms: {
-          where: {
-            status: Status.ACTIVE,
-            center_program: {
-              status: Status.ACTIVE,
-              ...(user.centerUid ? { center_uid: user.centerUid } : {}),
+          include: {
+            form_assignment_rules: {
+              where: {
+                status: Status.ACTIVE,
+                center_program: {
+                  status: Status.ACTIVE,
+                  ...(user.centerUid ? { center_uid: user.centerUid } : {}),
+                },
+              },
+              select: {
+                center_program: { select: { name: true } },
+              },
             },
-          },
-          select: {
-            center_program: { select: { name: true } },
           },
         },
       },
@@ -406,9 +408,10 @@ export class FormsService {
             : "Draft";
       const usedByProducts = Array.from(
         new Set(
-          form.center_program_forms
-            .map((binding) => binding.center_program.name)
-            .filter(Boolean),
+          form.versions
+            .flatMap((v) => v.form_assignment_rules)
+            .map((rule) => rule.center_program?.name)
+            .filter((name): name is string => Boolean(name)),
         ),
       );
       return {
@@ -558,17 +561,19 @@ export class FormsService {
         translations: true,
         versions: {
           orderBy: { version_no: "desc" },
-        },
-        center_program_forms: {
-          where: {
-            status: Status.ACTIVE,
-            center_program: {
-              status: Status.ACTIVE,
-              ...(user.centerUid ? { center_uid: user.centerUid } : {}),
+          include: {
+            form_assignment_rules: {
+              where: {
+                status: Status.ACTIVE,
+                center_program: {
+                  status: Status.ACTIVE,
+                  ...(user.centerUid ? { center_uid: user.centerUid } : {}),
+                },
+              },
+              select: {
+                center_program: { select: { name: true } },
+              },
             },
-          },
-          select: {
-            center_program: { select: { name: true } },
           },
         },
       },

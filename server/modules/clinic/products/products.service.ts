@@ -47,19 +47,19 @@ const CENTER_PROGRAM_INCLUDE = {
       },
     },
   },
-  forms: {
+  form_assignment_rules: {
     where: { status: Status.ACTIVE },
-    orderBy: [{ sort_order: "asc" }, { created_at: "asc" }],
+    orderBy: [{ sequence: "asc" }, { created_at: "asc" }],
     include: {
-      form: {
+      form_version: {
         include: {
-          translations: {
-            orderBy: [{ locale: "asc" }],
-            take: 1,
-          },
-          versions: {
-            orderBy: [{ version_no: "desc" }],
-            take: 1,
+          form: {
+            include: {
+              translations: {
+                orderBy: [{ locale: "asc" }],
+                take: 1,
+              },
+            },
           },
         },
       },
@@ -793,23 +793,23 @@ export class ProductsService {
       updatedMeta: record.updated_at.toISOString(),
       plansPricing: { plans },
       formsConsents: {
-        bindings: (record.forms ?? []).map((binding) => {
+        bindings: (record.form_assignment_rules ?? []).map((rule) => {
+          const form = rule.form_version.form;
           const title =
-            binding.form.translations[0]?.title?.trim() ||
-            binding.form.slug ||
-            binding.form.uid;
-          const latestVersion = binding.form.versions[0];
-          const versionLabel = latestVersion
-            ? `v${latestVersion.version_no}`
-            : "—";
+            form.translations[0]?.title?.trim() || form.slug || form.uid;
+          const versionLabel = `v${rule.form_version.version_no}`;
           return {
-            id: binding.uid,
-            formUid: binding.form_uid,
-            type: binding.binding_type,
+            id: rule.uid,
+            formUid: form.uid,
+            type: rule.purpose,
             formName: title,
             versionLabel,
-            when: binding.when_rule,
-            status: binding.binding_status,
+            when: rule.trigger,
+            status: rule.required
+              ? "Required"
+              : rule.form_version.status === "PUBLISHED"
+                ? "Published"
+                : "Draft",
           };
         }),
       },
@@ -833,24 +833,31 @@ export class ProductsService {
     }>,
     user: ClinicUser,
   ) {
-    await transaction.center_program_form.deleteMany({
+    await transaction.program_form_assignment_rule.deleteMany({
       where: { center_program_uid: assignment.uid },
     });
 
     for (let index = 0; index < forms.length; index += 1) {
       const item = forms[index];
-      await transaction.center_program_form.create({
+      const formVersion = await transaction.form_version.findFirst({
+        where: { form_uid: item.formUid },
+        orderBy: [{ status: "asc" }, { version_no: "desc" }],
+        select: { uid: true },
+      });
+      if (!formVersion) continue;
+
+      await transaction.program_form_assignment_rule.create({
         data: {
           uid: createUid(),
           central_account_uid: assignment.central_account_uid,
           organization_uid: assignment.organization_uid,
           center_uid: assignment.center_uid,
           center_program_uid: assignment.uid,
-          form_uid: item.formUid,
-          binding_type: item.type.trim(),
-          when_rule: item.when.trim(),
-          binding_status: item.status?.trim() || "Published",
-          sort_order: index,
+          form_version_uid: formVersion.uid,
+          purpose: item.type.trim(),
+          trigger: item.when.trim(),
+          required: item.status?.trim() === "Required",
+          sequence: index,
           status: Status.ACTIVE,
           created_by: user.uid,
           created_by_user_type: CreatedByUserType.ORGANIZATION_USER,

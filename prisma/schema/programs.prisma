@@ -139,8 +139,8 @@ model center_program {
   created_at           DateTime           @default(now())
   updated_at           DateTime           @updatedAt
 
-  plans center_program_plan[]
-  forms center_program_form[]
+  plans                 center_program_plan[]
+  form_assignment_rules program_form_assignment_rule[]
 
   @@unique([uid, center_uid, organization_uid, central_account_uid])
   @@unique([center_uid, program_version_uid])
@@ -153,26 +153,29 @@ model center_program {
   @@index([status])
 }
 
-model center_program_form {
+model program_form_assignment_rule {
   id  Int    @id @default(autoincrement())
   uid String @unique @default(nanoid(8))
 
-  central_account_uid String
-  organization_uid    String
-  center_uid          String
+  central_account_uid String?
+  organization_uid    String?
+  center_uid          String?
 
-  center_program_uid String
-  center_program     center_program @relation(fields: [center_program_uid, center_uid, organization_uid, central_account_uid], references: [uid, center_uid, organization_uid, central_account_uid], onDelete: Cascade)
+  program_version_uid             String?
+  center_program_uid              String?
+  center_program                  center_program? @relation(fields: [center_program_uid], references: [uid], onDelete: Cascade)
+  center_program_plan_version_uid String?
 
-  form_uid String
-  form     form   @relation(fields: [form_uid], references: [uid], onDelete: Restrict)
+  form_version_uid String
+  form_version     form_version @relation(fields: [form_version_uid], references: [uid], onDelete: Restrict)
 
-  binding_type String // e.g. "Intake" | "Refill check-in" | "Consent" | "Lab"
-  when_rule    String // e.g. "First visit" | "Before each refill" | "Every 12 months"
-  binding_status String @default("Published") // e.g. "Published" | "Required" | "Draft"
-
-  sort_order Int    @default(0)
-  status     Status @default(ACTIVE)
+  purpose        String
+  trigger        String
+  required       Boolean   @default(true)
+  sequence       Int       @default(0)
+  status         Status    @default(ACTIVE)
+  effective_from DateTime  @default(now())
+  effective_to   DateTime?
 
   created_by           String?
   created_by_user_type CreatedByUserType?
@@ -181,9 +184,10 @@ model center_program_form {
   created_at           DateTime           @default(now())
   updated_at           DateTime           @updatedAt
 
-  @@unique([center_program_uid, form_uid])
   @@index([center_program_uid])
-  @@index([form_uid])
+  @@index([program_version_uid])
+  @@index([center_program_plan_version_uid])
+  @@index([form_version_uid])
   @@index([status])
 }
 
