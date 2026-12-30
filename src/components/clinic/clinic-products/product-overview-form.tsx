@@ -80,7 +80,7 @@ export default function ProductOverviewForm({
               htmlFor="therapy-category"
               className="block text-[11px] font-medium text-slate-700"
             >
-              Therapy category <span className="text-rose-500">*</span>
+              Therapy <span className="text-rose-500">*</span>
             </label>
             <select
               id="therapy-category"
