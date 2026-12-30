@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import Swal from "sweetalert2";
 import {
   createProviderGroup,
@@ -25,6 +26,7 @@ const STATUS_TABS: Array<{
 ];
 
 export default function ProviderGroupsPage() {
+  const router = useRouter();
   const [rows, setRows] = useState<ProviderGroupRow[]>([]);
   const [counts, setCounts] = useState<ProviderGroupCounts>({
     all: 0,
@@ -83,9 +85,7 @@ export default function ProviderGroupsPage() {
   };
 
   const handleOpenView = (group: ProviderGroupRow) => {
-    setSelectedGroup(group);
-    setModalMode("view");
-    setModalOpen(true);
+    router.push(`/super-admin/provider-groups/${encodeURIComponent(group.uid)}`);
   };
 
   const handleOpenEdit = (group: ProviderGroupRow) => {

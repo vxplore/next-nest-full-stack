@@ -47,6 +47,13 @@ export class ProviderGroupsController {
     return apiSuccess(await this.providerGroups.list(query));
   }
 
+  @Get(":uid")
+  @ApiOperation({ summary: "Get a provider group by UID" })
+  @ApiOkResponse({ type: ProviderGroupRowDto })
+  async getByUid(@Param("uid") uid: string) {
+    return apiSuccess(await this.providerGroups.getByUid(uid));
+  }
+
   @Post()
   @ApiOperation({ summary: "Create a provider group" })
   @ApiCreatedResponse({ type: ProviderGroupRowDto })

@@ -31,6 +31,20 @@ export async function fetchProviderGroups(
   return res.data;
 }
 
+export async function fetchProviderGroupById(
+  uid: string,
+  signal?: AbortSignal,
+): Promise<ProviderGroupRow> {
+  const res = await api.get<ProviderGroupRow>(
+    `${BASE}/${encodeURIComponent(uid)}`,
+    { signal },
+  );
+  if (!res.success || !res.data) {
+    throw new Error(res.message || "Failed to load provider group.");
+  }
+  return res.data;
+}
+
 export async function createProviderGroup(
   payload: CreateProviderGroupPayload,
 ): Promise<ProviderGroupRow> {
