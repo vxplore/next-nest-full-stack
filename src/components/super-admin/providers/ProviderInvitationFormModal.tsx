@@ -6,17 +6,20 @@ import {
   Modal,
   NumberInput,
   SegmentedControl,
+  Select,
   Stack,
   Text,
   TextInput,
 } from "@mantine/core";
-import { useState } from "react";
+import Link from "next/link";
+import { useEffect, useState } from "react";
 import { toast } from "@/components/commons/toast-message";
 import { ApiError } from "@/lib/api/super-admin/client";
 import {
   createProviderInvitation,
   type ProviderInvitation,
 } from "@/lib/api/super-admin/provider";
+import { fetchProviderGroups } from "@/lib/api/super-admin/provider-groups";
 
 type ContactChannel = "EMAIL" | "WHATSAPP";
 
@@ -31,6 +34,10 @@ export default function ProviderInvitationFormModal({
   onClose,
   onCreated,
 }: Props) {
+  const [providerGroupUid, setProviderGroupUid] = useState<string | null>(null);
+  const [groupOptions, setGroupOptions] = useState<
+    Array<{ value: string; label: string }>
+  >([]);
   const [name, setName] = useState("");
   const [channel, setChannel] = useState<ContactChannel>("EMAIL");
   const [email, setEmail] = useState("");
@@ -39,7 +46,24 @@ export default function ProviderInvitationFormModal({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (!opened) return;
+    const controller = new AbortController();
+    fetchProviderGroups(
+      { page: 1, limit: 100, search: "", status: "ACTIVE" },
+      controller.signal,
+    )
+      .then((res) =>
+        setGroupOptions(
+          res.data.map((g) => ({ value: g.uid, label: g.name })),
+        ),
+      )
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, [opened]);
+
   function resetForm() {
+    setProviderGroupUid(null);
     setName("");
     setChannel("EMAIL");
     setEmail("");
@@ -117,6 +141,29 @@ export default function ProviderInvitationFormModal({
     >
       <form onSubmit={handleSubmit}>
         <Stack gap="sm">
+          <div>
+            <Group justify="space-between" mb={4}>
+              <Text size="sm" fw={500}>
+                Provider Group
+              </Text>
+              <Link
+                href="/super-admin/provider-groups"
+                onClick={handleClose}
+                className="text-xs font-medium text-blue-600 hover:underline"
+              >
+                + Create provider group
+              </Link>
+            </Group>
+            <Select
+              placeholder="Select provider group (optional)"
+              data={groupOptions}
+              value={providerGroupUid}
+              onChange={setProviderGroupUid}
+              searchable
+              clearable
+            />
+          </div>
+
           <TextInput
             label="Name"
             placeholder="Dr. Alicia Moreno"

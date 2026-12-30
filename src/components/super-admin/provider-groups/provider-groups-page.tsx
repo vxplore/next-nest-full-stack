@@ -78,11 +78,18 @@ export default function ProviderGroupsPage() {
     return () => controller.abort();
   }, [loadGroups]);
 
-  const handleOpenCreate = () => {
+  const handleOpenCreate = useCallback(() => {
     setSelectedGroup(null);
     setModalMode("create");
     setModalOpen(true);
-  };
+  }, []);
+
+  useEffect(() => {
+    const onOpenCreate = () => handleOpenCreate();
+    window.addEventListener("open-add-provider-group", onOpenCreate);
+    return () =>
+      window.removeEventListener("open-add-provider-group", onOpenCreate);
+  }, [handleOpenCreate]);
 
   const handleOpenView = (group: ProviderGroupRow) => {
     router.push(`/super-admin/provider-groups/${encodeURIComponent(group.uid)}`);
@@ -153,28 +160,6 @@ export default function ProviderGroupsPage() {
 
   return (
     <div className="mx-auto space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <p className="text-[11px] font-medium text-slate-500">Platform admin</p>
-          <div className="mt-0.5 flex items-baseline gap-3">
-            <h1 className="text-[22px] font-semibold tracking-tight text-slate-900">
-              Provider groups
-            </h1>
-            <span className="text-[12px] text-slate-500">
-              {counts.all} groups
-            </span>
-          </div>
-        </div>
-
-        <button
-          type="button"
-          onClick={handleOpenCreate}
-          className="h-9 rounded-md bg-slate-900 px-3.5 text-[12px] font-medium text-white hover:bg-slate-800"
-        >
-          + Add group
-        </button>
-      </div>
-
       <div className="rounded-lg border border-slate-200 bg-white">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-4 py-3">
           <div className="flex items-center gap-1.5">

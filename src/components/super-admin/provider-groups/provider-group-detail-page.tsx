@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useState } from "react";
 import { fetchProviderGroupById } from "@/lib/api/super-admin/provider-groups";
 import type { ProviderGroupRow } from "./types";
@@ -45,7 +44,14 @@ export default function ProviderGroupDetailPage({ uid }: { uid: string }) {
     setLoading(true);
     setError(null);
     fetchProviderGroupById(uid, controller.signal)
-      .then(setGroup)
+      .then((data) => {
+        setGroup(data);
+        window.dispatchEvent(
+          new CustomEvent("provider-group-header-update", {
+            detail: { name: data.name, status: data.status },
+          }),
+        );
+      })
       .catch((err) => {
         if (controller.signal.aborted) return;
         setError(
@@ -56,61 +62,17 @@ export default function ProviderGroupDetailPage({ uid }: { uid: string }) {
         if (!controller.signal.aborted) setLoading(false);
       });
 
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+      window.dispatchEvent(
+        new CustomEvent("provider-group-header-update", { detail: null }),
+      );
+    };
   }, [uid]);
 
   return (
     <div className="mx-auto space-y-5">
-      <p className="text-red-500">Note: Static page</p>
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-1.5 text-[11px] font-medium text-slate-500">
-            <span>Platform admin</span>
-            <span>›</span>
-            <Link href="/super-admin/provider-groups" className="hover:text-slate-900">
-              Provider groups
-            </Link>
-          </div>
-          <div className="mt-1 flex flex-wrap items-center gap-2.5">
-            <h1 className="text-[22px] font-semibold tracking-tight text-slate-900">
-              {loading ? "Loading…" : (group?.name ?? "Provider group")}
-            </h1>
-            {group && (
-              <span
-                className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
-                  group.status === "ACTIVE"
-                    ? "border-violet-200 bg-violet-50 text-violet-700"
-                    : "border-slate-200 bg-slate-100 text-slate-600"
-                }`}
-              >
-                {/* TODO: Replace with live group type/capability badge */}
-                {group.status === "ACTIVE" ? "Network + AI" : "Inactive"}
-              </span>
-            )}
-            {/* TODO: Replace with live medical director from group settings */}
-            <span className="text-[12px] text-slate-500">
-              Medical director: Dr. Elena Marsh, MD
-            </span>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2">
-          {/* TODO: Wire Edit routing modal */}
-          <button
-            type="button"
-            className="h-9 rounded-md border border-slate-300 bg-white px-3.5 text-[12px] font-medium text-slate-800 hover:bg-slate-50"
-          >
-            Edit routing
-          </button>
-          {/* TODO: Wire + Add provider modal */}
-          <button
-            type="button"
-            className="h-9 rounded-md bg-slate-900 px-3.5 text-[12px] font-medium text-white hover:bg-slate-800"
-          >
-            + Add provider
-          </button>
-        </div>
-      </div>
+      {/*<p className="text-red-500">Note: Static page</p>*/}
 
       {error && (
         <div className="rounded-md border border-rose-200 bg-rose-50 px-4 py-2.5 text-[12px] text-rose-700">

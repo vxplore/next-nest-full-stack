@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { IconMenu2, IconPlus } from "@tabler/icons-react";
 import { Button, Group } from "@mantine/core";
 import { OPEN_ADD_PROVIDER_EVENT } from "../providers/constants";
@@ -53,10 +53,31 @@ export default function Header({ onMenuOpen }: { onMenuOpen?: () => void }) {
   const pathname = usePathname();
   const isClinicDirectory = pathname === "/super-admin/clinic";
   const isProvidersDirectory = pathname === "/super-admin/providers";
+  const isProviderGroupsDirectory = pathname === "/super-admin/provider-groups";
+  const isProviderGroupDetail = pathname.startsWith(
+    "/super-admin/provider-groups/",
+  );
   const isClinicSetup = pathname === "/super-admin/clinic/add-clinic";
   const currentPage = getPageTitle(pathname);
 
   const [groupsOpened, setGroupsOpened] = useState(false);
+  const [groupHeader, setGroupHeader] = useState<{
+    name: string;
+    status: string;
+  } | null>(null);
+
+  useEffect(() => {
+    const handler = (event: Event) => {
+      const custom = event as CustomEvent<{
+        name: string;
+        status: string;
+      } | null>;
+      setGroupHeader(custom.detail);
+    };
+    window.addEventListener("provider-group-header-update", handler);
+    return () =>
+      window.removeEventListener("provider-group-header-update", handler);
+  }, []);
 
   if (isClinicSetup) {
     return onMenuOpen ? (
@@ -87,13 +108,34 @@ export default function Header({ onMenuOpen }: { onMenuOpen?: () => void }) {
         )}
         <div className="min-w-0">
           <p className="truncate text-xs text-text-secondary">
-            Platform admin{isClinicDirectory && " › Network"}
+            Platform admin
+            {isClinicDirectory && " › Network"}
+            {isProviderGroupDetail && " › Provider groups"}
           </p>
           <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
             <h3 className="font-semibold text-primary text-lg sm:text-xl">
-              {currentPage}
+              {isProviderGroupDetail && groupHeader
+                ? groupHeader.name
+                : currentPage}
             </h3>
-            {isClinicDirectory ? (
+            {isProviderGroupDetail && groupHeader ? (
+              <>
+                <span
+                  className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
+                    groupHeader.status === "ACTIVE"
+                      ? "border-violet-200 bg-violet-50 text-violet-700"
+                      : "border-slate-200 bg-slate-100 text-slate-600"
+                  }`}
+                >
+                  {groupHeader.status === "ACTIVE"
+                    ? "Network + AI"
+                    : "Inactive"}
+                </span>
+                <span className="text-xs text-text-secondary">
+                  Medical director: Dr. Elena Marsh, MD
+                </span>
+              </>
+            ) : isClinicDirectory ? (
               <p className="text-xs text-text-secondary">
                 Clinics are InspirelyMD customers
               </p>
@@ -141,6 +183,35 @@ export default function Header({ onMenuOpen }: { onMenuOpen?: () => void }) {
             </Button>
           </Group>
         </Group>
+      )}
+      {isProviderGroupsDirectory && (
+        <button
+          type="button"
+          onClick={() =>
+            window.dispatchEvent(new Event("open-add-provider-group"))
+          }
+          className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-md bg-slate-900 px-3.5 text-[12px] font-medium text-white hover:bg-slate-800"
+        >
+          <IconPlus size={16} aria-hidden="true" />
+          Add group
+        </button>
+      )}
+      {isProviderGroupDetail && (
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            className="h-9 rounded-md border border-slate-300 bg-white px-3.5 text-[12px] font-medium text-slate-800 hover:bg-slate-50"
+          >
+            Edit routing
+          </button>
+          <button
+            type="button"
+            className="inline-flex h-9 items-center gap-1.5 rounded-md bg-slate-900 px-3.5 text-[12px] font-medium text-white hover:bg-slate-800"
+          >
+            <IconPlus size={16} aria-hidden="true" />
+            Add provider
+          </button>
+        </div>
       )}
     </header>
   );
