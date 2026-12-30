@@ -19,6 +19,7 @@ import { StorageModule } from "./storage/storage.module";
 import { FileUploadModule } from "./file-upload/file-upload.module";
 import { MasterDataModule } from "./admin/master/master.clinic.module";
 import { EmailModule } from "../common/notification/config/email/email.module";
+import { WhatsappModule } from "../common/notification/config/whatsapp/whatsapp.module";
 @Module({
   imports: [
     ConfigModule.forRoot({
@@ -42,7 +43,8 @@ import { EmailModule } from "../common/notification/config/email/email.module";
     MasterDataModule,
     CountryDetailsModule,
     NextModule,
-    // EmailModule
+    EmailModule,
+    WhatsappModule
   ],
 })
 export class AppModule implements NestModule {
