@@ -28,6 +28,7 @@ Consult `documentation/InspirelyMD Prototypes/` for project flows and portal pro
 
 - Organize NestJS code by feature and portal, with reusable infrastructure in shared directories.
 - Use DTOs for request validation, including bodies, route parameters, and query parameters where applicable.
+- Use DTOs for response serialization with class-transformer, @exclude, and @expose decorators and swagger.
 - Use a consistent API response wrapper and centralized error handling with appropriate HTTP status codes.
 - Document APIs with Swagger, including request and response DTOs and authentication requirements.
 - Enforce authentication, authorization, and tenant boundaries in the backend.
