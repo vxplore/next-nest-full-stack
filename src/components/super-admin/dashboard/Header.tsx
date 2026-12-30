@@ -28,6 +28,14 @@ const pageNames: Record<string, string> = {
   "/super-admin/provider-groups": "Provider Groups",
 };
 
+function getPageTitle(pathname: string): string {
+  if (pageNames[pathname]) return pageNames[pathname];
+  const match = Object.keys(pageNames)
+    .sort((a, b) => b.length - a.length)
+    .find((key) => pathname === key || pathname.startsWith(`${key}/`));
+  return match ? pageNames[match] : "Dashboard";
+}
+
 function CurrentDate() {
   return (
     <p className="text-xs text-text-secondary">
@@ -46,7 +54,7 @@ export default function Header({ onMenuOpen }: { onMenuOpen?: () => void }) {
   const isClinicDirectory = pathname === "/super-admin/clinic";
   const isProvidersDirectory = pathname === "/super-admin/providers";
   const isClinicSetup = pathname === "/super-admin/clinic/add-clinic";
-  const currentPage = pageNames[pathname] || "Dashboard";
+  const currentPage = getPageTitle(pathname);
 
   const [groupsOpened, setGroupsOpened] = useState(false);
 

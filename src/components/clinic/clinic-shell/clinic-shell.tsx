@@ -22,7 +22,11 @@ export default function ClinicShell({
 }: ClinicShellProps) {
   const pathname = usePathname();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const matchedNav = clinicNavItems.find((item) => item.href === pathname);
+  const matchedNav = [...clinicNavItems]
+    .sort((a, b) => b.href.length - a.href.length)
+    .find(
+      (item) => pathname === item.href || pathname.startsWith(`${item.href}/`),
+    );
   const resolvedTitle = pageTitle ?? matchedNav?.label ?? "Clinic";
 
   return (

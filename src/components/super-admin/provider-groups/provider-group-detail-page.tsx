@@ -61,6 +61,7 @@ export default function ProviderGroupDetailPage({ uid }: { uid: string }) {
 
   return (
     <div className="mx-auto space-y-5">
+      <p className="text-red-500">Note: Static page</p>
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <div className="flex items-center gap-1.5 text-[11px] font-medium text-slate-500">
@@ -141,7 +142,7 @@ export default function ProviderGroupDetailPage({ uid }: { uid: string }) {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_800px]">
+      <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,60fr)_minmax(0,40fr)]">
         <div className="rounded-lg border border-slate-200 bg-white p-5">
           <div className="flex items-baseline gap-2">
             <h2 className="text-[13px] font-semibold text-slate-900">States covered</h2>
