@@ -74,6 +74,22 @@ export class ProviderGroupsService {
     };
   }
 
+  async getByUid(uid: string) {
+    const row = await this.prisma.provider_group.findUnique({
+      where: { uid },
+    });
+    if (!row) {
+      throw new NotFoundException("Provider group not found.");
+    }
+    return {
+      uid: row.uid,
+      name: row.name,
+      status: row.status,
+      createdAt: row.created_at.toISOString(),
+      updatedAt: row.updated_at.toISOString(),
+    };
+  }
+
   async create(dto: CreateProviderGroupDto, adminUid: string) {
     const name = dto.name.trim();
     if (!name) {
