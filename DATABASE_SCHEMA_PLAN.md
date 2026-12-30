@@ -2024,6 +2024,7 @@ Store only a hash of a high-entropy, single-use invitation token on this record.
 | ----------- | ------------------ |
 | id          | 1                  |
 | uid         | PH-A               |
+| code?       | PHARM-A            |
 | legal_name  | Example Pharmacy A |
 | status      | active             |
 | created_by  | ADM01              |
@@ -2031,6 +2032,8 @@ Store only a hash of a high-entropy, single-use invitation token on this record.
 | created_at  | 2026-12-12T00:00Z  |
 
 **Actor rules:** `created_by` references `admin.uid` (platform admin) and is required; `updated_by` optionally references `admin.uid`. No actor-type columns are needed for these fixed relationships.
+
+**Code:** `code` is optional and globally unique when present. Existing pharmacies can remain without a code until one is assigned. It is separate from the immutable internal `uid` and external integration identifiers.
 
 ### pharmacy_integration_mapping
 
