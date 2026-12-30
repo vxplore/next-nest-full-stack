@@ -3,13 +3,7 @@
 import { useEffect, useState } from "react";
 import type { ProductFormBinding, ProductFormOption } from "./types";
 
-const BINDING_TYPES = ["Intake", "Refill check-in", "Consent", "Lab"];
-const WHEN_OPTIONS = [
-  "First visit",
-  "Before each refill",
-  "Every 12 months",
-  "If none in last 12 months",
-];
+const BINDING_TYPES = ["Intake", "Consent"];
 const STATUS_OPTIONS = ["Published", "Required", "Draft"];
 
 type ProductFormBindingDrawerProps = {
@@ -31,7 +25,6 @@ export default function ProductFormBindingDrawer({
 }: ProductFormBindingDrawerProps) {
   const [type, setType] = useState("Intake");
   const [formUid, setFormUid] = useState("");
-  const [when, setWhen] = useState("First visit");
   const [status, setStatus] = useState("Published");
 
   useEffect(() => {
@@ -39,12 +32,10 @@ export default function ProductFormBindingDrawer({
     if (initialBinding) {
       setType(initialBinding.type);
       setFormUid(initialBinding.formUid);
-      setWhen(initialBinding.when);
       setStatus(initialBinding.status);
     } else {
       setType("Intake");
       setFormUid(availableForms[0]?.uid ?? "");
-      setWhen("First visit");
       setStatus("Published");
     }
   }, [open, initialBinding, availableForms]);
@@ -64,7 +55,7 @@ export default function ProductFormBindingDrawer({
       formName: selectedForm?.name ?? initialBinding?.formName ?? formUid,
       versionLabel:
         selectedForm?.versionLabel ?? initialBinding?.versionLabel ?? "—",
-      when: when.trim() || "First visit",
+      when: "Enrollment",
       status,
     });
     onClose();
@@ -133,23 +124,6 @@ export default function ProductFormBindingDrawer({
                 {availableForms.map((form) => (
                   <option key={form.uid} value={form.uid}>
                     {form.name} ({form.versionLabel})
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-[11px] font-medium text-slate-700">
-                When <span className="text-rose-500">*</span>
-              </label>
-              <select
-                value={when}
-                onChange={(e) => setWhen(e.target.value)}
-                className="mt-1.5 h-9 w-full rounded-md border border-slate-300 bg-white px-3 text-[12px] text-slate-900 focus:border-slate-500 focus:outline-none"
-              >
-                {WHEN_OPTIONS.map((option) => (
-                  <option key={option} value={option}>
-                    {option}
                   </option>
                 ))}
               </select>

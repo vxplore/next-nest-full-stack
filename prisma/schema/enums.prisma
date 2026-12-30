@@ -302,3 +302,18 @@ enum ProviderEngagementStatus {
   SUSPENDED
   TERMINATED
 }
+
+enum ProgramFormPurpose {
+  INTAKE
+  REFILL_CHECK_IN
+  CONSENT
+  LAB
+}
+
+enum ProgramFormTrigger {
+  FIRST_VISIT
+  BEFORE_EACH_REFILL
+  EVERY_12_MONTHS
+  IF_NONE_IN_LAST_12_MONTHS
+  ENROLLMENT
+}

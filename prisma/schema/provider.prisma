@@ -277,3 +277,19 @@ model provider_invitation {
   @@index([intended_npi])
   @@index([status, expires_at])
 }
+
+model provider_group {
+  id     Int    @id @default(autoincrement())
+  uid    String @unique @default(nanoid(8))
+  name   String
+  status Status @default(ACTIVE)
+
+  created_by           String?
+  created_by_user_type CreatedByUserType?
+  updated_by           String?
+  updated_by_user_type CreatedByUserType?
+  created_at           DateTime           @default(now())
+  updated_at           DateTime           @updatedAt
+
+  @@index([status])
+}

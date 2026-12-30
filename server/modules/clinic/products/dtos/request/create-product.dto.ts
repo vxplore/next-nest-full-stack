@@ -101,10 +101,10 @@ export class ProductFormBindingInputDto {
   @MaxLength(60)
   type!: string;
 
+  @IsOptional()
   @IsString()
-  @MinLength(1)
   @MaxLength(120)
-  when!: string;
+  when?: string;
 
   @IsOptional()
   @IsString()

@@ -51,9 +51,11 @@ const TRIGGER_FROM_LABEL: Record<string, ProgramFormTrigger> = {
   "Before each refill": ProgramFormTrigger.BEFORE_EACH_REFILL,
   "Every 12 months": ProgramFormTrigger.EVERY_12_MONTHS,
   "If none in last 12 months": ProgramFormTrigger.IF_NONE_IN_LAST_12_MONTHS,
+  "Enrollment": ProgramFormTrigger.ENROLLMENT,
 };
 
 const TRIGGER_TO_LABEL: Record<ProgramFormTrigger, string> = {
+  [ProgramFormTrigger.ENROLLMENT]: "Enrollment",
   [ProgramFormTrigger.FIRST_VISIT]: "First visit",
   [ProgramFormTrigger.BEFORE_EACH_REFILL]: "Before each refill",
   [ProgramFormTrigger.EVERY_12_MONTHS]: "Every 12 months",
@@ -858,7 +860,7 @@ export class ProductsService {
       id?: string;
       formUid: string;
       type: string;
-      when: string;
+      when?: string;
       status?: string;
     }>,
     user: ClinicUser,
@@ -886,9 +888,7 @@ export class ProductsService {
           form_version_uid: formVersion.uid,
           purpose:
             PURPOSE_FROM_LABEL[item.type.trim()] ?? ProgramFormPurpose.INTAKE,
-          trigger:
-            TRIGGER_FROM_LABEL[item.when.trim()] ??
-            ProgramFormTrigger.FIRST_VISIT,
+          trigger: ProgramFormTrigger.ENROLLMENT,
           required: item.status?.trim() === "Required",
           sequence: index,
           status: Status.ACTIVE,
