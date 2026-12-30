@@ -365,6 +365,18 @@ export class FormsService {
         versions: {
           orderBy: { version_no: "desc" },
         },
+        center_program_forms: {
+          where: {
+            status: Status.ACTIVE,
+            center_program: {
+              status: Status.ACTIVE,
+              ...(user.centerUid ? { center_uid: user.centerUid } : {}),
+            },
+          },
+          select: {
+            center_program: { select: { name: true } },
+          },
+        },
       },
       orderBy: { updated_at: "desc" },
     });
@@ -392,6 +404,13 @@ export class FormsService {
           : hasPublished
             ? "In review"
             : "Draft";
+      const usedByProducts = Array.from(
+        new Set(
+          form.center_program_forms
+            .map((binding) => binding.center_program.name)
+            .filter(Boolean),
+        ),
+      );
       return {
         id: form.uid,
         uid: form.uid,
@@ -399,7 +418,8 @@ export class FormsService {
         title,
         name: title,
         locales: form.translations.map((t) => t.locale.toUpperCase()),
-        usedBy: "—",
+        usedByProducts,
+        usedBy: usedByProducts.length ? usedByProducts.join(", ") : "—",
         questionsCount:
           schema?.questions.filter(
             (question) => !["SECTION", "NOTE"].includes(question.type),
@@ -538,6 +558,18 @@ export class FormsService {
         translations: true,
         versions: {
           orderBy: { version_no: "desc" },
+        },
+        center_program_forms: {
+          where: {
+            status: Status.ACTIVE,
+            center_program: {
+              status: Status.ACTIVE,
+              ...(user.centerUid ? { center_uid: user.centerUid } : {}),
+            },
+          },
+          select: {
+            center_program: { select: { name: true } },
+          },
         },
       },
     });

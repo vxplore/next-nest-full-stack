@@ -252,7 +252,37 @@ export default function ClinicFormsPage() {
                       {row.locales.join(" · ")}
                     </div>
                   </td>
-                  <td className="px-4 py-3.5 text-slate-600">{row.usedBy}</td>
+                  <td className="px-4 py-3.5 text-slate-600">
+                    {(() => {
+                      const products =
+                        (row as { usedByProducts?: string[] }).usedByProducts ??
+                        (row.usedBy && row.usedBy !== "—"
+                          ? row.usedBy.split(", ").filter(Boolean)
+                          : []);
+                      if (products.length === 0) return "—";
+                      const visible = products.slice(0, 2);
+                      const remaining = products.length - visible.length;
+                      return (
+                        <div className="inline-flex max-w-[260px] flex-wrap items-center gap-1">
+                          <span className="truncate">
+                            {visible.join(", ")}
+                          </span>
+                          {remaining > 0 && (
+                            <span className="group relative inline-flex cursor-pointer items-center rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-700">
+                              +{remaining}
+                              <span className="pointer-events-none absolute left-0 top-full z-20 mt-1 hidden w-max max-w-xs rounded-md border border-slate-200 bg-slate-900 px-2.5 py-1.5 text-[11px] font-normal text-white shadow-lg group-hover:block">
+                                {products.map((name) => (
+                                  <span key={name} className="block py-0.5">
+                                    {name}
+                                  </span>
+                                ))}
+                              </span>
+                            </span>
+                          )}
+                        </div>
+                      );
+                    })()}
+                  </td>
                   <td className="px-4 py-3.5 text-right text-slate-700 tabular-nums">
                     {row.questionsCount}
                   </td>
