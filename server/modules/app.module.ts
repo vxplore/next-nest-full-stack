@@ -18,6 +18,7 @@ import { CountryDetailsModule } from "./public/countryDetails/countryDetails.mod
 import { StorageModule } from "./storage/storage.module";
 import { FileUploadModule } from "./file-upload/file-upload.module";
 import { MasterDataModule } from "./admin/master/master.clinic.module";
+import { EmailModule } from "../common/notification/config/email/email.module";
 @Module({
   imports: [
     ConfigModule.forRoot({
@@ -41,6 +42,7 @@ import { MasterDataModule } from "./admin/master/master.clinic.module";
     MasterDataModule,
     CountryDetailsModule,
     NextModule,
+    // EmailModule
   ],
 })
 export class AppModule implements NestModule {
