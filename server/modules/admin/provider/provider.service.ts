@@ -1,0 +1,539 @@
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from "@nestjs/common";
+import { createHash, randomBytes } from "crypto";
+import {
+  CreatedByUserType,
+  InvitationStatus,
+  NotificationChannel,
+  NotificationDeliveryAttemptStatus,
+  NotificationJobStatus,
+  NotificationSourceType,
+  NotificationStatus,
+  Prisma,
+} from "../../../../prisma/generated/prisma/client";
+import {
+  buildPaginationMeta,
+  getPagination,
+} from "../../../common/dto/pagination.dto";
+import { createUid, withUidRetry } from "../../../common/uid";
+import { PrismaService } from "../../prisma/prisma.service";
+import {
+  CreateProviderInvitationDto,
+  ProviderInvitationListQueryDto,
+} from "./dto/provider.dto";
+
+const DEFAULT_INVITATION_EXPIRY_DAYS = 7;
+
+export interface AdminActor {
+  uid: string;
+  type: "ADMIN" | "SUPER_ADMIN";
+}
+
+interface InvitationDataPayload {
+  name: string;
+  email?: string;
+  whatsapp_number?: string;
+}
+
+const invitationSelect = {
+  id: true,
+  uid: true,
+  central_account_uid: true,
+  organization_uid: true,
+  center_uid: true,
+  provider_uid: true,
+  engagement_uid: true,
+  intended_npi: true,
+  data: true,
+  token_generation: true,
+  status: true,
+  expires_at: true,
+  accepted_at: true,
+  revoked_at: true,
+  created_by: true,
+  created_by_user_type: true,
+  updated_by: true,
+  updated_by_user_type: true,
+  created_at: true,
+  updated_at: true,
+} satisfies Prisma.provider_invitationSelect;
+
+const notificationInclude = {
+  jobs: {
+    orderBy: { created_at: "desc" as const },
+  },
+  delivery_attempts: {
+    orderBy: { attempt_no: "asc" as const },
+  },
+} satisfies Prisma.notificationInclude;
+
+@Injectable()
+export class ProviderService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  private generateTokenHash(): string {
+    const rawToken = randomBytes(32).toString("hex");
+    return createHash("sha256").update(rawToken).digest("hex");
+  }
+
+  private getCreatedByUserType(actor: AdminActor): CreatedByUserType {
+    return actor.type === "SUPER_ADMIN"
+      ? CreatedByUserType.SUPER_ADMIN
+      : CreatedByUserType.PLATFORM_ADMIN;
+  }
+
+  private buildInvitationData(
+    dto: CreateProviderInvitationDto,
+  ): InvitationDataPayload {
+    const name = dto.name?.trim();
+    const email = dto.email?.trim().toLowerCase() || undefined;
+    const whatsappNumber =
+      dto.whatsapp_number?.replace(/[\s()-]/g, "").trim() || undefined;
+
+    if (!name) {
+      throw new BadRequestException("name is required");
+    }
+    if (!email && !whatsappNumber) {
+      throw new BadRequestException(
+        "At least one of email or whatsapp_number is required",
+      );
+    }
+
+    return {
+      name,
+      ...(email ? { email } : {}),
+      ...(whatsappNumber ? { whatsapp_number: whatsappNumber } : {}),
+    };
+  }
+
+  private buildChannelDescriptors(data: InvitationDataPayload) {
+    const descriptors: Array<{
+      channel: NotificationChannel;
+      destination: string;
+      provider: string;
+      messageContent: Prisma.InputJsonValue;
+    }> = [];
+
+    if (data.email) {
+      descriptors.push({
+        channel: NotificationChannel.EMAIL,
+        destination: data.email,
+        provider: "EMAIL_SERVICE",
+        messageContent: {
+          subject: "Provider invitation",
+          body: `Hello ${data.name}, complete your registration using the invitation link: [redacted]`,
+        },
+      });
+    }
+
+    if (data.whatsapp_number) {
+      descriptors.push({
+        channel: NotificationChannel.WHATSAPP,
+        destination: data.whatsapp_number,
+        provider: "WHATSAPP_SERVICE",
+        messageContent: {
+          template_name: "provider_invitation",
+          language: "en",
+          parameters: {
+            provider_name: data.name,
+            invitation_link: "[redacted]",
+          },
+        },
+      });
+    }
+
+    return descriptors;
+  }
+
+  private async enqueueChannelNotifications(
+    tx: Prisma.TransactionClient,
+    params: {
+      invitationUid: string;
+      tokenGeneration: number;
+      data: InvitationDataPayload;
+      actor: AdminActor;
+    },
+  ) {
+    const createdByUserType = this.getCreatedByUserType(params.actor);
+    const descriptors = this.buildChannelDescriptors(params.data);
+    const notifications = [];
+
+    for (const descriptor of descriptors) {
+      const notification = await withUidRetry(() =>
+        tx.notification.create({
+          data: {
+            uid: createUid(),
+            source_type: NotificationSourceType.PROVIDER_INVITATION,
+            source_uid: params.invitationUid,
+            source_version: params.tokenGeneration,
+            type: "PROVIDER_INVITATION",
+            channel: descriptor.channel,
+            destination_snapshot: descriptor.destination,
+            message_content: descriptor.messageContent,
+            template_version: 1,
+            status: NotificationStatus.QUEUED,
+            created_by: params.actor.uid,
+            created_by_user_type: createdByUserType,
+          },
+        }),
+      );
+
+      const job = await withUidRetry(() =>
+        tx.notification_jobs.create({
+          data: {
+            uid: createUid(),
+            notification_uid: notification.uid,
+            status: NotificationJobStatus.PENDING,
+            attempts: 0,
+            max_attempts: 5,
+            available_at: new Date(),
+          },
+        }),
+      );
+
+      const deliveryAttempt = await withUidRetry(() =>
+        tx.notification_delivery_attempt.create({
+          data: {
+            uid: createUid(),
+            notification_uid: notification.uid,
+            attempt_no: 1,
+            provider: descriptor.provider,
+            provider_response: {
+              queued: true,
+              channel: descriptor.channel,
+              status: "PROVIDER_NOT_CONFIGURED",
+            },
+            status: NotificationDeliveryAttemptStatus.QUEUED,
+            created_by: params.actor.uid,
+            created_by_user_type: createdByUserType,
+          },
+        }),
+      );
+
+      notifications.push({
+        ...notification,
+        jobs: [job],
+        delivery_attempts: [deliveryAttempt],
+      });
+    }
+
+    return notifications;
+  }
+
+  private async getNotificationsForInvitations(invitationUids: string[]) {
+    if (invitationUids.length === 0) {
+      return new Map<string, Array<Record<string, unknown>>>();
+    }
+
+    const notifications = await this.prisma.notification.findMany({
+      where: {
+        source_type: NotificationSourceType.PROVIDER_INVITATION,
+        source_uid: { in: invitationUids },
+      },
+      include: notificationInclude,
+      orderBy: { created_at: "desc" },
+    });
+
+    const grouped = new Map<string, Array<Record<string, unknown>>>();
+    for (const notification of notifications) {
+      if (!notification.source_uid) continue;
+      const list = grouped.get(notification.source_uid) ?? [];
+      list.push(notification as unknown as Record<string, unknown>);
+      grouped.set(notification.source_uid, list);
+    }
+    return grouped;
+  }
+
+  async createInvitation(dto: CreateProviderInvitationDto, actor: AdminActor) {
+    const invitationData = this.buildInvitationData(dto);
+    const tokenHash = this.generateTokenHash();
+    const expiryDays = dto.expires_in_days ?? DEFAULT_INVITATION_EXPIRY_DAYS;
+    const expiresAt = new Date(Date.now() + expiryDays * 24 * 60 * 60 * 1000);
+    const createdByUserType = this.getCreatedByUserType(actor);
+
+    return this.prisma.$transaction(async (tx) => {
+      const invitation = await withUidRetry(() =>
+        tx.provider_invitation.create({
+          data: {
+            uid: createUid(),
+            intended_npi: dto.intended_npi?.trim() || null,
+            data: invitationData as unknown as Prisma.InputJsonValue,
+            token_hash: tokenHash,
+            token_generation: 1,
+            status: InvitationStatus.PENDING,
+            expires_at: expiresAt,
+            created_by: actor.uid,
+            created_by_user_type: createdByUserType,
+          },
+          select: invitationSelect,
+        }),
+      );
+
+      const notifications = await this.enqueueChannelNotifications(tx, {
+        invitationUid: invitation.uid,
+        tokenGeneration: invitation.token_generation,
+        data: invitationData,
+        actor,
+      });
+
+      return {
+        ...invitation,
+        notifications,
+      };
+    });
+  }
+
+  async listInvitations(query: ProviderInvitationListQueryDto = {}) {
+    const { page, limit, skip } = getPagination(query);
+    const search = query.search?.trim();
+
+    let channelFilteredUids: string[] | undefined;
+    if (query.channel) {
+      const matchedNotifications = await this.prisma.notification.findMany({
+        where: {
+          source_type: NotificationSourceType.PROVIDER_INVITATION,
+          channel: query.channel,
+          source_uid: { not: null },
+        },
+        select: { source_uid: true },
+        distinct: ["source_uid"],
+      });
+      channelFilteredUids = matchedNotifications
+        .map((n) => n.source_uid)
+        .filter((uid): uid is string => Boolean(uid));
+    }
+
+    const where: Prisma.provider_invitationWhereInput = {
+      ...(query.status ? { status: query.status } : {}),
+      ...(channelFilteredUids !== undefined
+        ? { uid: { in: channelFilteredUids } }
+        : {}),
+      ...(search
+        ? {
+            OR: [
+              { uid: { contains: search, mode: "insensitive" } },
+              { intended_npi: { contains: search, mode: "insensitive" } },
+              {
+                data: {
+                  path: ["name"],
+                  string_contains: search,
+                },
+              },
+              {
+                data: {
+                  path: ["email"],
+                  string_contains: search,
+                },
+              },
+              {
+                data: {
+                  path: ["whatsapp_number"],
+                  string_contains: search,
+                },
+              },
+            ],
+          }
+        : {}),
+    };
+
+    const [items, total] = await Promise.all([
+      this.prisma.provider_invitation.findMany({
+        where,
+        select: invitationSelect,
+        orderBy: { created_at: "desc" },
+        skip,
+        take: limit,
+      }),
+      this.prisma.provider_invitation.count({ where }),
+    ]);
+
+    const notificationsByUid = await this.getNotificationsForInvitations(
+      items.map((item) => item.uid),
+    );
+
+    return {
+      items: items.map((item) => ({
+        ...item,
+        notifications: notificationsByUid.get(item.uid) ?? [],
+      })),
+      meta: buildPaginationMeta(page, limit, total),
+    };
+  }
+
+  async getInvitation(uid: string) {
+    const invitation = await this.prisma.provider_invitation.findUnique({
+      where: { uid },
+      select: invitationSelect,
+    });
+
+    if (!invitation) {
+      throw new NotFoundException("Provider invitation not found");
+    }
+
+    const notificationsByUid = await this.getNotificationsForInvitations([
+      invitation.uid,
+    ]);
+
+    return {
+      ...invitation,
+      notifications: notificationsByUid.get(invitation.uid) ?? [],
+    };
+  }
+
+  async resendInvitation(uid: string, actor: AdminActor) {
+    const existing = await this.prisma.provider_invitation.findUnique({
+      where: { uid },
+      select: invitationSelect,
+    });
+
+    if (!existing) {
+      throw new NotFoundException("Provider invitation not found");
+    }
+    if (existing.status !== InvitationStatus.PENDING) {
+      throw new BadRequestException("Only pending invitations can be resent");
+    }
+
+    const rawData =
+      existing.data && typeof existing.data === "object"
+        ? (existing.data as Record<string, unknown>)
+        : {};
+    const invitationData = this.buildInvitationData({
+      name: typeof rawData.name === "string" ? rawData.name : "",
+      email: typeof rawData.email === "string" ? rawData.email : undefined,
+      whatsapp_number:
+        typeof rawData.whatsapp_number === "string"
+          ? rawData.whatsapp_number
+          : undefined,
+    });
+
+    const newTokenHash = this.generateTokenHash();
+    const newExpiresAt = new Date(
+      Date.now() + DEFAULT_INVITATION_EXPIRY_DAYS * 24 * 60 * 60 * 1000,
+    );
+    const updatedByUserType = this.getCreatedByUserType(actor);
+
+    return this.prisma.$transaction(async (tx) => {
+      const previousNotifications = await tx.notification.findMany({
+        where: {
+          source_type: NotificationSourceType.PROVIDER_INVITATION,
+          source_uid: existing.uid,
+        },
+        select: { uid: true },
+      });
+      const previousNotificationUids = previousNotifications.map((n) => n.uid);
+
+      if (previousNotificationUids.length > 0) {
+        await tx.notification_jobs.updateMany({
+          where: {
+            notification_uid: { in: previousNotificationUids },
+            status: NotificationJobStatus.PENDING,
+          },
+          data: { status: NotificationJobStatus.CANCELLED },
+        });
+      }
+
+      const updatedInvitation = await tx.provider_invitation.update({
+        where: { uid: existing.uid },
+        data: {
+          token_hash: newTokenHash,
+          token_generation: { increment: 1 },
+          expires_at: newExpiresAt,
+          updated_by: actor.uid,
+          updated_by_user_type: updatedByUserType,
+        },
+        select: invitationSelect,
+      });
+
+      const notifications = await this.enqueueChannelNotifications(tx, {
+        invitationUid: updatedInvitation.uid,
+        tokenGeneration: updatedInvitation.token_generation,
+        data: invitationData,
+        actor,
+      });
+
+      return {
+        ...updatedInvitation,
+        notifications,
+      };
+    });
+  }
+
+  async revokeInvitation(uid: string, actor: AdminActor) {
+    const existing = await this.prisma.provider_invitation.findUnique({
+      where: { uid },
+      select: invitationSelect,
+    });
+
+    if (!existing) {
+      throw new NotFoundException("Provider invitation not found");
+    }
+    if (existing.status !== InvitationStatus.PENDING) {
+      throw new BadRequestException("Only pending invitations can be revoked");
+    }
+
+    const updatedByUserType = this.getCreatedByUserType(actor);
+
+    return this.prisma.$transaction(async (tx) => {
+      const notifications = await tx.notification.findMany({
+        where: {
+          source_type: NotificationSourceType.PROVIDER_INVITATION,
+          source_uid: existing.uid,
+        },
+        select: { uid: true },
+      });
+      const notificationUids = notifications.map((n) => n.uid);
+
+      if (notificationUids.length > 0) {
+        await tx.notification_jobs.updateMany({
+          where: {
+            notification_uid: { in: notificationUids },
+            status: NotificationJobStatus.PENDING,
+          },
+          data: { status: NotificationJobStatus.CANCELLED },
+        });
+
+        await tx.notification.updateMany({
+          where: {
+            uid: { in: notificationUids },
+            status: {
+              in: [NotificationStatus.PENDING, NotificationStatus.QUEUED],
+            },
+          },
+          data: {
+            status: NotificationStatus.CANCELLED,
+            updated_by: actor.uid,
+            updated_by_user_type: updatedByUserType,
+          },
+        });
+      }
+
+      const revoked = await tx.provider_invitation.update({
+        where: { uid: existing.uid },
+        data: {
+          status: InvitationStatus.REVOKED,
+          revoked_at: new Date(),
+          updated_by: actor.uid,
+          updated_by_user_type: updatedByUserType,
+        },
+        select: invitationSelect,
+      });
+
+      const updatedNotifications = await tx.notification.findMany({
+        where: {
+          source_type: NotificationSourceType.PROVIDER_INVITATION,
+          source_uid: revoked.uid,
+        },
+        include: notificationInclude,
+        orderBy: { created_at: "desc" },
+      });
+
+      return {
+        ...revoked,
+        notifications: updatedNotifications,
+      };
+    });
+  }
+}

@@ -12,6 +12,7 @@ import { CenterModule } from "./admin/center/center.module";
 import { OrganizationModule } from "./admin/organization/organization.module";
 import { OrganizationUserModule } from "./admin/organizationUser/organizationUser.module";
 import { ProgramModule } from "./admin/catalogue/program.module";
+import { ProviderModule } from "./admin/provider/provider.module";
 import { ClinicAuthModule } from "./clinic/auth/clinic-auth.module";
 import { CountryDetailsModule } from "./public/countryDetails/countryDetails.module";
 import { StorageModule } from "./storage/storage.module";
@@ -36,6 +37,7 @@ import { MasterDataModule } from "./admin/master/master.clinic.module";
     OrganizationModule,
     OrganizationUserModule,
     ProgramModule,
+    ProviderModule,
     MasterDataModule,
     CountryDetailsModule,
     NextModule,

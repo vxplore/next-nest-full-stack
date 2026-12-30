@@ -1,0 +1,282 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- CommonJS test loads ts-node. */
+require("reflect-metadata");
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { BadRequestException, NotFoundException } = require("@nestjs/common");
+const {
+  ProviderService,
+} = require("../server/modules/admin/provider/provider.service");
+
+const actor = { uid: "admn0001", type: "SUPER_ADMIN" };
+
+function createMockPrisma() {
+  const invitations = [];
+  const notifications = [];
+  const jobs = [];
+  const attempts = [];
+
+  const tx = {
+    provider_invitation: {
+      async create(args) {
+        const record = {
+          id: invitations.length + 1,
+          ...args.data,
+          central_account_uid: null,
+          organization_uid: null,
+          center_uid: null,
+          provider_uid: null,
+          engagement_uid: null,
+          accepted_at: null,
+          revoked_at: null,
+          updated_by: null,
+          updated_by_user_type: null,
+          created_at: new Date(),
+          updated_at: new Date(),
+        };
+        invitations.push(record);
+        const result = { ...record };
+        if (args.select && !args.select.token_hash) {
+          delete result.token_hash;
+        }
+        return result;
+      },
+      async update(args) {
+        const existing = invitations.find((i) => i.uid === args.where.uid);
+        if (!existing) throw new Error("Not found");
+        if (args.data.token_hash) existing.token_hash = args.data.token_hash;
+        if (args.data.token_generation?.increment) {
+          existing.token_generation += args.data.token_generation.increment;
+        }
+        if (args.data.expires_at) existing.expires_at = args.data.expires_at;
+        if (args.data.status) existing.status = args.data.status;
+        if (args.data.revoked_at) existing.revoked_at = args.data.revoked_at;
+        existing.updated_by = args.data.updated_by ?? existing.updated_by;
+        existing.updated_by_user_type =
+          args.data.updated_by_user_type ?? existing.updated_by_user_type;
+        existing.updated_at = new Date();
+        const result = { ...existing };
+        if (args.select && !args.select.token_hash) {
+          delete result.token_hash;
+        }
+        return result;
+      },
+    },
+    notification: {
+      async create(args) {
+        const record = {
+          id: notifications.length + 1,
+          ...args.data,
+          created_at: new Date(),
+          updated_at: new Date(),
+        };
+        notifications.push(record);
+        return { ...record };
+      },
+      async findMany(args) {
+        return notifications
+          .filter(
+            (n) =>
+              n.source_type === args.where.source_type &&
+              n.source_uid === args.where.source_uid,
+          )
+          .map((n) => ({
+            ...n,
+            jobs: jobs.filter((j) => j.notification_uid === n.uid),
+            delivery_attempts: attempts.filter(
+              (a) => a.notification_uid === n.uid,
+            ),
+          }));
+      },
+      async updateMany(args) {
+        let count = 0;
+        for (const n of notifications) {
+          if (
+            args.where.uid.in.includes(n.uid) &&
+            args.where.status.in.includes(n.status)
+          ) {
+            n.status = args.data.status;
+            count++;
+          }
+        }
+        return { count };
+      },
+    },
+    notification_jobs: {
+      async create(args) {
+        const record = {
+          id: jobs.length + 1,
+          ...args.data,
+          last_error: null,
+          completed_at: null,
+          created_at: new Date(),
+          updated_at: new Date(),
+        };
+        jobs.push(record);
+        return { ...record };
+      },
+      async updateMany(args) {
+        let count = 0;
+        for (const j of jobs) {
+          if (
+            args.where.notification_uid.in.includes(j.notification_uid) &&
+            j.status === args.where.status
+          ) {
+            j.status = args.data.status;
+            count++;
+          }
+        }
+        return { count };
+      },
+    },
+    notification_delivery_attempt: {
+      async create(args) {
+        const record = {
+          id: attempts.length + 1,
+          ...args.data,
+          external_id: null,
+          attempted_at: new Date(),
+          created_at: new Date(),
+          updated_at: new Date(),
+        };
+        attempts.push(record);
+        return { ...record };
+      },
+    },
+  };
+
+  const prisma = {
+    $transaction: async (fn) => fn(tx),
+    provider_invitation: {
+      async findUnique(args) {
+        const found = invitations.find((i) => i.uid === args.where.uid);
+        if (!found) return null;
+        const result = { ...found };
+        if (args.select && !args.select.token_hash) {
+          delete result.token_hash;
+        }
+        return result;
+      },
+    },
+    _store: { invitations, notifications, jobs, attempts },
+  };
+
+  return prisma;
+}
+
+test("ProviderService.createInvitation stores JSON data, crypto token_hash, and creates notification, job, and delivery attempt for email and whatsapp", async () => {
+  const prisma = createMockPrisma();
+  const service = new ProviderService(prisma);
+
+  const result = await service.createInvitation(
+    {
+      name: "Dr. Alicia Moreno",
+      email: "Alicia.Moreno@Example.com ",
+      whatsapp_number: "+1 (555) 123-4567",
+      intended_npi: "1234567890",
+    },
+    actor,
+  );
+
+  assert.match(result.uid, /^[A-Za-z0-9_-]{8}$/);
+  assert.equal("token_hash" in result, false);
+  assert.deepEqual(result.data, {
+    name: "Dr. Alicia Moreno",
+    email: "alicia.moreno@example.com",
+    whatsapp_number: "+15551234567",
+  });
+  assert.equal(result.notifications.length, 2);
+
+  const storedInv = prisma._store.invitations[0];
+  assert.match(storedInv.token_hash, /^[a-f0-9]{64}$/);
+  assert.equal(storedInv.token_generation, 1);
+  assert.equal(storedInv.status, "PENDING");
+
+  assert.equal(prisma._store.notifications.length, 2);
+  assert.equal(prisma._store.jobs.length, 2);
+  assert.equal(prisma._store.attempts.length, 2);
+
+  const channels = prisma._store.notifications.map((n) => n.channel).sort();
+  assert.deepEqual(channels, ["EMAIL", "WHATSAPP"]);
+  for (const notif of prisma._store.notifications) {
+    assert.equal(notif.source_type, "PROVIDER_INVITATION");
+    assert.equal(notif.source_uid, result.uid);
+    assert.equal(notif.source_version, 1);
+  }
+});
+
+test("ProviderService.createInvitation works with only name and whatsapp_number", async () => {
+  const prisma = createMockPrisma();
+  const service = new ProviderService(prisma);
+
+  const result = await service.createInvitation(
+    {
+      name: "Dr. Sam Lee",
+      whatsapp_number: "+15559876543",
+    },
+    actor,
+  );
+
+  assert.deepEqual(result.data, {
+    name: "Dr. Sam Lee",
+    whatsapp_number: "+15559876543",
+  });
+  assert.equal(result.notifications.length, 1);
+  assert.equal(result.notifications[0].channel, "WHATSAPP");
+  assert.equal(prisma._store.jobs.length, 1);
+  assert.equal(prisma._store.attempts.length, 1);
+});
+
+test("ProviderService.createInvitation rejects when neither email nor whatsapp_number is provided", async () => {
+  const prisma = createMockPrisma();
+  const service = new ProviderService(prisma);
+
+  await assert.rejects(
+    () => service.createInvitation({ name: "Dr. No Contact" }, actor),
+    BadRequestException,
+  );
+});
+
+test("ProviderService.resendInvitation rotates token_hash, increments token_generation, cancels old jobs, and enqueues new records", async () => {
+  const prisma = createMockPrisma();
+  const service = new ProviderService(prisma);
+
+  const created = await service.createInvitation(
+    { name: "Dr. Resend", email: "resend@example.com" },
+    actor,
+  );
+  const firstHash = prisma._store.invitations[0].token_hash;
+
+  const resent = await service.resendInvitation(created.uid, actor);
+  const secondHash = prisma._store.invitations[0].token_hash;
+
+  assert.notEqual(firstHash, secondHash);
+  assert.equal(resent.token_generation, 2);
+  assert.equal(prisma._store.jobs[0].status, "CANCELLED");
+  assert.equal(prisma._store.jobs[1].status, "PENDING");
+  assert.equal(prisma._store.notifications[1].source_version, 2);
+});
+
+test("ProviderService.revokeInvitation revokes invitation and cancels pending jobs and queued notifications", async () => {
+  const prisma = createMockPrisma();
+  const service = new ProviderService(prisma);
+
+  const created = await service.createInvitation(
+    { name: "Dr. Revoke", email: "revoke@example.com" },
+    actor,
+  );
+
+  const revoked = await service.revokeInvitation(created.uid, actor);
+  assert.equal(revoked.status, "REVOKED");
+  assert.equal(prisma._store.jobs[0].status, "CANCELLED");
+  assert.equal(prisma._store.notifications[0].status, "CANCELLED");
+});
+
+test("ProviderService.getInvitation throws NotFoundException for unknown UID", async () => {
+  const prisma = createMockPrisma();
+  const service = new ProviderService(prisma);
+
+  await assert.rejects(
+    () => service.getInvitation("missing1"),
+    NotFoundException,
+  );
+});

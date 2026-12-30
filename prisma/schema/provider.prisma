@@ -254,6 +254,7 @@ model provider_invitation {
   engagement     provider_engagement? @relation(fields: [engagement_uid], references: [uid], onDelete: SetNull)
 
   intended_npi     String?
+  data             Json
   token_hash       String           @unique
   token_generation Int              @default(1)
   status           InvitationStatus @default(PENDING)

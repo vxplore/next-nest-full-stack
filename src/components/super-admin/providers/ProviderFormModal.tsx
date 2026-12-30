@@ -9,6 +9,7 @@ import {
   Modal,
   MultiSelect,
   NumberInput,
+  Radio,
   Select,
   Stack,
   Text,
@@ -84,6 +85,7 @@ type AddErrors = {
   searchNpi?: string;
   name?: string;
   email?: string;
+  phone?: string;
 };
 
 function AddProviderContent({
@@ -104,6 +106,10 @@ function AddProviderContent({
 
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
+  const [deliveryChannel, setDeliveryChannel] = useState<"email" | "whatsapp">(
+    "email",
+  );
   const [errors, setErrors] = useState<AddErrors>({});
 
   function handleSearchNpi() {
@@ -131,11 +137,20 @@ function AddProviderContent({
     if (!name.trim()) {
       nextErrors.name = "Provider name is required.";
     }
-    const trimmedEmail = email.trim();
-    if (!trimmedEmail) {
-      nextErrors.email = "Email is required.";
-    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
-      nextErrors.email = "Enter a valid email address.";
+    if (deliveryChannel === "email") {
+      const trimmedEmail = email.trim();
+      if (!trimmedEmail) {
+        nextErrors.email = "Email is required.";
+      } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+        nextErrors.email = "Enter a valid email address.";
+      }
+    } else {
+      const normalizedPhone = phone.trim().replace(/[\s().-]/g, "");
+      if (!normalizedPhone) {
+        nextErrors.phone = "WhatsApp number is required.";
+      } else if (!/^\+?[1-9]\d{7,14}$/.test(normalizedPhone)) {
+        nextErrors.phone = "Enter a valid WhatsApp number with country code.";
+      }
     }
     setErrors((prev) => ({
       searchNpi: prev.searchNpi,
@@ -148,23 +163,28 @@ function AddProviderContent({
     event.preventDefault();
     if (!validateOnboarding()) return;
 
-    const record: ProviderRecord = {
-      uid: `prv_${Date.now().toString(36)}`,
-      name: name.trim(),
-      credential: "MD",
-      npi: "Pending",
-      licensedStates: [],
-      group: null,
-      clinics: "Pending onboarding",
-      complianceStatus: "Restricted",
-      isInvitation: true,
-      complianceNote: `Onboarding link sent to ${email.trim()}`,
-      reviews30d: 0,
-    };
+    const recipient = deliveryChannel === "email" ? email.trim() : phone.trim();
+    // const record: ProviderRecord = {
+    //   uid: `prv_${Date.now().toString(36)}`,
+    //   name: name.trim(),
+    //   credential: "MD",
+    //   npi: "Pending",
+    //   licensedStates: [],
+    //   group: null,
+    //   clinics: "Pending onboarding",
+    //   complianceStatus: "Restricted",
+    //   isInvitation: true,
+    //   complianceNote: `Onboarding link sent via ${deliveryChannel === "email" ? "email" : "WhatsApp"} to ${recipient}`,
+    //   reviews30d: 0,
+    // };
 
-    onSave(record, false);
-    toast.success(`Onboarding link sent to ${email.trim()}.`);
-    onClose();
+    // onSave(record, false);
+    // toast.success(
+    //   `Onboarding link sent to ${recipient} via ${deliveryChannel === "email" ? "email" : "WhatsApp"}.`,
+    // );
+    // onClose();
+
+    console.log(name,recipient)
   }
 
   return (
@@ -243,23 +263,61 @@ function AddProviderContent({
             }}
           />
 
-          <TextInput
-            label="Email"
-            type="email"
-            required
-            value={email}
-            error={errors.email}
-            onChange={(event) => {
-              setEmail(event.currentTarget.value);
-              if (errors.email) {
-                setErrors((prev) => ({ ...prev, email: undefined }));
+          <Radio.Group
+            label="Send onboarding link via"
+            value={deliveryChannel}
+            onChange={(value) => {
+              if (value === "email" || value === "whatsapp") {
+                setDeliveryChannel(value);
+                setErrors((prev) => ({
+                  ...prev,
+                  email: undefined,
+                  phone: undefined,
+                }));
               }
             }}
-          />
+          >
+            <Group mt="xs">
+              <Radio value="email" label="Email" />
+              <Radio value="whatsapp" label="WhatsApp" />
+            </Group>
+          </Radio.Group>
+
+          {deliveryChannel === "email" ? (
+            <TextInput
+              label="Email"
+              type="email"
+              required
+              value={email}
+              error={errors.email}
+              onChange={(event) => {
+                setEmail(event.currentTarget.value);
+                if (errors.email) {
+                  setErrors((prev) => ({ ...prev, email: undefined }));
+                }
+              }}
+            />
+          ) : (
+            <TextInput
+              label="WhatsApp Number"
+              type="tel"
+              placeholder="+1 555 123 4567"
+              required
+              value={phone}
+              error={errors.phone}
+              onChange={(event) => {
+                setPhone(event.currentTarget.value);
+                if (errors.phone) {
+                  setErrors((prev) => ({ ...prev, phone: undefined }));
+                }
+              }}
+            />
+          )}
 
           <Text size="xs" c="dimmed">
-            The provider will verify by email OTP and complete NPI, license, and
-            address before clinic assignment.
+            {deliveryChannel === "email"
+              ? "The provider will receive the link by email and complete NPI, license, and address before clinic assignment."
+              : "Include the country code. The provider will receive the link on WhatsApp and complete NPI, license, and address before clinic assignment."}
           </Text>
 
           <Group justify="flex-end" mt="xs">
