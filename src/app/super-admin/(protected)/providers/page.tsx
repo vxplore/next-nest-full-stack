@@ -7,6 +7,7 @@ import {
   Button,
   Card,
   Group,
+  Loader,
   Stack,
   Table,
   Text,
@@ -15,56 +16,75 @@ import {
 } from "@mantine/core";
 import { useDebouncedValue } from "@mantine/hooks";
 import {
-  IconDownload,
+  IconBan,
   IconEye,
-  IconPencil,
   IconPlus,
+  IconRefresh,
   IconSearch,
-  IconUsersGroup,
 } from "@tabler/icons-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "@/components/commons/toast-message";
-import TablePagination from "@/components/super-admin/ui/TablePagination";
-import ProviderFormModal from "../../../../components/super-admin/providers/ProviderFormModal";
-import ProviderGroupsModal from "../../../../components/super-admin/providers/ProviderGroupsModal";
-import ProviderViewModal from "../../../../components/super-admin/providers/ProviderViewModal";
+import ProviderInvitationFormModal from "@/components/super-admin/providers/ProviderInvitationFormModal";
+import ProviderInvitationViewModal from "@/components/super-admin/providers/ProviderInvitationViewModal";
+
 import {
-  COMPLIANCE_BADGE_COLORS,
   DEFAULT_PAGE_SIZE,
-  INITIAL_PROVIDERS,
   OPEN_ADD_PROVIDER_EVENT,
   getProviderInitials,
-} from "../../../../components/super-admin/providers/constants";
-import type {
-  ComplianceFilter,
-  ProviderRecord,
-} from "../../../../components/super-admin/providers/types";
+} from "@/components/super-admin/providers/constants";
+import TablePagination from "@/components/super-admin/ui/TablePagination";
+import { ApiError } from "@/lib/api/super-admin/client";
+import {
+  getProviderInvitations,
+  resendProviderInvitation,
+  revokeProviderInvitation,
+  type InvitationStatus,
+  type ProviderInvitation,
+} from "@/lib/api/super-admin/provider";
 
-const MAX_VISIBLE_STATES = 5;
+type StatusFilter = "ALL" | InvitationStatus;
+
+const STATUS_BADGE_COLORS: Record<InvitationStatus, string> = {
+  PENDING: "yellow",
+  ACCEPTED: "green",
+  REVOKED: "red",
+  EXPIRED: "gray",
+};
+
+const FILTER_CHIPS: { id: StatusFilter; label: string }[] = [
+  { id: "ALL", label: "All" },
+  { id: "PENDING", label: "Pending" },
+  { id: "ACCEPTED", label: "Accepted" },
+  { id: "REVOKED", label: "Revoked" },
+  { id: "EXPIRED", label: "Expired" },
+];
+
+function formatDateTime(value: string | null) {
+  if (!value) return "—";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleString();
+}
 
 export default function ProvidersPanel() {
-  const [providers, setProviders] =
-    useState<ProviderRecord[]>(INITIAL_PROVIDERS);
-  const [filter, setFilter] = useState<ComplianceFilter>("ALL");
+  const [invitations, setInvitations] = useState<ProviderInvitation[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("ALL");
   const [search, setSearch] = useState("");
-  const [debouncedSearch] = useDebouncedValue(search, 200);
-  const [lastDebouncedSearch, setLastDebouncedSearch] =
-    useState(debouncedSearch);
+  const [debouncedSearch] = useDebouncedValue(search, 250);
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(DEFAULT_PAGE_SIZE);
+  const [total, setTotal] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
+  const [reloadNonce, setReloadNonce] = useState(0);
 
   const [formOpened, setFormOpened] = useState(false);
-  const [editingProvider, setEditingProvider] = useState<ProviderRecord | null>(
-    null,
-  );
-  const [viewingProvider, setViewingProvider] = useState<ProviderRecord | null>(
-    null,
-  );
-  const [groupsOpened, setGroupsOpened] = useState(false);
+  const [viewingInvitation, setViewingInvitation] =
+    useState<ProviderInvitation | null>(null);
+  const [actingUid, setActingUid] = useState<string | null>(null);
 
   useEffect(() => {
     function openAddProviderForm() {
-      setEditingProvider(null);
       setFormOpened(true);
     }
 
@@ -73,94 +93,73 @@ export default function ProvidersPanel() {
       window.removeEventListener(OPEN_ADD_PROVIDER_EVENT, openAddProviderForm);
   }, []);
 
-  if (lastDebouncedSearch !== debouncedSearch) {
-    setLastDebouncedSearch(debouncedSearch);
-    setPage(1);
-  }
+  useEffect(() => {
+    const controller = new AbortController();
+    let active = true;
 
-  const counts = useMemo(() => {
-    let compliant = 0;
-    let restricted = 0;
-    let blocked = 0;
-    let expiring = 0;
-    let invitations = 0;
-    for (const p of providers) {
-      if (p.complianceStatus === "Compliant") compliant += 1;
-      if (p.complianceStatus === "Restricted") restricted += 1;
-      if (p.complianceStatus === "Blocked") blocked += 1;
-      if (p.expiringWithin60Days) expiring += 1;
-      if (p.isInvitation) invitations += 1;
-    }
-    return {
-      all: providers.length,
-      compliant,
-      restricted,
-      blocked,
-      expiring,
-      invitations,
-      alerts: restricted + blocked,
+    getProviderInvitations(
+      {
+        page,
+        limit,
+        search: debouncedSearch,
+        ...(statusFilter !== "ALL" ? { status: statusFilter } : {}),
+      },
+      controller.signal,
+    )
+      .then((result) => {
+        if (!active) return;
+        setInvitations(result.items);
+        setTotal(result.meta.total);
+        setTotalPages(Math.max(1, result.meta.totalPages));
+      })
+      .catch((err) => {
+        if (!active) return;
+        if (err instanceof DOMException && err.name === "AbortError") return;
+        const message =
+          err instanceof ApiError
+            ? err.message
+            : "Failed to load provider invitations";
+        toast.error(message);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+      controller.abort();
     };
-  }, [providers]);
+  }, [page, limit, debouncedSearch, statusFilter, reloadNonce]);
 
-  const filtered = useMemo(() => {
-    const query = debouncedSearch.trim().toLowerCase();
-    return providers.filter((item) => {
-      if (filter === "Compliant" && item.complianceStatus !== "Compliant") {
-        return false;
-      }
-      if (filter === "Restricted" && item.complianceStatus !== "Restricted") {
-        return false;
-      }
-      if (filter === "Blocked" && item.complianceStatus !== "Blocked") {
-        return false;
-      }
-      if (filter === "EXPIRING_60" && !item.expiringWithin60Days) {
-        return false;
-      }
-      if (filter === "invitation" && !item.isInvitation) {
-        return false;
-      }
-
-      if (!query) return true;
-      return (
-        item.name.toLowerCase().includes(query) ||
-        item.credential.toLowerCase().includes(query) ||
-        item.npi.includes(query) ||
-        (item.group ?? "").toLowerCase().includes(query) ||
-        item.clinics.toLowerCase().includes(query) ||
-        item.licensedStates.some((state) => state.toLowerCase().includes(query))
-      );
-    });
-  }, [providers, filter, debouncedSearch]);
-
-  const total = filtered.length;
-  const totalPages = Math.max(1, Math.ceil(total / limit));
-  const safePage = Math.min(page, totalPages);
-  const paginatedItems = useMemo(() => {
-    const start = (safePage - 1) * limit;
-    return filtered.slice(start, start + limit);
-  }, [filtered, safePage, limit]);
-
-  function handleSaveProvider(record: ProviderRecord, isEdit: boolean) {
-    setProviders((prev) =>
-      isEdit
-        ? prev.map((item) => (item.uid === record.uid ? record : item))
-        : [record, ...prev],
-    );
+  async function handleResend(item: ProviderInvitation) {
+    setActingUid(item.uid);
+    try {
+      await resendProviderInvitation(item.uid);
+      toast.success("Provider invitation resent");
+      setReloadNonce((n) => n + 1);
+    } catch (err) {
+      const message =
+        err instanceof ApiError ? err.message : "Failed to resend invitation";
+      toast.error(message);
+    } finally {
+      setActingUid(null);
+    }
   }
 
-  const filterChips: {
-    id: ComplianceFilter;
-    label: string;
-    count: number;
-  }[] = [
-    { id: "ALL", label: "All", count: counts.all },
-    { id: "Compliant", label: "Compliant", count: counts.compliant },
-    { id: "Restricted", label: "Restricted", count: counts.restricted },
-    { id: "Blocked", label: "Blocked", count: counts.blocked },
-    { id: "EXPIRING_60", label: "Expiring ≤ 60 days", count: counts.expiring },
-    { id: "invitation", label: "Invitation", count: counts.invitations },
-  ];
+  async function handleRevoke(item: ProviderInvitation) {
+    setActingUid(item.uid);
+    try {
+      await revokeProviderInvitation(item.uid);
+      toast.success("Provider invitation revoked");
+      setReloadNonce((n) => n + 1);
+    } catch (err) {
+      const message =
+        err instanceof ApiError ? err.message : "Failed to revoke invitation";
+      toast.error(message);
+    } finally {
+      setActingUid(null);
+    }
+  }
 
   return (
     <section className="space-y-5">
@@ -168,38 +167,42 @@ export default function ProvidersPanel() {
         <Stack gap="md">
           <Group justify="space-between" align="center" gap="md" wrap="wrap">
             <Group gap="xs" wrap="wrap">
-              {filterChips.map((chip) => {
-                const isActive = filter === chip.id;
+              {FILTER_CHIPS.map((chip) => {
+                const isActive = statusFilter === chip.id;
                 return (
                   <Button
                     key={chip.id}
                     size="xs"
                     radius="xl"
-                    variant={isActive ? "light" : "default"}
-                    color={isActive ? "gray" : "gray"}
-
+                    variant={isActive ? "filled" : "default"}
+                    color={isActive ? "indigo" : "gray"}
                     onClick={() => {
-                      setFilter(chip.id);
+                      setStatusFilter(chip.id);
                       setPage(1);
                     }}
                   >
-                    {chip.label} {chip.count}
+                    {chip.label}
                   </Button>
                 );
               })}
             </Group>
 
-            <TextInput
-              aria-label="Search providers"
-              placeholder="Search name, NPI, state, group, or clinic..."
-              leftSection={<IconSearch size={16} />}
-              value={search}
-              onChange={(event) => setSearch(event.currentTarget.value)}
-              style={{ minWidth: 260, maxWidth: 340, flex: 1 }}
-            />
+            <Group gap="sm" wrap="wrap">
+              <TextInput
+                aria-label="Search provider invitations"
+                placeholder="Search name, email, WhatsApp, or UID..."
+                leftSection={<IconSearch size={16} />}
+                value={search}
+                onChange={(event) => {
+                  setSearch(event.currentTarget.value);
+                  setPage(1);
+                }}
+                style={{ minWidth: 260, maxWidth: 340 }}
+              />
+            </Group>
           </Group>
 
-          <Table.ScrollContainer minWidth={880}>
+          <Table.ScrollContainer minWidth={900}>
             <Table
               striped
               highlightOnHover
@@ -208,38 +211,46 @@ export default function ProvidersPanel() {
             >
               <Table.Thead>
                 <Table.Tr className="text-sm!">
-                  <Table.Th>Provider</Table.Th>
-                  <Table.Th>NPI</Table.Th>
-                  <Table.Th>Licensed states</Table.Th>
-                  <Table.Th>Groups</Table.Th>
-                  <Table.Th>Clinics</Table.Th>
-                  <Table.Th>Compliance</Table.Th>
-                  <Table.Th ta="right">Reviews 30 d</Table.Th>
+                  <Table.Th>Name</Table.Th>
+                  <Table.Th>Email</Table.Th>
+                  <Table.Th>Status</Table.Th>
+                  <Table.Th>Expires At</Table.Th>
+                  <Table.Th>Updated By User Type</Table.Th>
                   <Table.Th ta="right">Actions</Table.Th>
                 </Table.Tr>
               </Table.Thead>
               <Table.Tbody>
-                {paginatedItems.length === 0 ? (
+                {loading ? (
                   <Table.Tr>
-                    <Table.Td colSpan={8}>
+                    <Table.Td colSpan={7}>
+                      <Group justify="center" py="xl" gap="xs">
+                        <Loader size="sm" />
+                        <Text size="sm" c="dimmed">
+                          Loading provider invitations...
+                        </Text>
+                      </Group>
+                    </Table.Td>
+                  </Table.Tr>
+                ) : invitations.length === 0 ? (
+                  <Table.Tr>
+                    <Table.Td colSpan={7}>
                       <Stack align="center" py="xl" gap="xs">
                         <Text size="sm" fw={500}>
-                          No providers found
+                          No provider invitations found
                         </Text>
                         <Text size="xs" c="dimmed">
-                          Try adjusting your compliance filter or search query.
+                          Try adjusting your status filter or search query.
                         </Text>
                       </Stack>
                     </Table.Td>
                   </Table.Tr>
                 ) : (
-                  paginatedItems.map((item) => {
-                    const visibleStates = item.licensedStates.slice(
-                      0,
-                      MAX_VISIBLE_STATES,
-                    );
-                    const extraStates =
-                      item.licensedStates.length - visibleStates.length;
+                  invitations.map((item) => {
+                    const providerName = item.data?.name?.trim() || "—";
+                    const providerEmail = item.data?.email?.trim() || "—";
+                    const whatsapp = item.data?.whatsapp_number?.trim();
+                    const isPending = item.status === "PENDING";
+                    const isBusy = actingUid === item.uid;
 
                     return (
                       <Table.Tr key={item.uid}>
@@ -251,107 +262,87 @@ export default function ProvidersPanel() {
                               color="indigo"
                               variant="light"
                             >
-                              {getProviderInitials(item.name)}
+                              {getProviderInitials(providerName)}
                             </Avatar>
                             <div>
                               <Text size="sm" fw={600}>
-                                {item.name}
+                                {providerName}
                               </Text>
-                              <Text size="xs" c="dimmed">
-                                {item.credential} · {item.licensedStates.length}{" "}
-                                states
-                              </Text>
+
                             </div>
                           </Group>
                         </Table.Td>
                         <Table.Td>
-                          <Text size="sm" ff="monospace">
-                            {item.npi}
-                          </Text>
-                        </Table.Td>
-                        <Table.Td>
-                          <Group gap={4} wrap="wrap">
-                            {visibleStates.map((state) => (
-                              <Badge
-                                key={state}
-                                variant="default"
-                                size="xs"
-                                radius="sm"
-                              >
-                                {state}
-                              </Badge>
-                            ))}
-                            {extraStates > 0 ? (
-                              <Tooltip
-                                label={item.licensedStates
-                                  .slice(MAX_VISIBLE_STATES)
-                                  .join(", ")}
-                              >
-                                <Badge variant="light" color="gray" size="xs">
-                                  +{extraStates}
-                                </Badge>
-                              </Tooltip>
-                            ) : null}
-                          </Group>
-                        </Table.Td>
-                        <Table.Td>
-                          <Text size="sm" c={item.group ? undefined : "dimmed"}>
-                            {item.group ?? "—"}
-                          </Text>
-                        </Table.Td>
-                        <Table.Td>
-                          <Text size="sm">{item.clinics}</Text>
-                        </Table.Td>
-                        <Table.Td>
-                          <Stack gap={2}>
-                            <div>
-                              <Badge
-                                color={
-                                  COMPLIANCE_BADGE_COLORS[item.complianceStatus]
-                                }
-                                variant="light"
-                                size="sm"
-                              >
-                                {item.complianceStatus}
-                              </Badge>
-                            </div>
-                            {item.complianceNote ? (
+                          <div>
+                            <Text size="sm">{providerEmail}</Text>
+                            {whatsapp ? (
                               <Text size="xs" c="dimmed">
-                                {item.complianceNote}
+                                WhatsApp: {whatsapp}
                               </Text>
                             ) : null}
-                          </Stack>
+                          </div>
                         </Table.Td>
-                        <Table.Td ta="right">
-                          <Text size="sm" fw={500}>
-                            {item.reviews30d.toLocaleString()}
+                        <Table.Td>
+                          <Badge
+                            color={STATUS_BADGE_COLORS[item.status]}
+                            variant="light"
+                            size="sm"
+                          >
+                            {item.status}
+                          </Badge>
+                        </Table.Td>
+                        <Table.Td>
+                          <Text size="sm">
+                            {formatDateTime(item.expires_at)}
                           </Text>
                         </Table.Td>
+                        <Table.Td>
+                          <Text
+                            size="sm"
+                            c={item.updated_by_user_type ? undefined : "dimmed"}
+                          >
+                            {item.updated_by_user_type ?? "—"}
+                          </Text>
+                        </Table.Td>
+
                         <Table.Td>
                           <Group justify="flex-end" gap={4} wrap="nowrap">
                             <Tooltip label="View details">
                               <ActionIcon
                                 variant="subtle"
                                 color="gray"
-                                aria-label={`View ${item.name}`}
-                                onClick={() => setViewingProvider(item)}
+                                aria-label={`View ${providerName}`}
+                                onClick={() => setViewingInvitation(item)}
                               >
                                 <IconEye size={16} />
                               </ActionIcon>
                             </Tooltip>
-                            <Tooltip label="Edit provider">
-                              <ActionIcon
-                                variant="subtle"
-                                color="blue"
-                                aria-label={`Edit ${item.name}`}
-                                onClick={() => {
-                                  setEditingProvider(item);
-                                  setFormOpened(true);
-                                }}
-                              >
-                                <IconPencil size={16} />
-                              </ActionIcon>
-                            </Tooltip>
+                            {isPending ? (
+                              <>
+                                <Tooltip label="Resend invitation">
+                                  <ActionIcon
+                                    variant="subtle"
+                                    color="blue"
+                                    aria-label={`Resend ${providerName}`}
+                                    loading={isBusy}
+                                    onClick={() => void handleResend(item)}
+                                  >
+                                    <IconRefresh size={16} />
+                                  </ActionIcon>
+                                </Tooltip>
+                                <Tooltip label="Revoke invitation">
+                                  <ActionIcon
+                                    variant="subtle"
+                                    color="red"
+                                    aria-label={`Revoke ${providerName}`}
+                                    loading={isBusy}
+                                    onClick={() => void handleRevoke(item)}
+                                  >
+                                    <IconBan size={16} />
+                                  </ActionIcon>
+                                </Tooltip>
+                              </>
+                            ) : null}
                           </Group>
                         </Table.Td>
                       </Table.Tr>
@@ -363,7 +354,7 @@ export default function ProvidersPanel() {
           </Table.ScrollContainer>
 
           <TablePagination
-            page={safePage}
+            page={page}
             limit={limit}
             total={total}
             totalPages={totalPages}
@@ -376,28 +367,19 @@ export default function ProvidersPanel() {
         </Stack>
       </Card>
 
-      <ProviderFormModal
+      <ProviderInvitationFormModal
         opened={formOpened}
-        provider={editingProvider}
-        providers={providers}
         onClose={() => setFormOpened(false)}
-        onSave={handleSaveProvider}
-      />
-
-      <ProviderViewModal
-        opened={Boolean(viewingProvider)}
-        provider={viewingProvider}
-        onClose={() => setViewingProvider(null)}
-        onEdit={(provider) => {
-          setEditingProvider(provider);
-          setFormOpened(true);
+        onCreated={() => {
+          setPage(1);
+          setReloadNonce((n) => n + 1);
         }}
       />
 
-      <ProviderGroupsModal
-        opened={groupsOpened}
-        providers={providers}
-        onClose={() => setGroupsOpened(false)}
+      <ProviderInvitationViewModal
+        opened={Boolean(viewingInvitation)}
+        invitation={viewingInvitation}
+        onClose={() => setViewingInvitation(null)}
       />
     </section>
   );
