@@ -18,8 +18,9 @@ model form {
   latest_published_version_uid String?          @unique
 
   translations         form_translation[]
-  versions             form_version[]     @relation("FormVersions")
+  versions             form_version[]        @relation("FormVersions")
   submissions          form_submission[]
+  center_program_forms center_program_form[]
   created_by           String?
   created_by_user_type CreatedByUserType?
   updated_by           String?

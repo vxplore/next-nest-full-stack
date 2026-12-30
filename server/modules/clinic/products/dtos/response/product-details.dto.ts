@@ -72,6 +72,9 @@ export class ProductEditorDetailsDto extends ProductDetailsDto {
 
   @ApiProperty({ type: [ProductEditorPlanDto] })
   plansPricing!: { plans: ProductEditorPlanDto[] };
+
+  @ApiProperty({ required: false })
+  formsConsents?: { bindings: ProductFormBindingDto[] };
 }
 
 export class ProductCategoryDto {
@@ -142,4 +145,44 @@ export class ProductTabCountsDto {
 
   @ApiProperty()
   promoCodes!: number;
+}
+
+export class ProductFormOptionDto {
+  @ApiProperty()
+  uid!: string;
+
+  @ApiProperty()
+  name!: string;
+
+  @ApiProperty()
+  category!: string;
+
+  @ApiProperty()
+  versionLabel!: string;
+
+  @ApiProperty()
+  status!: string;
+}
+
+export class ProductFormBindingDto {
+  @ApiProperty()
+  id!: string;
+
+  @ApiProperty()
+  formUid!: string;
+
+  @ApiProperty()
+  type!: string;
+
+  @ApiProperty()
+  formName!: string;
+
+  @ApiProperty()
+  versionLabel!: string;
+
+  @ApiProperty()
+  when!: string;
+
+  @ApiProperty()
+  status!: string;
 }

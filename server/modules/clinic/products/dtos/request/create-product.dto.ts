@@ -76,6 +76,40 @@ export class CreateProductDto {
   @ValidateNested({ each: true })
   @Type(() => CreateProductPlanDto)
   plans?: CreateProductPlanDto[];
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(50)
+  @ValidateNested({ each: true })
+  @Type(() => ProductFormBindingInputDto)
+  forms?: ProductFormBindingInputDto[];
+}
+
+export class ProductFormBindingInputDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  id?: string;
+
+  @IsString()
+  @MinLength(1)
+  @MaxLength(80)
+  formUid!: string;
+
+  @IsString()
+  @MinLength(1)
+  @MaxLength(60)
+  type!: string;
+
+  @IsString()
+  @MinLength(1)
+  @MaxLength(120)
+  when!: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  status?: string;
 }
 
 export class CreateProductPlanDto {

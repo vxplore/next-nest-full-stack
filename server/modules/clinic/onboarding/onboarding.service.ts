@@ -79,8 +79,8 @@ export class OnboardingService {
     const phoneOtp = randomInt(100000, 1000000).toString();
 
     await Promise.all([
-      this.otpDeliveryService.sendEmailOtp(normalizedEmail, emailOtp),
-      this.otpDeliveryService.sendSmsOtp(normalizedPhone, phoneOtp),
+      this.otpDeliveryService.sendEmailOtpFake(normalizedEmail, emailOtp),
+      this.otpDeliveryService.sendSmsOtpFake(normalizedPhone, phoneOtp),
     ]);
 
     this.pendingOtps.set(this.otpKey(normalizedEmail, normalizedPhone), {

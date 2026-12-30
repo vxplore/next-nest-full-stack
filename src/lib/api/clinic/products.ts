@@ -6,6 +6,7 @@ import {
   ProductDetail,
   UpdateProductPayload,
   ProductCategory,
+  ProductFormOption,
 } from "@/components/clinic/clinic-products/types";
 import { api } from "../client";
 
@@ -13,6 +14,7 @@ const ENDPOINTS = {
   products: "/clinic/products",
   productCounts: "/clinic/products/counts",
   productCategories: "/clinic/products/categories",
+  productForms: "/clinic/products/forms",
   productById: (id: string) => `/clinic/products/${encodeURIComponent(id)}`,
   createProduct: "/clinic/products",
 } as const;
@@ -26,6 +28,20 @@ export async function fetchProductCategories(
 
   if (!res.success || !res.data) {
     throw new Error(res.message || "Failed to load product categories.");
+  }
+
+  return res.data;
+}
+
+export async function fetchProductForms(
+  signal?: AbortSignal,
+): Promise<ProductFormOption[]> {
+  const res = await api.get<ProductFormOption[]>(ENDPOINTS.productForms, {
+    signal,
+  });
+
+  if (!res.success || !res.data) {
+    throw new Error(res.message || "Failed to load forms.");
   }
 
   return res.data;

@@ -1,18 +1,25 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
+import Swal from "sweetalert2";
 import {
   createProduct,
   fetchProductCategories,
   fetchProductById,
+  fetchProductForms,
   updateProduct,
 } from "@/lib/api/clinic/products";
 import ProductDetailTabs from "./product-detail-tabs";
+import ProductFormsConsentsTab from "./product-forms-consents-tab";
 import ProductOverviewForm from "./product-overview-form";
 import ReadyToSellSidebar from "./ready-to-sell-sidebar";
-import type { ProductCategory, ProductDetail, ProductDetailTab } from "./types";
+import type {
+  ProductCategory,
+  ProductDetail,
+  ProductDetailTab,
+  ProductFormOption,
+} from "./types";
 import { ProductPlansPricingTab } from "./product-plans-pricing-tab";
 
 const EMPTY_PRODUCT: ProductDetail = {
@@ -25,6 +32,9 @@ const EMPTY_PRODUCT: ProductDetail = {
   status: "DRAFT",
   plansPricing: {
     plans: [],
+  },
+  formsConsents: {
+    bindings: [],
   },
 };
 
@@ -45,9 +55,25 @@ export default function ProductEditorPage({
   const [loading, setLoading] = useState(mode === "edit");
   const [saving, setSaving] = useState(false);
   const [categories, setCategories] = useState<ProductCategory[]>([]);
+  const [availableForms, setAvailableForms] = useState<ProductFormOption[]>([]);
   const [categoriesLoading, setCategoriesLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [savedSnapshot, setSavedSnapshot] = useState<string | null>(
+    mode === "create" ? JSON.stringify(EMPTY_PRODUCT) : null,
+  );
+  const isDirty =
+    !loading &&
+    savedSnapshot !== null &&
+    JSON.stringify(form) !== savedSnapshot;
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchProductForms(controller.signal)
+      .then((items) => setAvailableForms(items))
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -91,7 +117,10 @@ export default function ProductEditorPage({
     setError(null);
 
     fetchProductById(productId, controller.signal)
-      .then(setForm)
+      .then((product) => {
+        setForm(product);
+        setSavedSnapshot(JSON.stringify(product));
+      })
       .catch((err: unknown) => {
         if (controller.signal.aborted) return;
         setError(
@@ -130,6 +159,13 @@ export default function ProductEditorPage({
           visibleOnStorefront,
         }),
       ),
+      forms: (form.formsConsents?.bindings ?? []).map((b) => ({
+        id: b.id.startsWith("temp-") ? undefined : b.id,
+        formUid: b.formUid,
+        type: b.type,
+        when: b.when,
+        status: b.status,
+      })),
     };
   }
 
@@ -175,6 +211,7 @@ export default function ProductEditorPage({
         router.replace("/clinic/products");
       } else {
         setForm(savedProduct);
+        setSavedSnapshot(JSON.stringify(savedProduct));
         setNotice("Changes saved.");
       }
     } catch (err) {
@@ -205,18 +242,36 @@ export default function ProductEditorPage({
     }
   }
 
+  async function handleBack() {
+    if (isDirty) {
+      const result = await Swal.fire({
+        title: "Unsaved changes",
+        text: "You have unsaved changes. Leave without saving?",
+        icon: "warning",
+        showCancelButton: true,
+        confirmButtonText: "Leave",
+        cancelButtonText: "Stay",
+        confirmButtonColor: `var(--theme-secondary)`,
+        cancelButtonColor: `var(--theme-primary)`,
+      });
+      if (!result.isConfirmed) return;
+    }
+    router.push("/clinic/products");
+  }
+
   return (
     <div className="mx-auto  px-6 py-5">
       <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_300px]">
         <div className="min-w-0 space-y-4">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
-              <Link
-                href="/clinic/products"
+              <button
+                type="button"
+                onClick={handleBack}
                 className="text-[11px] font-medium text-slate-500 hover:text-slate-900"
               >
                 ← Products
-              </Link>
+              </button>
 
               <div className="mt-1 flex flex-wrap items-center gap-2.5">
                 <h1 className="text-[22px] font-semibold tracking-tight text-slate-900">
@@ -249,13 +304,12 @@ export default function ProductEditorPage({
               <button
                 type="button"
                 onClick={handleSave}
-                disabled={
-                  saving ||
-                  loading ||
-                  categoriesLoading ||
-                  categories.length === 0
-                }
-                className="h-9 rounded-md bg-slate-900 px-4 text-[12px] font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+                disabled={saving || (mode === "edit" && !isDirty)}
+                className={`h-9 rounded-md px-3.5 text-[12px] font-medium transition-colors ${
+                  saving || (mode === "edit" && !isDirty)
+                    ? "cursor-not-allowed bg-slate-200 text-slate-500"
+                    : "bg-slate-900 text-white hover:bg-slate-800"
+                }`}
               >
                 {saving
                   ? "Saving…"
@@ -300,6 +354,14 @@ export default function ProductEditorPage({
               value={form.plansPricing}
               onChange={(plansPricing) =>
                 setForm((current) => ({ ...current, plansPricing }))
+              }
+            />
+          ) : activeTab === "forms_consents" ? (
+            <ProductFormsConsentsTab
+              value={form.formsConsents ?? { bindings: [] }}
+              availableForms={availableForms}
+              onChange={(formsConsents) =>
+                setForm((current) => ({ ...current, formsConsents }))
               }
             />
           ) : (

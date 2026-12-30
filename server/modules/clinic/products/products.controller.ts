@@ -29,6 +29,7 @@ import {
   ProductCategoryDto,
   ProductDetailsDto,
   ProductEditorDetailsDto,
+  ProductFormOptionDto,
   ProductListResponseDto,
   ProductTabCountsDto,
 } from "./dtos/response/product-details.dto";
@@ -67,6 +68,19 @@ export class ProductsController {
   async categories(@Req() request: ClinicRequest) {
     this.user(request);
     return apiSuccess(await this.products.categories());
+  }
+
+  @Get("forms")
+  @ApiOperation({
+    summary: "List active forms available to bind to clinic products",
+  })
+  @ApiOkResponse({
+    type: ProductFormOptionDto,
+    isArray: true,
+    description: "Active forms retrieved.",
+  })
+  async forms(@Req() request: ClinicRequest) {
+    return apiSuccess(await this.products.availableForms(this.user(request)));
   }
 
   @Get()

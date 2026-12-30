@@ -140,6 +140,7 @@ model center_program {
   updated_at           DateTime           @updatedAt
 
   plans center_program_plan[]
+  forms center_program_form[]
 
   @@unique([uid, center_uid, organization_uid, central_account_uid])
   @@unique([center_uid, program_version_uid])
@@ -149,6 +150,40 @@ model center_program {
   @@index([center_uid])
   @@index([program_uid])
   @@index([program_version_uid])
+  @@index([status])
+}
+
+model center_program_form {
+  id  Int    @id @default(autoincrement())
+  uid String @unique @default(nanoid(8))
+
+  central_account_uid String
+  organization_uid    String
+  center_uid          String
+
+  center_program_uid String
+  center_program     center_program @relation(fields: [center_program_uid, center_uid, organization_uid, central_account_uid], references: [uid, center_uid, organization_uid, central_account_uid], onDelete: Cascade)
+
+  form_uid String
+  form     form   @relation(fields: [form_uid], references: [uid], onDelete: Restrict)
+
+  binding_type String // e.g. "Intake" | "Refill check-in" | "Consent" | "Lab"
+  when_rule    String // e.g. "First visit" | "Before each refill" | "Every 12 months"
+  binding_status String @default("Published") // e.g. "Published" | "Required" | "Draft"
+
+  sort_order Int    @default(0)
+  status     Status @default(ACTIVE)
+
+  created_by           String?
+  created_by_user_type CreatedByUserType?
+  updated_by           String?
+  updated_by_user_type CreatedByUserType?
+  created_at           DateTime           @default(now())
+  updated_at           DateTime           @updatedAt
+
+  @@unique([center_program_uid, form_uid])
+  @@index([center_program_uid])
+  @@index([form_uid])
   @@index([status])
 }
 

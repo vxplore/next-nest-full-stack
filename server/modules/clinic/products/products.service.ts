@@ -47,6 +47,24 @@ const CENTER_PROGRAM_INCLUDE = {
       },
     },
   },
+  forms: {
+    where: { status: Status.ACTIVE },
+    orderBy: [{ sort_order: "asc" }, { created_at: "asc" }],
+    include: {
+      form: {
+        include: {
+          translations: {
+            orderBy: [{ locale: "asc" }],
+            take: 1,
+          },
+          versions: {
+            orderBy: [{ version_no: "desc" }],
+            take: 1,
+          },
+        },
+      },
+    },
+  },
 } satisfies Prisma.center_programInclude;
 
 type ClinicProductRecord = Prisma.center_programGetPayload<{
@@ -131,10 +149,52 @@ export class ProductsService {
   constructor(private readonly prisma: PrismaService) {}
 
   async categories() {
-    return this.prisma.program_category.findMany({
-      where: { status: Status.ACTIVE },
+    return this.prisma.program.findMany({
+      where: { status: ProgramStatus.ACTIVE },
       orderBy: [{ name: "asc" }, { uid: "asc" }],
       select: { uid: true, name: true },
+    });
+  }
+
+  async availableForms(user: ClinicUser) {
+    const forms = await this.prisma.form.findMany({
+      where: {
+        status: Status.ACTIVE,
+        OR: [
+          { center_uid: user.centerUid },
+          { organization_uid: user.organizationUid, center_uid: null },
+          { central_account_uid: user.centralAccountUid, organization_uid: null },
+          { owner_type: "PLATFORM" },
+        ],
+      },
+      orderBy: [{ updated_at: "desc" }, { uid: "asc" }],
+      include: {
+        translations: {
+          orderBy: [{ locale: "asc" }],
+          take: 1,
+        },
+        versions: {
+          orderBy: [{ version_no: "desc" }],
+          take: 1,
+        },
+      },
+    });
+
+    return forms.map((form) => {
+      const title =
+        form.translations[0]?.title?.trim() || form.slug || form.uid;
+      const latestVersion = form.versions[0];
+      const versionLabel = latestVersion
+        ? `v${latestVersion.version_no}`
+        : "—";
+      const status = latestVersion?.status === "PUBLISHED" ? "Published" : "Draft";
+      return {
+        uid: form.uid,
+        name: title,
+        category: form.category,
+        versionLabel,
+        status,
+      };
     });
   }
 
@@ -388,14 +448,17 @@ export class ProductsService {
         };
         if (dto.name !== undefined) data.name = dto.name.trim();
         if (dto.categoryUid !== undefined) {
-          const category = await transaction.program_category.findFirst({
-            where: { uid: dto.categoryUid.trim(), status: Status.ACTIVE },
-            select: { uid: true },
+          const program = await transaction.program.findFirst({
+            where: { uid: dto.categoryUid.trim(), status: ProgramStatus.ACTIVE },
+            select: { uid: true, program_category_uid: true },
           });
-          if (!category) {
-            throw new NotFoundException("Active program category not found.");
+          if (!program) {
+            throw new NotFoundException("Active program not found.");
           }
-          data.program_category = { connect: { uid: category.uid } };
+          data.program = { connect: { uid: program.uid } };
+          data.program_category = program.program_category_uid
+            ? { connect: { uid: program.program_category_uid } }
+            : { disconnect: true };
         }
         if (dto.sku !== undefined) {
           const sku = dto.sku.trim() || null;
@@ -439,6 +502,9 @@ export class ProductsService {
 
         if (dto.plans !== undefined) {
           await this.savePlans(transaction, record, dto.plans, user);
+        }
+        if (dto.forms !== undefined) {
+          await this.syncFormBindings(transaction, record, dto.forms, user);
         }
       }),
     );
@@ -527,12 +593,12 @@ export class ProductsService {
 
     return withUidRetry(() =>
       this.prisma.$transaction(async (transaction) => {
-        const category = await transaction.program_category.findFirst({
-          where: { uid: categoryUid, status: Status.ACTIVE },
-          select: { uid: true, name: true },
+        const program = await transaction.program.findFirst({
+          where: { uid: categoryUid, status: ProgramStatus.ACTIVE },
+          select: { uid: true, name: true, program_category_uid: true },
         });
-        if (!category) {
-          throw new NotFoundException("Active program category not found.");
+        if (!program) {
+          throw new NotFoundException("Active program not found.");
         }
 
         const sku = dto.sku?.trim() || null;
@@ -552,36 +618,33 @@ export class ProductsService {
           created_by: user.uid,
           created_by_user_type: CreatedByUserType.ORGANIZATION_USER,
         };
-        const program = await transaction.program.create({
-          data: {
-            uid: createUid(),
-            central_account_uid: user.centralAccountUid,
-            organization_uid: user.organizationUid,
-            owner_type: ProgramOwnerType.ORGANIZATION,
-            program_category_uid: category.uid,
-            name,
-            status: ProgramStatus.ACTIVE,
-            ...actor,
-          },
-          select: { uid: true },
-        });
 
         const tags = [
           ...new Set((dto.tags ?? []).map((tag) => tag.trim()).filter(Boolean)),
         ];
-        const version = await transaction.program_version.create({
-          data: {
-            uid: createUid(),
-            central_account_uid: user.centralAccountUid,
-            organization_uid: user.organizationUid,
+        let version = await transaction.program_version.findFirst({
+          where: {
             program_uid: program.uid,
-            version_no: 1,
             status: ProgramVersionStatus.PUBLISHED,
-            published_at: new Date(),
-            ...actor,
           },
+          orderBy: [{ version_no: "desc" }, { created_at: "desc" }],
           select: { uid: true },
         });
+        if (!version) {
+          version = await transaction.program_version.create({
+            data: {
+              uid: createUid(),
+              central_account_uid: user.centralAccountUid,
+              organization_uid: user.organizationUid,
+              program_uid: program.uid,
+              version_no: 1,
+              status: ProgramVersionStatus.PUBLISHED,
+              published_at: new Date(),
+              ...actor,
+            },
+            select: { uid: true },
+          });
+        }
 
         const assignment = await transaction.center_program.create({
           data: {
@@ -592,7 +655,7 @@ export class ProductsService {
             program_uid: program.uid,
             program_version_uid: version.uid,
             name,
-            program_category_uid: category.uid,
+            program_category_uid: program.program_category_uid,
             internal_sku: sku,
             short_description: dto.shortDescription?.trim() || null,
             tags,
@@ -652,11 +715,25 @@ export class ProductsService {
           });
         }
 
+        if (dto.forms?.length) {
+          await this.syncFormBindings(
+            transaction,
+            {
+              uid: assignment.uid,
+              center_uid: user.centerUid,
+              organization_uid: user.organizationUid,
+              central_account_uid: user.centralAccountUid,
+            },
+            dto.forms,
+            user,
+          );
+        }
+
         return {
           id: assignment.uid,
           name,
-          categoryLabel: category.name,
-          categoryUid: category.uid,
+          categoryLabel: program.name,
+          categoryUid: program.uid,
           sku: sku ?? "",
           shortDescription: dto.shortDescription?.trim() ?? "",
           tags,
@@ -707,18 +784,79 @@ export class ProductsService {
     return {
       id: record.uid,
       name: record.name,
-      categoryUid: record.program_category_uid ?? program.program_category_uid,
-      categoryLabel:
-        record.program_category?.name ??
-        program.program_category?.name ??
-        "Uncategorized",
+      categoryUid: record.program_uid,
+      categoryLabel: program.name,
       sku: record.internal_sku ?? "",
       shortDescription: record.short_description ?? "",
       tags: record.tags,
       status: storefrontStatus(record),
       updatedMeta: record.updated_at.toISOString(),
       plansPricing: { plans },
+      formsConsents: {
+        bindings: (record.forms ?? []).map((binding) => {
+          const title =
+            binding.form.translations[0]?.title?.trim() ||
+            binding.form.slug ||
+            binding.form.uid;
+          const latestVersion = binding.form.versions[0];
+          const versionLabel = latestVersion
+            ? `v${latestVersion.version_no}`
+            : "—";
+          return {
+            id: binding.uid,
+            formUid: binding.form_uid,
+            type: binding.binding_type,
+            formName: title,
+            versionLabel,
+            when: binding.when_rule,
+            status: binding.binding_status,
+          };
+        }),
+      },
     };
+  }
+
+  private async syncFormBindings(
+    transaction: Prisma.TransactionClient,
+    assignment: {
+      uid: string;
+      center_uid: string;
+      organization_uid: string;
+      central_account_uid: string;
+    },
+    forms: Array<{
+      id?: string;
+      formUid: string;
+      type: string;
+      when: string;
+      status?: string;
+    }>,
+    user: ClinicUser,
+  ) {
+    await transaction.center_program_form.deleteMany({
+      where: { center_program_uid: assignment.uid },
+    });
+
+    for (let index = 0; index < forms.length; index += 1) {
+      const item = forms[index];
+      await transaction.center_program_form.create({
+        data: {
+          uid: createUid(),
+          central_account_uid: assignment.central_account_uid,
+          organization_uid: assignment.organization_uid,
+          center_uid: assignment.center_uid,
+          center_program_uid: assignment.uid,
+          form_uid: item.formUid,
+          binding_type: item.type.trim(),
+          when_rule: item.when.trim(),
+          binding_status: item.status?.trim() || "Published",
+          sort_order: index,
+          status: Status.ACTIVE,
+          created_by: user.uid,
+          created_by_user_type: CreatedByUserType.ORGANIZATION_USER,
+        },
+      });
+    }
   }
 
   private toRow(record: ClinicProductRecord) {

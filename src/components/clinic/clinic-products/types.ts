@@ -73,6 +73,28 @@ export type ProductAtAGlance = {
   refillRatePercent: number;
 };
 
+export type ProductFormOption = {
+  uid: string;
+  name: string;
+  category: string;
+  versionLabel: string;
+  status: string;
+};
+
+export type ProductFormBinding = {
+  id: string;
+  formUid: string;
+  type: string;
+  formName: string;
+  versionLabel: string;
+  when: string;
+  status: string;
+};
+
+export type ProductFormsConsentsState = {
+  bindings: ProductFormBinding[];
+};
+
 export type ProductDetail = {
   id?: string;
   name: string;
@@ -84,6 +106,7 @@ export type ProductDetail = {
   tags: string[];
   status: ProductStatus;
   plansPricing: ProductPlansPricingState;
+  formsConsents?: ProductFormsConsentsState;
   atAGlance?: ProductAtAGlance;
 };
 
@@ -100,6 +123,13 @@ export type CreateProductPayload = {
   tags: string[];
   status: ProductStatus;
   plans: ProductPlanInput[];
+  forms?: Array<{
+    id?: string;
+    formUid: string;
+    type: string;
+    when: string;
+    status?: string;
+  }>;
 };
 export type UpdateProductPayload = Partial<CreateProductPayload>;
 
