@@ -25,6 +25,7 @@ const pageNames: Record<string, string> = {
   "/super-admin/organization-user-access": "Organization User Access",
   "/super-admin/master-data": "Master Data",
   "/super-admin/providers": "Providers",
+  "/super-admin/provider-groups": "Provider Groups",
 };
 
 function CurrentDate() {
