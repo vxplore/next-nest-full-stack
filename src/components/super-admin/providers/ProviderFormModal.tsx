@@ -97,40 +97,14 @@ function AddProviderContent({
   onClose: () => void;
   onSave: (record: ProviderRecord, isEdit: boolean) => void;
 }) {
-  const [searchNpi, setSearchNpi] = useState("");
-  const [searchResult, setSearchResult] = useState<
-    | { status: "found"; provider: ProviderRecord }
-    | { status: "not_found"; npi: string }
-    | null
-  >(null);
-
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
+  const [group, setGroup] = useState<string | null>(null);
   const [deliveryChannel, setDeliveryChannel] = useState<"email" | "whatsapp">(
     "email",
   );
   const [errors, setErrors] = useState<AddErrors>({});
-
-  function handleSearchNpi() {
-    const trimmed = searchNpi.trim();
-    if (!/^\d{10}$/.test(trimmed)) {
-      setErrors((prev) => ({
-        ...prev,
-        searchNpi: "Enter a valid 10-digit NPI.",
-      }));
-      setSearchResult(null);
-      return;
-    }
-
-    setErrors((prev) => ({ ...prev, searchNpi: undefined }));
-    const match = providers.find((item) => item.npi === trimmed);
-    if (match) {
-      setSearchResult({ status: "found", provider: match });
-    } else {
-      setSearchResult({ status: "not_found", npi: trimmed });
-    }
-  }
 
   function validateOnboarding(): boolean {
     const nextErrors: AddErrors = {};
@@ -164,37 +138,25 @@ function AddProviderContent({
     if (!validateOnboarding()) return;
 
     const recipient = deliveryChannel === "email" ? email.trim() : phone.trim();
-    // const record: ProviderRecord = {
-    //   uid: `prv_${Date.now().toString(36)}`,
-    //   name: name.trim(),
-    //   credential: "MD",
-    //   npi: "Pending",
-    //   licensedStates: [],
-    //   group: null,
-    //   clinics: "Pending onboarding",
-    //   complianceStatus: "Restricted",
-    //   isInvitation: true,
-    //   complianceNote: `Onboarding link sent via ${deliveryChannel === "email" ? "email" : "WhatsApp"} to ${recipient}`,
-    //   reviews30d: 0,
-    // };
-
-    // onSave(record, false);
-    // toast.success(
-    //   `Onboarding link sent to ${recipient} via ${deliveryChannel === "email" ? "email" : "WhatsApp"}.`,
-    // );
-    // onClose();
-
-    console.log(name,recipient)
+    console.log(name, recipient);
   }
+  const groceries = [
+    "🍎 Apples",
+    "🍌 Bananas",
+    "🥦 Broccoli",
+    "🥕 Carrots",
+    "🍫 Chocolate",
+    "🍇 Grapes",
+  ];
 
   return (
     <Stack gap="md">
-      <Alert color="cyan" variant="light" radius="md">
+      {/* <Alert color="cyan" variant="light" radius="md">
         Search by NPI for an onboarded provider. If they are not found, send an
         onboarding link so they can complete their own profile.
-      </Alert>
+      </Alert> */}
 
-      <Stack gap={6}>
+      {/* <Stack gap={6}>
         <Text size="sm" fw={500}>
           Search NPI
         </Text>
@@ -239,15 +201,23 @@ function AddProviderContent({
             onboarding link below.
           </Text>
         ) : null}
-      </Stack>
+      </Stack> */}
 
-      <Divider />
+      {/* <Divider /> */}
 
       <form onSubmit={handleSendOnboardingLink} noValidate>
         <Stack gap="sm">
           <Text size="sm" fw={600}>
             Send Provider Onboarding Link
           </Text>
+          <Select
+            label="Provider Group (Optional)"
+            placeholder="Select a provider group"
+            data={groceries}
+            value={group}
+            onChange={setGroup}
+            clearable
+          />
 
           <TextInput
             label="Provider Name"
