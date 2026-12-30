@@ -28,20 +28,20 @@ When tenant UIDs are present, the organization must belong to the account and th
 
 **Usage:** Stores a platform administrator's login identity, account type and status.
 
-| Column                | Example value        |
-| --------------------- | -------------------- |
-| id                    | 1                    |
-| uid                   | ADM01                |
-| name                  | Platform Admin       |
-| type                  | SUPER_ADMIN          |
-| email                 | admin@example.test   |
-| password_hash         | secure-password-hash |
-| status                | active               |
-| deleted_at?           | —                    |
-| created_at            | 2026-12-12T10:00Z    |
-| updated_at            | 2026-12-12T10:00Z    |
-| created_by?           | ?                    |
-| updated_by?           | —                    |
+| Column        | Example value        |
+| ------------- | -------------------- |
+| id            | 1                    |
+| uid           | ADM01                |
+| name          | Platform Admin       |
+| type          | SUPER_ADMIN          |
+| email         | admin@example.test   |
+| password_hash | secure-password-hash |
+| status        | active               |
+| deleted_at?   | —                    |
+| created_at    | 2026-12-12T10:00Z    |
+| updated_at    | 2026-12-12T10:00Z    |
+| created_by?   | ?                    |
+| updated_by?   | —                    |
 
 **Actor rules:** `created_by` and `updated_by` optionally reference the platform admin table's `uid`; the initial system bootstrap has no creator. An authorized super admin creates subsequent admins. Creator attribution for signup is planned and is not yet stored by the current implementation.
 
@@ -846,23 +846,23 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 
 **Usage:** Stores a draft or published form definition as JSON.
 
-| Column                | Example value                         |
-| --------------------- | ------------------------------------- |
-| id                    | 1                                     |
-| uid                   | FV01                                  |
-| central_account_uid?  | CA01                                  |
-| organization_uid?     | ORG01                                 |
-| center_uid?           | C01                                   |
-| form_uid              | F01                                   |
-| version_no            | 1                                     |
-| schema_json           | {schema_version: 1, sections: [...]}  |
-| status                | DRAFT                                 |
-| published_at?         | —                                     |
-| created_by            | -                                     |
-| created_by_user_type  | system                                |
-| updated_by?           | —                                     |
-| updated_by_user_type? | —                                     |
-| created_at            | 2026-12-12T00:00Z                     |
+| Column                | Example value                        |
+| --------------------- | ------------------------------------ |
+| id                    | 1                                    |
+| uid                   | FV01                                 |
+| central_account_uid?  | CA01                                 |
+| organization_uid?     | ORG01                                |
+| center_uid?           | C01                                  |
+| form_uid              | F01                                  |
+| version_no            | 1                                    |
+| schema_json           | {schema_version: 1, sections: [...]} |
+| status                | DRAFT                                |
+| published_at?         | —                                    |
+| created_by            | -                                    |
+| created_by_user_type  | system                               |
+| updated_by?           | —                                    |
+| updated_by_user_type? | —                                    |
+| created_at            | 2026-12-12T00:00Z                    |
 
 **JSON definition:** `schema_json` is the source of truth for the form version. It contains `schema_version`, sections and layout, stable question and option keys, question types, translated labels and help text, options, settings and validation, conditional rendering, and screening rules. Form-level titles and descriptions remain in `form_translation`; question and section translations belong in the JSON. Do not store patient answers in the form definition.
 
@@ -947,6 +947,14 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 
 **Pending:** Define valid purposes and triggers, recurring check-in and consent-expiry rules, and whether an existing patient's future check-ins use the enrollment-time requirement or a later approved version. `program_form_assignment_rule` is a proposal; it is not yet in Prisma. Reconcile the old planned `program_form_requirement` and current `form_version.program_version_uid` with this model during implementation.
 
+**Enrollment agreements — proposed:** The forms system manages the full agreement text and its published versions. At enrollment, resolve applicable program, center product and selected plan version rules for intake and agreements, including each rule's required or optional status. Show each agreement separately with its full text and individual choice; a single signature may cover the explicitly accepted versions. Privacy notices, authorizations, treatment consents and membership agreements can have different meanings and policies even when represented as forms. `CONSENT` is an existing form category; decide whether other agreement categories are needed instead of assuming every agreement is clinical consent.
+
+Create an assignment for each resolved agreement version and preserve its requirement, tenant, patient, selected plan version, locale and exact content shown. The current planned `case_form_request` requires a case. If agreements must be completed before a case exists, design an enrollment-scoped request or change the request model to support an enrollment or case with explicit parent and tenant constraints; do not invent a case solely to satisfy the relationship. `patient_program_enrollment` is proposed in `implementation_plan/center-program-plan.md`, not an implemented enrollment model.
+
+Draft choices and a saved signature draft are not signed consent. On final submission, revalidate the assigned versions, individual choices, required items, signer and signature, then atomically record one signing event and one evidence row per accepted agreement. The patient must see which agreements the signature covers. A declined optional agreement is not accepted evidence; define how to record a decline and what happens when a required agreement is declined. Preserve the signed versions and evidence even if the form or rule later changes.
+
+The prototype's 12-month duration is an example, not a universal expiry rule. Decide validity, renewal, reuse, withdrawal, re-consent, signer identity and guardian authority separately for each agreement and applicable context. Enrollment activation, payment and clinical work may have different prerequisites; define those transitions rather than assuming signing alone activates an enrollment. Legal and clinical owners should approve the content and signing policy.
+
 ### treatment_case
 
 **Usage:** Tracks one patient treatment request at a center for a program version; forms, screening, provider review, charges and orders link to the case.
@@ -973,32 +981,32 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 
 **Usage:** Tracks one form version requested for a patient's treatment case and whether that form has been completed.
 
-| Column                  | Example value     |
-| ----------------------- | ----------------- |
-| id                      | 1                 |
-| uid                     | FR01              |
-| central_account_uid     | CA01              |
-| organization_uid        | ORG01             |
-| center_uid              | C01               |
-| case_uid                | CASE01            |
-| patient_uid             | P01               |
-| program_form_assignment_rule_uid? | FREQ0001        |
-| center_form_version_uid | FM01              |
-| form_version_uid        | FV01              |
-| due_at?                 | —                 |
-| assigned_at             | —                 |
-| state                   | submitted         |
-| created_by              | -                 |
-| created_by_user_type    | system            |
-| updated_by?             | —                 |
-| updated_by_user_type?   | —                 |
-| created_at              | 2026-12-12T00:00Z |
+| Column                            | Example value     |
+| --------------------------------- | ----------------- |
+| id                                | 1                 |
+| uid                               | FR01              |
+| central_account_uid               | CA01              |
+| organization_uid                  | ORG01             |
+| center_uid                        | C01               |
+| case_uid                          | CASE01            |
+| patient_uid                       | P01               |
+| program_form_assignment_rule_uid? | FREQ0001          |
+| center_form_version_uid           | FM01              |
+| form_version_uid                  | FV01              |
+| due_at?                           | —                 |
+| assigned_at                       | —                 |
+| state                             | submitted         |
+| created_by                        | -                 |
+| created_by_user_type              | system            |
+| updated_by?                       | —                 |
+| updated_by_user_type?             | —                 |
+| created_at                        | 2026-12-12T00:00Z |
 
 **Rules:** When present, `program_form_assignment_rule_uid` references `program_form_assignment_rule.uid` and must match the selected form version and applicable program, center, plan and patient scope at assignment. Preserve the resolved form version and rule for history. A request without a rule may be created only through an authorized ad hoc workflow.
 
-### intake_invitation
+### patient_form_invitation — proposed
 
-**Usage:** Stores an expiring, revocable invitation that lets a patient access assigned paperwork; linked form requests identify the forms.
+**Usage:** Stores an expiring, revocable invitation that lets a patient access assigned intake, consent or agreement forms; linked form requests identify the forms.
 
 **Rules:** This invitation is for assigned form requests, not a general patient portal account link. Verify its intended patient and center scope, apply the required identity checks, and do not treat possession of the invitation as consent or as access to all patient records.
 
@@ -1020,7 +1028,7 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | updated_by_user_type? | —                 |
 | created_at            | 2026-12-12T00:00Z |
 
-### invitation_form_request
+### patient_form_invitation_request — proposed
 
 **Usage:** Links one invitation to one requested form; multiple rows let an invitation cover several forms.
 
@@ -1038,6 +1046,8 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | updated_by?           | —                 |
 | updated_by_user_type? | —                 |
 | created_at            | 2026-12-12T00:00Z |
+
+**Rules:** `invitation_uid` references `patient_form_invitation.uid`; `form_request_uid` references the assigned request. The invitation and request must match the patient and tenant scope. Prevent duplicate links. Enrollment-scoped requests require the separate design described above.
 
 ### form_submission
 
@@ -1064,33 +1074,57 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | updated_by_user_type? | —                 |
 | created_at            | 2026-12-12T00:00Z |
 
-**Rules:** Store answers in `answers_json`, keyed by stable question keys from the referenced `form_version`. Record the language shown and validate answers, question visibility and required fields against that exact version. Preserve submitted answers and use an auditable amendment or new submission for corrections. The current Prisma implementation uses individual answer records and does not yet implement this JSON-only response flow; avoid maintaining both as competing sources of truth.
+**Rules:** Store answers in `answers_json`, keyed by stable question keys from the referenced `form_version`. Record the language shown and validate answers, question visibility and required fields against that exact version. Preserve submitted answers and use an auditable amendment or new submission for corrections. Current Prisma uses `form_submission.answers` JSON rather than the planned `answers_json` name; reconcile the names and submission workflow before implementation.
 
-### consent_evidence
+### agreement_signing_event — proposed
+
+**Usage:** Records one completed signing action that can cover multiple individually accepted agreement submissions. It is not created for a draft or merely opening an agreement.
+
+| Column                  | Example value     |
+| ----------------------- | ----------------- |
+| id                      | 1                 |
+| uid                     | SIG00001          |
+| central_account_uid     | CA01              |
+| organization_uid        | ORG01             |
+| center_uid              | C01               |
+| patient_uid             | P01               |
+| signer_uid              | P01               |
+| signer_type             | PATIENT           |
+| signature_method        | TYPED             |
+| signature_document_uid? | DOC01             |
+| signed_at               | 2026-12-12T10:00Z |
+| created_at              | 2026-12-12T10:00Z |
+
+**Rules:** The patient and any signature document must belong to the same authorized center and tenant scope. Record the actual signer and their authority; guardian or representative identity, authorization and verification require a separately approved design. `signature_method` distinguishes the supported typed or drawn method; define secure storage, retention and access to the signature artifact and any additional audit metadata before implementation. A signing event must cover at least one accepted agreement through `consent_evidence`, and the final submission must be atomic and idempotent. Preserve completed events and artifacts; do not silently replace them.
+
+### consent_evidence — proposed
 
 **Usage:** Records signed consent and the version accepted by the patient.
 
-| Column                 | Example value     |
-| ---------------------- | ----------------- |
-| id                     | 1                 |
-| uid                    | CON01             |
-| central_account_uid    | CA01              |
-| organization_uid       | ORG01             |
-| center_uid             | C01               |
-| patient_uid            | P01               |
-| form_submission_uid    | SUB02             |
-| consent_version_uid    | FV02              |
-| signer                 | P01               |
-| signed_at              | 2026-12-11T18:00Z |
-| evidence_document_uid? | —                 |
-| effective_from?        | —                 |
-| effective_to?          | —                 |
-| withdrawn_at?          | —                 |
-| created_by             | -                 |
-| created_by_user_type   | system            |
-| updated_by?            | —                 |
-| updated_by_user_type?  | —                 |
-| created_at             | 2026-12-12T00:00Z |
+| Column                      | Example value     |
+| --------------------------- | ----------------- |
+| id                          | 1                 |
+| uid                         | CON01             |
+| central_account_uid         | CA01              |
+| organization_uid            | ORG01             |
+| center_uid                  | C01               |
+| patient_uid                 | P01               |
+| form_submission_uid         | SUB02             |
+| consent_version_uid         | FV02              |
+| agreement_signing_event_uid | SIG00001          |
+| evidence_document_uid?      | —                 |
+| effective_from?             | —                 |
+| effective_to?               | —                 |
+| withdrawn_at?               | —                 |
+| created_by                  | -                 |
+| created_by_user_type        | system            |
+| updated_by?                 | —                 |
+| updated_by_user_type?       | —                 |
+| created_at                  | 2026-12-12T00:00Z |
+
+**Rules:** Each row represents one accepted agreement version and references its `form_submission`, its exact `form_version` through `consent_version_uid`, and the shared `agreement_signing_event`. The submission's patient, version and tenant scope must match the evidence and signing event; enforce matching relationships in the database where possible and validate them in the backend. The signer and signed time come from the signing event. Prevent duplicate evidence for the same submission and signing event, and preserve the displayed language and exact versioned content. Signature or agreement artifacts must be accessible only to authorized users.
+
+For example, three separately accepted agreements produce three submissions and three evidence rows pointing to one signing event. An unchecked, declined or draft agreement produces no accepted evidence. Link each evidence row to the relevant enrollment or case through an explicit scoped relationship; `case_consent_link` covers cases, while enrollment linkage and reuse across cases require a separate design. `effective_from`, `effective_to` and withdrawal behavior are agreement-specific policies; record changes without rewriting the original acceptance. The evidence record, signing event and enrollment linkage are proposals, not existing Prisma functionality.
 
 ### case_consent_link
 
@@ -1238,7 +1272,7 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | uid                   | DEG01              |
 | central_account_uid?  | —                  |
 | organization_uid?     | —                  |
-| center_uid?              | —                  |
+| center_uid?           | —                  |
 | name                  | Doctor of Medicine |
 | abbreviation          | MD                 |
 | status                | active             |
@@ -1255,23 +1289,23 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 
 **Usage:** Records a qualification earned by a provider. A provider can have multiple qualifications.
 
-| Column                | Example value          |
-| --------------------- | ---------------------- |
-| id                    | 1                      |
-| uid                   | PDEG01                 |
-| provider_uid          | DR01                   |
-| master_qualification_uid | DEG01               |
-| name                  | Doctor of Medicine     |
-| institution_name      | Example Medical School |
-| graduation_year?      | 2015                   |
-| verification_status   | pending                |
-| verified_at?          | —                      |
-| created_by?           | —                      |
-| created_by_user_type? | —                      |
-| updated_by?           | —                      |
-| updated_by_user_type? | —                      |
-| created_at            | 2026-12-12T00:00Z      |
-| updated_at            | 2026-12-12T00:00Z      |
+| Column                   | Example value          |
+| ------------------------ | ---------------------- |
+| id                       | 1                      |
+| uid                      | PDEG01                 |
+| provider_uid             | DR01                   |
+| master_qualification_uid | DEG01                  |
+| name                     | Doctor of Medicine     |
+| institution_name         | Example Medical School |
+| graduation_year?         | 2015                   |
+| verification_status      | pending                |
+| verified_at?             | —                      |
+| created_by?              | —                      |
+| created_by_user_type?    | —                      |
+| updated_by?              | —                      |
+| updated_by_user_type?    | —                      |
+| created_at               | 2026-12-12T00:00Z      |
+| updated_at               | 2026-12-12T00:00Z      |
 
 **Rules:** `provider_uid` references `provider.uid` and `master_qualification_uid` references `master_qualification.uid`. `name` records the qualification name at the time it is associated with the provider; later master name changes do not automatically overwrite it. Verification and supporting document requirements are pending; the record alone does not establish a verified credential. Audit actor relationships must follow the actor types allowed to manage the record.
 
@@ -1342,33 +1376,33 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 
 **Usage:** Invites a provider to join the platform or connect to a center.
 
-| Column                | Example value         |
-| --------------------- | --------------------- |
-| id                    | 1                     |
-| uid                   | PINV01                |
-| central_account_uid?  | —                     |
-| organization_uid?     | —                     |
-| center_uid?           | —                     |
-| provider_network_uid  | PNET01                |
-| provider_uid?         | DR01                  |
-| engagement_uid?       | —                     |
-| intended_npi?         | 1234567890            |
+| Column                | Example value                                |
+| --------------------- | -------------------------------------------- |
+| id                    | 1                                            |
+| uid                   | PINV01                                       |
+| central_account_uid?  | —                                            |
+| organization_uid?     | —                                            |
+| center_uid?           | —                                            |
+| provider_network_uid? | PNET01                                       |
+| provider_uid?         | DR01                                         |
+| engagement_uid?       | —                                            |
+| intended_npi?         | 1234567890                                   |
 | data                  | {"first_name":"Alicia","last_name":"Moreno"} |
-| token_hash            | secure-token-hash     |
-| token_generation      | 1                     |
-| status                | PENDING               |
-| expires_at            | 2027-01-01T10:00Z     |
-| accepted_at?          | —                     |
-| revoked_at?           | —                     |
-| created_by            | ADM01                 |
-| created_by_user_type  | PLATFORM_ADMIN        |
-| updated_by?           | —                     |
-| updated_by_user_type? | —                     |
-| created_at            | 2026-12-25T10:00Z     |
+| token_hash            | secure-token-hash                            |
+| token_generation      | 1                                            |
+| status                | PENDING                                      |
+| expires_at            | 2027-01-01T10:00Z                            |
+| accepted_at?          | —                                            |
+| revoked_at?           | —                                            |
+| created_by            | ADM01                                        |
+| created_by_user_type  | PLATFORM_ADMIN                               |
+| updated_by?           | —                                            |
+| updated_by_user_type? | —                                            |
+| created_at            | 2026-12-25T10:00Z                            |
 
-**Rules:** For this flow, the UI's provider group is represented by the proposed `provider_network`; confirm that these terms refer to the same business entity. A super admin selects an active provider group when creating the invitation, recorded in `provider_network_uid` referencing `provider_network.uid`. Super admin invitations are platform-scoped: all three tenant UIDs and `engagement_uid` are null. Any future center invitation requires all three matching tenant UIDs and a separate authorized flow. `provider_uid`, when known, references `provider.uid`. `engagement_uid`, when present in a center invitation, references `provider_engagement.uid` and must match the provider and center. The optional NPI is an intended identifier, not proof of identity or a verified credential. Resolve duplicate or conflicting provider identities through an authorized review; do not silently merge records.
+**Rules:** For this flow, the UI's provider group is represented by the proposed `provider_network`; confirm that these terms refer to the same business entity. A super admin may select an active provider group when creating the invitation. When selected, `provider_network_uid` references `provider_network.uid`; otherwise it is null. Super admin invitations are platform-scoped: all three tenant UIDs and `engagement_uid` are null. Any future center invitation requires all three matching tenant UIDs and a separate authorized flow. `provider_uid`, when known, references `provider.uid`. `engagement_uid`, when present in a center invitation, references `provider_engagement.uid` and must match the provider and center. The optional NPI is an intended identifier, not proof of identity or a verified credential. Resolve duplicate or conflicting provider identities through an authorized review; do not silently merge records.
 
-On successful acceptance, resolve the intended provider and atomically consume the invitation and create the selected group membership, or reuse the provider's existing active membership without creating a duplicate. Validate that the group is still active before acceptance; if not, leave the invitation unaccepted and require an authorized resolution. Handle concurrent acceptance and duplicate membership with database constraints and transactional checks. Membership is a group connection, not proof of credential verification, clinic access, or permission to review or prescribe. Record acceptance and membership attribution; preserve membership history. Define status and group requirements for any future non-super-admin invitation flows separately.
+On successful acceptance, resolve the intended provider and atomically consume the invitation. If a group was selected, create its membership in the same transaction or reuse the provider's existing active membership without creating a duplicate. Validate that the selected group is still active before acceptance; if not, leave the invitation unaccepted and require an authorized resolution. If no group was selected, create no membership and do not modify a network; any later connection requires a separate authorized action. Handle concurrent acceptance and duplicate membership with database constraints and transactional checks. Membership is a group connection, not proof of credential verification, clinic access, or permission to review or prescribe. Record acceptance and membership attribution; preserve membership history. Define status and group requirements for any future non-super-admin invitation flows separately.
 
 `data` is a proposed JSONB object containing the inviter-entered onboarding prefill, including `first_name` and `last_name`. Validate allowed fields, types and length on the backend. After the required invitation and recipient verification checks, return only the necessary fields for the provider portal to prefill editable inputs; submitted profile data must be independently validated. Preserve the original invitation data as the admin-entered snapshot when a provider corrects their name. The data is not verified identity and must not contain tokens, passwords or unrelated sensitive information; apply access and retention controls. Keep authoritative relationship, status, scope and token fields in their dedicated columns.
 
@@ -1441,20 +1475,20 @@ Store only a hash of a high-entropy, single-use invitation token on this record.
 
 **Usage:** Links a provider to an uploaded credential or other provider document.
 
-| Column                | Example value     |
-| --------------------- | ----------------- |
-| id                    | 1                 |
-| uid                   | PDOC01            |
-| provider_uid          | DR01              |
-| document_uid          | DOC01             |
-| provider_license_uid? | LIC01             |
-| provider_qualification_uid? | —           |
-| purpose               | LICENSE           |
-| created_by            | —                 |
-| created_by_user_type  | —                 |
-| updated_by?           | —                 |
-| updated_by_user_type? | —                 |
-| created_at            | 2026-12-25T10:00Z |
+| Column                      | Example value     |
+| --------------------------- | ----------------- |
+| id                          | 1                 |
+| uid                         | PDOC01            |
+| provider_uid                | DR01              |
+| document_uid                | DOC01             |
+| provider_license_uid?       | LIC01             |
+| provider_qualification_uid? | —                 |
+| purpose                     | LICENSE           |
+| created_by                  | —                 |
+| created_by_user_type        | —                 |
+| updated_by?                 | —                 |
+| updated_by_user_type?       | —                 |
+| created_at                  | 2026-12-25T10:00Z |
 
 **Rules:** The UIDs reference their respective tables. Any linked license or qualification must belong to the same provider; a record cannot link both. Keep the actual file in the configured storage, with metadata in `document`. Document access must be authorized.
 
@@ -1462,23 +1496,23 @@ Store only a hash of a high-entropy, single-use invitation token on this record.
 
 **Usage:** Records a review of a provider's profile or an individual credential.
 
-| Column                 | Example value     |
-| ---------------------- | ----------------- |
-| id                     | 1                 |
-| uid                    | PCV01             |
-| created_by             | —                 |
-| created_by_user_type   | —                 |
-| updated_by?            | —                 |
-| updated_by_user_type?  | —                 |
-| provider_uid           | DR01              |
-| provider_license_uid?  | LIC01             |
-| provider_qualification_uid? | —           |
-| provider_document_uid? | PDOC01            |
-| review_type            | LICENSE           |
-| outcome                | APPROVED          |
-| reviewed_by_admin_uid  | ADM01             |
-| reviewed_at            | 2026-12-25T10:00Z |
-| notes?                 | —                 |
+| Column                      | Example value     |
+| --------------------------- | ----------------- |
+| id                          | 1                 |
+| uid                         | PCV01             |
+| created_by                  | —                 |
+| created_by_user_type        | —                 |
+| updated_by?                 | —                 |
+| updated_by_user_type?       | —                 |
+| provider_uid                | DR01              |
+| provider_license_uid?       | LIC01             |
+| provider_qualification_uid? | —                 |
+| provider_document_uid?      | PDOC01            |
+| review_type                 | LICENSE           |
+| outcome                     | APPROVED          |
+| reviewed_by_admin_uid       | ADM01             |
+| reviewed_at                 | 2026-12-25T10:00Z |
+| notes?                      | —                 |
 
 **Rules:** The reviewer references `admin.uid`; the provider, credential and document must match. Require the matching credential for a license or qualification review and do not link both in one review. Preserve separate reviews as history. A verified credential alone does not activate a center engagement or authorize prescribing.
 
@@ -1986,15 +2020,15 @@ Store only a hash of a high-entropy, single-use invitation token on this record.
 
 **Usage:** Stores a pharmacy business or dispensing entity.
 
-| Column                | Example value      |
-| --------------------- | ------------------ |
-| id                    | 1                  |
-| uid                   | PH-A               |
-| legal_name            | Example Pharmacy A |
-| status                | active             |
-| created_by            | ADM01              |
-| updated_by?           | —                  |
-| created_at            | 2026-12-12T00:00Z  |
+| Column      | Example value      |
+| ----------- | ------------------ |
+| id          | 1                  |
+| uid         | PH-A               |
+| legal_name  | Example Pharmacy A |
+| status      | active             |
+| created_by  | ADM01              |
+| updated_by? | —                  |
+| created_at  | 2026-12-12T00:00Z  |
 
 **Actor rules:** `created_by` references `admin.uid` (platform admin) and is required; `updated_by` optionally references `admin.uid`. No actor-type columns are needed for these fixed relationships.
 
@@ -3453,31 +3487,33 @@ References: [PostgreSQL transaction isolation](https://www.postgresql.org/docs/c
 
 **Usage:** Records a message to be sent to a patient or another recipient.
 
-| Column                   | Example value     |
-| ------------------------ | ----------------- |
-| id                       | 1                 |
-| uid                      | N01               |
-| central_account_uid?     | CA01              |
-| organization_uid?        | ORG01             |
-| center_uid?              | C01               |
-| case_uid?                | CASE01            |
-| patient_uid?             | P01               |
-| source_type?             | INTAKE_INVITATION |
-| source_uid?              | INV01             |
-| source_version?          | —                 |
-| type                     | intake_invitation |
-| channel                  | sms               |
-| destination_snapshot     | protected-value   |
-| message_content          | {"body":"Please complete registration."} |
-| template_version         | 1                 |
-| status                   | sent              |
-| created_by               | -                 |
-| created_by_user_type    | system            |
-| updated_by?              | —                 |
-| updated_by_user_type?    | —                 |
-| created_at               | 2026-12-12T00:00Z |
+| Column                | Example value                            |
+| --------------------- | ---------------------------------------- |
+| id                    | 1                                        |
+| uid                   | N01                                      |
+| central_account_uid?  | CA01                                     |
+| organization_uid?     | ORG01                                    |
+| center_uid?           | C01                                      |
+| case_uid?             | CASE01                                   |
+| patient_uid?          | P01                                      |
+| source_type?          | PATIENT_FORM_INVITATION                  |
+| source_uid?           | INV01                                    |
+| source_version?       | —                                        |
+| type                  | patient_form_invitation                  |
+| channel               | sms                                      |
+| destination_snapshot  | protected-value                          |
+| message_content       | {"body":"Please complete registration."} |
+| template_version      | 1                                        |
+| status                | sent                                     |
+| created_by            | -                                        |
+| created_by_user_type  | system                                   |
+| updated_by?           | —                                        |
+| updated_by_user_type? | —                                        |
+| created_at            | 2026-12-12T00:00Z                        |
 
 **Source relationship — proposed:** `source_type` identifies the source record type and `source_uid` holds that record's UID; both are present together or both are null for a message without a source. For example, `PROVIDER_INVITATION` identifies `provider_invitation.uid`. A polymorphic UID cannot have a normal foreign key to multiple tables: allowlist source types and validate source existence, matching type, tenant scope and authorization in the backend at creation and before dispatch. Index `(source_type, source_uid)`, preserve source and delivery history according to retention policy, and define deletion and concurrency behavior to prevent orphaned or stale work. `source_version` is an optional source-specific generation snapshot, not a foreign key or a universal record revision; define its meaning per supported source type.
+
+`PATIENT_FORM_INVITATION` is a proposed source name; the current Prisma enum uses `INTAKE_INVITATION`. Reconcile the enum, existing records and consumers with a migration before adopting the new name.
 
 **Message content — proposed:** `message_content` is a PostgreSQL `JSONB` object containing the channel-specific message snapshot, such as email subject and body, SMS body, or WhatsApp template name, language and parameters. Validate its structure for each channel and record the template version. Protect content with appropriate access controls, retention and encryption; JSONB is not encryption. For token-bearing invitations, store a redacted content snapshot in this column and keep the full link only in short-lived encrypted delivery storage, deleting it when no longer needed. The redacted snapshot is not an exact copy of the delivered secret-bearing body. Never include raw tokens or full links in logs or provider response records.
 
@@ -3489,18 +3525,18 @@ For example, one invitation may produce an email notification and a WhatsApp not
 
 **Usage:** Queues one notification for asynchronous delivery and retry.
 
-| Column | Example value |
-| --- | --- |
-| id | 1 |
-| uid | NJOB01 |
-| central_account_uid? | CA01 |
-| organization_uid? | ORG01 |
-| center_uid? | C01 |
-| notification_uid | N01 |
-| status | PENDING |
-| available_at | 2026-12-25T10:00Z |
-| created_at | 2026-12-25T10:00Z |
-| updated_at | 2026-12-25T10:00Z |
+| Column               | Example value     |
+| -------------------- | ----------------- |
+| id                   | 1                 |
+| uid                  | NJOB01            |
+| central_account_uid? | CA01              |
+| organization_uid?    | ORG01             |
+| center_uid?          | C01               |
+| notification_uid     | N01               |
+| status               | PENDING           |
+| available_at         | 2026-12-25T10:00Z |
+| created_at           | 2026-12-25T10:00Z |
+| updated_at           | 2026-12-25T10:00Z |
 
 **Rules:** `notification_uid` references `notification.uid`; job scope must match the notification. Create each notification and its job transactionally with the invitation. Workers claim jobs safely under concurrency, check invitation validity and token generation before dispatch, and record delivery attempts separately. Define retry, idempotency, stale claim recovery, cancellation and uncertain-send reconciliation before implementation. A completed job does not imply delivery or invitation acceptance. Protect temporary token-bearing payloads and delete them when no longer needed. `outbox_event` remains the separate proposed shared event mechanism for other workflows.
 
@@ -3534,21 +3570,21 @@ For example, one invitation may produce an email notification and a WhatsApp not
 
 **Usage:** Displays a notification to one signed-in portal user, independently of external delivery.
 
-| Column | Example value |
-| --- | --- |
-| id | 1 |
-| uid | IAN01 |
-| recipient_type | PLATFORM_ADMIN |
-| recipient_uid | ADM01 |
-| central_account_uid? | CA01 |
-| organization_uid? | ORG01 |
-| center_uid? | C01 |
-| source_type? | PROVIDER_INVITATION |
-| source_uid? | PINV01 |
-| title | Invitation accepted |
-| message | A provider accepted the invitation. |
-| read_at? | — |
-| created_at | 2026-12-25T10:00Z |
+| Column               | Example value                       |
+| -------------------- | ----------------------------------- |
+| id                   | 1                                   |
+| uid                  | IAN01                               |
+| recipient_type       | PLATFORM_ADMIN                      |
+| recipient_uid        | ADM01                               |
+| central_account_uid? | CA01                                |
+| organization_uid?    | ORG01                               |
+| center_uid?          | C01                                 |
+| source_type?         | PROVIDER_INVITATION                 |
+| source_uid?          | PINV01                              |
+| title                | Invitation accepted                 |
+| message              | A provider accepted the invitation. |
+| read_at?             | —                                   |
+| created_at           | 2026-12-25T10:00Z                   |
 
 **Rules:** One row belongs to one recipient, so read state is independent per user. Allowlist recipient and source types; require matching type and UID pairs and validate existence, tenant scope and authorization in the backend. These polymorphic references do not have ordinary foreign keys to multiple tables. Index recipient and unread access paths, and decide retention and deletion policies. Do not treat a null tenant scope as global access. Recheck current authorization when opening the source; do not place tokens or unnecessary sensitive details in display content. This table and its relationship to notification preferences remain proposed.
 
@@ -3653,21 +3689,21 @@ For example, one invitation may produce an email notification and a WhatsApp not
 
 **Usage:** Stores an individual pharmacy dispensing location.
 
-| Column                | Example value          |
-| --------------------- | ---------------------- |
-| id                    | 1                      |
-| uid                   | PHLOC01                |
-| pharmacy_uid          | PH-A                   |
-| name                  | Example Pharmacy Texas |
-| address_line_1        | 10 Sample Street       |
-| city                  | Austin                 |
-| state_uid             | STATE01                |
-| postal_code           | 78701                  |
-| country_uid           | COUNTRY01              |
-| status                | active                 |
-| created_by            | ADM01                  |
-| updated_by?           | —                      |
-| created_at            | 2026-12-12T00:00Z      |
+| Column         | Example value          |
+| -------------- | ---------------------- |
+| id             | 1                      |
+| uid            | PHLOC01                |
+| pharmacy_uid   | PH-A                   |
+| name           | Example Pharmacy Texas |
+| address_line_1 | 10 Sample Street       |
+| city           | Austin                 |
+| state_uid      | STATE01                |
+| postal_code    | 78701                  |
+| country_uid    | COUNTRY01              |
+| status         | active                 |
+| created_by     | ADM01                  |
+| updated_by?    | —                      |
+| created_at     | 2026-12-12T00:00Z      |
 
 **Rules:** `pharmacy_uid`, `state_uid`, and `country_uid` reference the respective tables' `uid` columns. The selected state must belong to the selected country. A pharmacy can have multiple locations; its physical state does not automatically grant service coverage in that state.
 
