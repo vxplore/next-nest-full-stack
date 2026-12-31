@@ -4,6 +4,8 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { IconX } from "@tabler/icons-react";
 import { createPatient } from "../../../lib/api/clinic/patients";
+import { fetchProducts } from "../../../lib/api/clinic/products";
+import { getCountries, type CountryDetail } from "../../../lib/api/countries";
 import type { PatientLanguage } from "./types";
 
 type AddPatientModalProps = {
@@ -74,12 +76,17 @@ export default function AddPatientModal({
   const [dob, setDob] = useState("");
   const [gender, setGender] = useState("");
   const [state, setState] = useState("TX");
+  const [countryCode, setCountryCode] = useState("US");
+  const [countries, setCountries] = useState<CountryDetail[]>([]);
   const [addressLine1, setAddressLine1] = useState("");
   const [city, setCity] = useState("");
   const [postalCode, setPostalCode] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
-  const [program, setProgram] = useState("Semaglutide Weight Loss Program");
+  const [program, setProgram] = useState("");
+  const [programOptions, setProgramOptions] = useState<
+    Array<{ uid: string; title: string }>
+  >([]);
   const [language, setLanguage] = useState<PatientLanguage>("en");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
@@ -93,7 +100,40 @@ export default function AddPatientModal({
       if (event.key === "Escape") onClose();
     };
     window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
+
+    const controller = new AbortController();
+    getCountries()
+      .then((data) => setCountries(data))
+      .catch(() => {});
+
+    fetchProducts(
+      {
+        page: 1,
+        limit: 100,
+        tab: "ALL",
+        category: "all",
+        storefront: "all",
+        readiness: "all",
+        search: "",
+      },
+      controller.signal,
+    )
+      .then((res) => {
+        const items = (res.data ?? []).map((item) => ({
+          uid: item.uid,
+          title: item.title,
+        }));
+        setProgramOptions(items);
+        if (items.length > 0 && !program) {
+          setProgram(items[0].title);
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+      controller.abort();
+    };
   }, [open, onClose]);
 
   if (!open || typeof document === "undefined") return null;
@@ -128,7 +168,7 @@ export default function AddPatientModal({
           city: city.trim(),
           state,
           postalCode: postalCode.trim(),
-          countryCode: "US",
+          countryCode: countryCode as "US",
         },
       });
 
@@ -349,6 +389,31 @@ export default function AddPatientModal({
 
           <div>
             <label
+              htmlFor="countryCode"
+              className="mb-1.5 block text-xs font-semibold text-copy"
+            >
+              Country
+            </label>
+            <select
+              id="countryCode"
+              value={countryCode}
+              onChange={(e) => setCountryCode(e.target.value)}
+              className="h-10 w-full rounded-md border border-border bg-surface px-3 text-xs text-ink"
+            >
+              {countries.length === 0 ? (
+                <option value="US">United States (US)</option>
+              ) : (
+                countries.map((c) => (
+                  <option key={c.iso2} value={c.iso2}>
+                    {c.name} ({c.iso2})
+                  </option>
+                ))
+              )}
+            </select>
+          </div>
+
+          <div>
+            <label
               htmlFor="program"
               className="mb-1.5 block text-xs font-semibold text-copy"
             >
@@ -360,11 +425,15 @@ export default function AddPatientModal({
               onChange={(e) => setProgram(e.target.value)}
               className="h-10 w-full rounded-md border border-border bg-surface px-3 text-xs text-ink"
             >
-              <option value="Semaglutide Weight Loss Program">
-                Semaglutide Weight Loss Program
-              </option>
-              <option value="Tirzepatide Program">Tirzepatide Program</option>
-              <option value="Men's TRT Program">Men&apos;s TRT Program</option>
+              {programOptions.length === 0 ? (
+                <option value="">No programs available</option>
+              ) : (
+                programOptions.map((item) => (
+                  <option key={item.uid} value={item.title}>
+                    {item.title}
+                  </option>
+                ))
+              )}
             </select>
           </div>
 
