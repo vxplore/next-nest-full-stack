@@ -484,6 +484,82 @@ Authentication, channel verification and authorization are separate. In particul
 | updated_by_user_type? | —                 |
 | created_at            | 2026-12-12T00:00Z |
 
+### patient_details_confirmation — proposed
+
+**Usage:** Records an authenticated patient's confirmation of their clinic details and current location for a particular form invitation. This is not a form submission, consent or clinical decision.
+
+| Column                      | Example value     |
+| --------------------------- | ----------------- |
+| id                          | 1                 |
+| uid                         | PCNF0001          |
+| central_account_uid         | CA01              |
+| organization_uid            | ORG01             |
+| center_uid                  | C01               |
+| patient_uid                 | P01               |
+| patient_form_invitation_uid | INV01             |
+| confirmed_by_account_uid?   | PA01              |
+| current_state_uid?          | STATE01           |
+| location_observed_at?       | 2026-12-12T10:00Z |
+| status                      | CONFIRMED         |
+| confirmed_at?               | 2026-12-12T10:00Z |
+| created_by                  | PA01              |
+| created_by_user_type        | PATIENT           |
+| updated_by?                 | —                 |
+| updated_by_user_type?       | —                 |
+| created_at                  | 2026-12-12T10:00Z |
+| updated_at                  | 2026-12-12T10:00Z |
+
+**Rules:** UIDs reference `patient`, `patient_form_invitation`, `patient_account` and `state` respectively; the patient, center and invitation must share tenant scope, and the account must be authorized for that patient. Record the patient's current physical state and observation time independently of the home or shipping address. Never silently default it from the address or a sample state; validate the state and refresh its applicability when clinical review or a visit occurs. Use it as an input to provider eligibility, not as proof of licensure or permission. Record `CONFIRMED` and `confirmed_at` only when the patient explicitly confirms the displayed details; save-in-progress is not confirmation. Retain separate confirmation events when details are reconfirmed, and prevent duplicate finalization of the same action under concurrency. Decide current-location freshness, other-country handling, draft/resume storage and whether previously completed confirmation can be reused after an invitation resend. This table is proposed.
+
+### patient_contact_preference — proposed
+
+**Usage:** Records a patient's communication choice for a channel in a clinic context.
+
+| Column               | Example value     |
+| -------------------- | ----------------- |
+| id                   | 1                 |
+| uid                  | PCPR0001          |
+| central_account_uid  | CA01              |
+| organization_uid     | ORG01             |
+| center_uid           | C01               |
+| patient_uid          | P01               |
+| channel              | SMS               |
+| allowed              | true              |
+| created_by           | PA01              |
+| created_by_user_type | PATIENT           |
+| updated_by           | PA01              |
+| updated_by_user_type | PATIENT           |
+| created_at           | 2026-12-12T10:00Z |
+| updated_at           | 2026-12-12T10:00Z |
+
+**Rules:** Scope must match the patient and center. One current row per patient, center and channel; supported prototype choices are SMS, email, phone, voicemail and patient portal. Do not default an unknown choice to allowed. A contact preference is not proof that the destination is verified, permission to include sensitive content, a marketing opt-in, or a patient login identity. Define purpose-specific consent, notification settings, availability and change-history rules before use; apply access controls and audit changes. This table is proposed.
+
+### patient_representative — proposed
+
+**Usage:** Stores a person the patient asks the clinic to speak with, together with the requested discussion scope. It does not by itself grant portal access or legal authority.
+
+| Column                | Example value                       |
+| --------------------- | ----------------------------------- |
+| id                    | 1                                   |
+| uid                   | PREP0001                            |
+| central_account_uid   | CA01                                |
+| organization_uid      | ORG01                               |
+| center_uid            | C01                                 |
+| patient_uid           | P01                                 |
+| full_name             | Example Representative              |
+| relationship          | CAREGIVER                           |
+| contact               | protected contact                   |
+| discussion_scope      | ["APPOINTMENTS", "ORDERS_SHIPPING"] |
+| status                | PENDING                             |
+| created_by            | PA01                                |
+| created_by_user_type  | PATIENT                             |
+| updated_by?           | —                                   |
+| updated_by_user_type? | —                                   |
+| created_at            | 2026-12-12T10:00Z                   |
+| updated_at            | 2026-12-12T10:00Z                   |
+
+**Rules:** Tenant scope must match the patient. The prototype proposes appointments, orders and shipping, treatment and results, and billing as separately selected discussion topics. Validate name, relationship, contact and allowed scope; protect contact and access to sensitive information. Do not treat a selected topic as verified authority or a blanket disclosure authorization: define the required authorization evidence, verification, approval, effective period, withdrawal and audit policy before staff use. Removing the person revokes future use under that policy while preserving required history. Patient-portal proxy access, guardian authority and signing rights require separate approved models and verification. `discussion_scope` is a proposed validated JSONB list; this table is proposed.
+
 ### patient_account — proposed
 
 **Usage:** Identifies a person who can sign in to the patient portal across centers. It is platform-scoped and contains no clinic-specific medical record.
