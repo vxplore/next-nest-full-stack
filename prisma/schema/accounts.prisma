@@ -104,6 +104,8 @@ model center {
   address              String?
   email                String
   phone                String?
+  country_uid          String?
+  country              country?           @relation(fields: [country_uid], references: [uid], onDelete: SetNull)
   status               Status             @default(ACTIVE)
   created_by           String?
   created_by_user_type CreatedByUserType?
@@ -135,6 +137,7 @@ model center {
   @@unique([uid, organization_uid, central_account_uid])
   @@index([central_account_uid])
   @@index([organization_uid])
+  @@index([country_uid])
   @@index([status])
 }
 

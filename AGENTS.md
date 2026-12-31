@@ -47,4 +47,4 @@ Consult `documentation/InspirelyMD Prototypes/` for project flows and portal pro
 - All client-side apis should be called in lib/api/[module].ts
 - Add toasts alerts where it requires to show success, error, info, warning messages to the user.
 - Make sure the UI/UX is consistent. Follow the design from documentation\InspirelyMD Prototypes
-- Html inputs are use mantain UI components. Don't use html inputs directly. Use mantain UI components for all inputs, buttons, tables, modals, etc.
+- Html inputs are use mantain UI components. Don't use html inputs directly. Use Mantine UI components for all inputs, buttons, tables, modals, etc.
