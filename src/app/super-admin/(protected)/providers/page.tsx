@@ -206,7 +206,7 @@ export default function ProvidersPanel() {
               <Table.Thead>
                 <Table.Tr className="text-sm!">
                   <Table.Th>Name</Table.Th>
-                  <Table.Th>Email</Table.Th>
+                  <Table.Th>Invitation Channel</Table.Th>
                   <Table.Th>Provider Group</Table.Th>
                   <Table.Th>Status</Table.Th>
                   <Table.Th>Expires At</Table.Th>

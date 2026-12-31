@@ -23,10 +23,17 @@ function escapeHtml(value: string): string {
 
 function renderStatusHtml(params: {
   title: string;
-  message: string;
-  accentColor: string;
   badgeText: string;
+  accentColor: string;
+  message: string;
+  buttonText?: string;
+  buttonUrl?: string;
 }): string {
+  const button =
+    params.buttonText && params.buttonUrl
+      ? `<a class="button" href="${escapeHtml(params.buttonUrl)}">${escapeHtml(params.buttonText)}</a>`
+      : "";
+
   return `<!DOCTYPE html>
 <html lang="en">
   <head>
@@ -39,6 +46,7 @@ function renderStatusHtml(params: {
       .badge { display: inline-block; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; color: #ffffff; background: ${params.accentColor}; margin-bottom: 12px; }
       h1 { font-size: 22px; margin: 0 0 12px; }
       p { font-size: 15px; line-height: 1.5; color: #475569; margin: 0; }
+      .button { display: inline-block; margin-top: 24px; padding: 10px 16px; border-radius: 6px; background: #16a34a; color: #ffffff; font-size: 14px; font-weight: 600; text-decoration: none; }
     </style>
   </head>
   <body>
@@ -46,6 +54,7 @@ function renderStatusHtml(params: {
       <span class="badge">${escapeHtml(params.badgeText)}</span>
       <h1>${escapeHtml(params.title)}</h1>
       <p>${escapeHtml(params.message)}</p>
+      ${button}
     </div>
   </body>
 </html>`;
@@ -115,8 +124,16 @@ export class PublicProviderInvitationController {
             badgeText: updated.status,
             accentColor: accept ? "#16a34a" : "#dc2626",
             message: accept
-              ? `Thank you, ${providerName}. Your provider invitation has been accepted.`
+              ? `Thank you, ${providerName}. Your provider invitation has been accepted. Please log in to your provider account using the button below.`
               : `${providerName}, you have declined the provider invitation.`,
+            buttonText: accept ? "Login to Provider Portal" : undefined,
+            buttonUrl: accept
+              ? `${(
+                  process.env.APP_URL ||
+                  process.env.NEXT_PUBLIC_APP_URL ||
+                  "http://localhost:3000"
+                ).replace(/\/+$/, "")}/provider/login`
+              : undefined,
           }),
         );
     } catch (error) {

@@ -1,7 +1,7 @@
 import React from "react";
 
 const page = () => {
-  return <div>provider invitation form</div>;
+  return <div>demo page</div>;
 };
 
 export default page;

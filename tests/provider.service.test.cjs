@@ -25,12 +25,72 @@ function createMockEmailService(onInvitationEmail = () => {}) {
 function createMockPrisma(
   groups = [{ uid: "pgrp0001", name: "Primary Group", status: "ACTIVE" }],
 ) {
+  const providers = [];
+  const authIdentities = [];
+  const groupMemberships = [];
   const invitations = [];
   const notifications = [];
   const jobs = [];
   const attempts = [];
 
   const tx = {
+    provider: {
+      async create(args) {
+        const record = {
+          id: providers.length + 1,
+          ...args.data,
+          created_at: new Date(),
+          updated_at: new Date(),
+        };
+        providers.push(record);
+        return { ...record };
+      },
+    },
+    provider_auth_identity: {
+      async findUnique(args) {
+        const key = args.where.channel_normalized_identifier;
+        const found = authIdentities.find(
+          (item) =>
+            item.channel === key.channel &&
+            item.normalized_identifier === key.normalized_identifier,
+        );
+        return found ? { ...found } : null;
+      },
+      async create(args) {
+        const record = {
+          id: authIdentities.length + 1,
+          ...args.data,
+          verified_at: null,
+          password_hash: null,
+          created_at: new Date(),
+          updated_at: new Date(),
+        };
+        authIdentities.push(record);
+        return { ...record };
+      },
+    },
+    provider_group_membership: {
+      async findFirst(args) {
+        const found = groupMemberships.find(
+          (item) =>
+            item.provider_group_uid === args.where.provider_group_uid &&
+            item.provider_uid === args.where.provider_uid &&
+            item.status === args.where.status,
+        );
+        return found ? { uid: found.uid } : null;
+      },
+      async create(args) {
+        const record = {
+          id: groupMemberships.length + 1,
+          ...args.data,
+          effective_to: null,
+          created_at: new Date(),
+          updated_at: new Date(),
+        };
+        groupMemberships.push(record);
+        return { ...record };
+      },
+    },
     provider_group: {
       async findUnique(args) {
         return groups.find((g) => g.uid === args.where.uid) ?? null;
@@ -49,7 +109,6 @@ function createMockPrisma(
       async create(args) {
         const record = {
           id: invitations.length + 1,
-          ...args.data,
           central_account_uid: null,
           organization_uid: null,
           center_uid: null,
@@ -59,6 +118,7 @@ function createMockPrisma(
           revoked_at: null,
           updated_by: null,
           updated_by_user_type: null,
+          ...args.data,
           created_at: new Date(),
           updated_at: new Date(),
         };
@@ -198,7 +258,15 @@ function createMockPrisma(
         return tx.provider_invitation.update(args);
       },
     },
-    _store: { invitations, notifications, jobs, attempts },
+    _store: {
+      providers,
+      authIdentities,
+      groupMemberships,
+      invitations,
+      notifications,
+      jobs,
+      attempts,
+    },
   };
 
   return prisma;
@@ -376,6 +444,18 @@ test("ProviderService.createInvitation links valid active providerGroupUid and r
     actor,
   );
   assert.equal(created.provider_group_uid, "pgrp0001");
+  assert.ok(created.provider_uid);
+  assert.equal(prisma._store.providers.length, 1);
+  assert.equal(prisma._store.authIdentities.length, 1);
+  assert.equal(prisma._store.groupMemberships.length, 1);
+  assert.equal(
+    prisma._store.groupMemberships[0].provider_group_uid,
+    "pgrp0001",
+  );
+  assert.equal(
+    prisma._store.groupMemberships[0].provider_uid,
+    created.provider_uid,
+  );
 
   await assert.rejects(
     () =>

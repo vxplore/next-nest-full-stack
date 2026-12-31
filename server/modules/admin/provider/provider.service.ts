@@ -14,6 +14,7 @@ import {
   NotificationSourceType,
   NotificationStatus,
   Prisma,
+  ProviderStatus,
   Status,
 } from "../../../../prisma/generated/prisma/client";
 import {
@@ -303,6 +304,127 @@ export class ProviderService {
     return grouped;
   }
 
+  private async ensureProviderAndMembership(
+    tx: Prisma.TransactionClient,
+    params: {
+      data: InvitationDataPayload;
+      intendedNpi: string | null;
+      providerGroupUid: string | null;
+      actor: AdminActor;
+    },
+  ): Promise<string> {
+    const createdByUserType = this.getCreatedByUserType(params.actor);
+    const identityCandidates: Array<{
+      channel: NotificationChannel;
+      normalized_identifier: string;
+    }> = [];
+
+    if (params.data.email) {
+      identityCandidates.push({
+        channel: NotificationChannel.EMAIL,
+        normalized_identifier: params.data.email,
+      });
+    }
+    if (params.data.whatsapp_number) {
+      identityCandidates.push({
+        channel: NotificationChannel.WHATSAPP,
+        normalized_identifier: params.data.whatsapp_number,
+      });
+    }
+
+    let providerUid: string | null = null;
+    for (const candidate of identityCandidates) {
+      const existingIdentity = await tx.provider_auth_identity.findUnique({
+        where: {
+          channel_normalized_identifier: {
+            channel: candidate.channel,
+            normalized_identifier: candidate.normalized_identifier,
+          },
+        },
+        select: { provider_uid: true },
+      });
+      if (existingIdentity) {
+        providerUid = existingIdentity.provider_uid;
+        break;
+      }
+    }
+
+    if (!providerUid) {
+      const createdProvider = await withUidRetry(() =>
+        tx.provider.create({
+          data: {
+            uid: createUid(),
+            name: params.data.name,
+            npi: params.intendedNpi,
+            status: ProviderStatus.PENDING_VERIFICATION,
+            created_by: params.actor.uid,
+            created_by_user_type: createdByUserType,
+          },
+          select: { uid: true },
+        }),
+      );
+      providerUid = createdProvider.uid;
+    }
+
+    const resolvedProviderUid = providerUid;
+
+    for (const candidate of identityCandidates) {
+      const existingIdentity = await tx.provider_auth_identity.findUnique({
+        where: {
+          channel_normalized_identifier: {
+            channel: candidate.channel,
+            normalized_identifier: candidate.normalized_identifier,
+          },
+        },
+        select: { uid: true },
+      });
+      if (!existingIdentity) {
+        await withUidRetry(() =>
+          tx.provider_auth_identity.create({
+            data: {
+              uid: createUid(),
+              provider_uid: resolvedProviderUid,
+              channel: candidate.channel,
+              normalized_identifier: candidate.normalized_identifier,
+              status: Status.ACTIVE,
+              created_by: params.actor.uid,
+              created_by_user_type: createdByUserType,
+            },
+          }),
+        );
+      }
+    }
+
+    if (params.providerGroupUid) {
+      const groupUid = params.providerGroupUid;
+      const existingMembership = await tx.provider_group_membership.findFirst({
+        where: {
+          provider_group_uid: groupUid,
+          provider_uid: resolvedProviderUid,
+          status: Status.ACTIVE,
+        },
+        select: { uid: true },
+      });
+      if (!existingMembership) {
+        await withUidRetry(() =>
+          tx.provider_group_membership.create({
+            data: {
+              uid: createUid(),
+              provider_group_uid: groupUid,
+              provider_uid: resolvedProviderUid,
+              status: Status.ACTIVE,
+              effective_from: new Date(),
+              created_by: params.actor.uid,
+              created_by_user_type: createdByUserType,
+            },
+          }),
+        );
+      }
+    }
+
+    return resolvedProviderUid;
+  }
+
   async createInvitation(dto: CreateProviderInvitationDto, actor: AdminActor) {
     const invitationData = this.buildInvitationData(dto);
     const { rawToken, tokenHash } = this.generateTokenPair();
@@ -310,6 +432,7 @@ export class ProviderService {
     const expiresAt = new Date(Date.now() + expiryDays * 24 * 60 * 60 * 1000);
     const createdByUserType = this.getCreatedByUserType(actor);
     const providerGroupUid = dto.providerGroupUid?.trim() || null;
+    const intendedNpi = dto.intended_npi?.trim() || null;
 
     const result = await this.prisma.$transaction(async (tx) => {
       if (providerGroupUid) {
@@ -345,12 +468,20 @@ export class ProviderService {
         }
       }
 
+      const providerUid = await this.ensureProviderAndMembership(tx, {
+        data: invitationData,
+        intendedNpi,
+        providerGroupUid,
+        actor,
+      });
+
       const invitation = await withUidRetry(() =>
         tx.provider_invitation.create({
           data: {
             uid: createUid(),
+            provider_uid: providerUid,
             provider_group_uid: providerGroupUid,
-            intended_npi: dto.intended_npi?.trim() || null,
+            intended_npi: intendedNpi,
             data: invitationData as unknown as Prisma.InputJsonValue,
             token_hash: tokenHash,
             token_generation: 1,
