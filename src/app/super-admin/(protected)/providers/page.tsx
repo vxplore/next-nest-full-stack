@@ -211,7 +211,7 @@ export default function ProvidersPanel() {
                   <Table.Th>Status</Table.Th>
                   <Table.Th>Expires At</Table.Th>
                   <Table.Th>Consumed At</Table.Th>
-                  <Table.Th>Updated By User Type</Table.Th>
+                  <Table.Th>Updated By</Table.Th>
                   <Table.Th ta="right">Actions</Table.Th>
                 </Table.Tr>
               </Table.Thead>
