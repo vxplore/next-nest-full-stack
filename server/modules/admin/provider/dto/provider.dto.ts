@@ -35,6 +35,18 @@ const normalizePhone = ({ value }: { value: unknown }) =>
   typeof value === "string" ? value.replace(/[\s()-]/g, "").trim() : value;
 
 export class CreateProviderInvitationDto {
+  @ApiPropertyOptional({
+    example: "pgrp0001",
+    maxLength: 32,
+    nullable: true,
+    description: "Optional provider group UID",
+  })
+  @Transform(trimString)
+  @IsOptional()
+  @IsString()
+  @MaxLength(32)
+  providerGroupUid?: string | null;
+
   @ApiProperty({
     example: "Dr. Alicia Moreno",
     maxLength: 120,

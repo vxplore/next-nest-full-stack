@@ -72,6 +72,16 @@ export default function ProviderInvitationViewModal({
             </Group>
             <Group justify="space-between">
               <Text size="xs" c="dimmed">
+                Provider Group
+              </Text>
+              <Text size="sm">
+                {invitation.provider_group?.name ||
+                  invitation.provider_group_uid ||
+                  "—"}
+              </Text>
+            </Group>
+            <Group justify="space-between">
+              <Text size="xs" c="dimmed">
                 Intended NPI
               </Text>
               <Text size="sm" ff="monospace">
@@ -89,7 +99,6 @@ export default function ProviderInvitationViewModal({
                 Created By
               </Text>
               <Text size="sm">
-                
                 {invitation.created_by_user_type
                   ? ` (${invitation.created_by_user_type})`
                   : ""}

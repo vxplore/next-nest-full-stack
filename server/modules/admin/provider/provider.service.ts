@@ -14,6 +14,7 @@ import {
   NotificationSourceType,
   NotificationStatus,
   Prisma,
+  Status,
 } from "../../../../prisma/generated/prisma/client";
 import {
   buildPaginationMeta,
@@ -48,6 +49,14 @@ const invitationSelect = {
   center_uid: true,
   provider_uid: true,
   engagement_uid: true,
+  provider_group_uid: true,
+  provider_group: {
+    select: {
+      uid: true,
+      name: true,
+      status: true,
+    },
+  },
   intended_npi: true,
   data: true,
   token_generation: true,
@@ -258,7 +267,22 @@ export class ProviderService {
     const expiryDays = dto.expires_in_days ?? DEFAULT_INVITATION_EXPIRY_DAYS;
     const expiresAt = new Date(Date.now() + expiryDays * 24 * 60 * 60 * 1000);
     const createdByUserType = this.getCreatedByUserType(actor);
+    const providerGroupUid = dto.providerGroupUid?.trim() || null;
+
     const result = await this.prisma.$transaction(async (tx) => {
+      if (providerGroupUid) {
+        const providerGroup = await tx.provider_group.findUnique({
+          where: { uid: providerGroupUid },
+          select: { uid: true, status: true },
+        });
+        if (!providerGroup) {
+          throw new NotFoundException("Provider group not found");
+        }
+        if (providerGroup.status !== Status.ACTIVE) {
+          throw new BadRequestException("Provider group is not active");
+        }
+      }
+
       if (invitationData.email) {
         const existingPendingInvitation =
           await tx.provider_invitation.findFirst({
@@ -283,6 +307,7 @@ export class ProviderService {
         tx.provider_invitation.create({
           data: {
             uid: createUid(),
+            provider_group_uid: providerGroupUid,
             intended_npi: dto.intended_npi?.trim() || null,
             data: invitationData as unknown as Prisma.InputJsonValue,
             token_hash: tokenHash,

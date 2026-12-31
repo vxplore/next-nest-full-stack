@@ -213,6 +213,7 @@ export default function ProvidersPanel() {
                 <Table.Tr className="text-sm!">
                   <Table.Th>Name</Table.Th>
                   <Table.Th>Email</Table.Th>
+                  <Table.Th>Provider Group</Table.Th>
                   <Table.Th>Status</Table.Th>
                   <Table.Th>Expires At</Table.Th>
                   <Table.Th>Updated By User Type</Table.Th>
@@ -268,7 +269,6 @@ export default function ProvidersPanel() {
                               <Text size="sm" fw={600}>
                                 {providerName}
                               </Text>
-
                             </div>
                           </Group>
                         </Table.Td>
@@ -281,6 +281,21 @@ export default function ProvidersPanel() {
                               </Text>
                             ) : null}
                           </div>
+                        </Table.Td>
+                        <Table.Td>
+                          <Text
+                            size="sm"
+                            c={
+                              item.provider_group?.name ||
+                              item.provider_group_uid
+                                ? undefined
+                                : "dimmed"
+                            }
+                          >
+                            {item.provider_group?.name ||
+                              item.provider_group_uid ||
+                              "—"}
+                          </Text>
                         </Table.Td>
                         <Table.Td>
                           <Badge

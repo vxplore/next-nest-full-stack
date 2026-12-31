@@ -46,9 +46,17 @@ export type ProviderInvitationNotification = {
   created_at: string;
 };
 
+export type ProviderInvitationGroup = {
+  uid: string;
+  name: string;
+  status: string;
+};
+
 export type ProviderInvitation = {
   id: number;
   uid: string;
+  provider_group_uid?: string | null;
+  provider_group?: ProviderInvitationGroup | null;
   intended_npi: string | null;
   data: ProviderInvitationData;
   token_generation: number;
@@ -79,6 +87,7 @@ export type ProviderInvitationListParams = {
 };
 
 export type CreateProviderInvitationPayload = {
+  providerGroupUid?: string | null;
   name: string;
   email?: string;
   whatsapp_number?: string;

@@ -21,13 +21,20 @@ function createMockEmailService(onWelcomeEmail = () => {}) {
   };
 }
 
-function createMockPrisma() {
+function createMockPrisma(
+  groups = [{ uid: "pgrp0001", name: "Primary Group", status: "ACTIVE" }],
+) {
   const invitations = [];
   const notifications = [];
   const jobs = [];
   const attempts = [];
 
   const tx = {
+    provider_group: {
+      async findUnique(args) {
+        return groups.find((g) => g.uid === args.where.uid) ?? null;
+      },
+    },
     provider_invitation: {
       async findFirst(args) {
         const existing = invitations.find(
@@ -335,6 +342,34 @@ test("ProviderService.getInvitation throws NotFoundException for unknown UID", a
 
   await assert.rejects(
     () => service.getInvitation("missing1"),
+    NotFoundException,
+  );
+});
+
+test("ProviderService.createInvitation links valid active providerGroupUid and rejects unknown group", async () => {
+  const prisma = createMockPrisma();
+  const service = new ProviderService(prisma, createMockEmailService());
+
+  const created = await service.createInvitation(
+    {
+      name: "Dr. Group",
+      email: "group@example.com",
+      providerGroupUid: "pgrp0001",
+    },
+    actor,
+  );
+  assert.equal(created.provider_group_uid, "pgrp0001");
+
+  await assert.rejects(
+    () =>
+      service.createInvitation(
+        {
+          name: "Dr. Missing Group",
+          email: "missinggroup@example.com",
+          providerGroupUid: "unknown1",
+        },
+        actor,
+      ),
     NotFoundException,
   );
 });
