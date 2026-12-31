@@ -973,13 +973,13 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 
 **Form ownership:** `form.owner_type` is `PLATFORM`, `ORGANIZATION` or `CENTER`. A platform form has no tenant UIDs; an organization form requires its account and organization UIDs and has no center UID; a center form requires all three matching tenant UIDs. A requirement may use only a published form version eligible for its scope. A shared program cannot require a center-private form; a center cannot use another center's or organization's private form. A null tenant UID never grants access. Confirm how shared versions are published and made available through `center_form_version`.
 
-**Resolution and history:** Program, center product and selected plan version requirements are additive by default; a lower level must not silently remove a required program form. Define explicit approval and replacement rules before allowing overrides. Record the applicable requirement and exact form version on `form_submission`; an invitation or requirement is not consent evidence. Preserve historical assignments and submissions. For a configuration change, close the prior effective period and create a new requirement row; do not rewrite history. `effective_to`, when present, must follow `effective_from`. Prevent overlapping duplicate requirements for the same parent, form version, purpose and trigger, including concurrent writes; allow non-overlapping historical periods. Define how to deduplicate consent across levels without relying on form name.
+**Resolution and history:** Program, center product and selected plan version requirements are additive by default; a lower level must not silently remove a required program form. Define explicit approval and replacement rules before allowing overrides. Preserve the assigned requirement and exact form version at invitation time, and record them on `form_submission` when the patient submits; an invitation or requirement is not consent evidence. The mechanism for retaining assigned forms before submission is undecided. Preserve historical assignments and submissions. For a configuration change, close the prior effective period and create a new requirement row; do not rewrite history. `effective_to`, when present, must follow `effective_from`. Prevent overlapping duplicate requirements for the same parent, form version, purpose and trigger, including concurrent writes; allow non-overlapping historical periods. Define how to deduplicate consent across levels without relying on form name.
 
 **Pending:** Define valid purposes and triggers, recurring check-in and consent-expiry rules, and whether an existing patient's future check-ins use the enrollment-time requirement or a later approved version. `program_form_assignment_rule` exists in Prisma; reconcile its fields and behavior with this plan, the old planned `program_form_requirement`, and `form_version.program_version_uid` during implementation.
 
 **Enrollment agreements — proposed:** The forms system manages the full agreement text and its published versions. At enrollment, resolve applicable program, center product and selected plan version rules for intake and agreements, including each rule's required or optional status. Show each agreement separately with its full text and individual choice; a single signature may cover the explicitly accepted versions. Privacy notices, authorizations, treatment consents and membership agreements can have different meanings and policies even when represented as forms. `CONSENT` is an existing form category; decide whether other agreement categories are needed instead of assuming every agreement is clinical consent.
 
-Create a `form_submission` assignment for each resolved agreement version and preserve its requirement, tenant, patient, selected plan version, locale and exact content shown. Enrollment-scoped assignments use a pending `patient_program_enrollment` and do not require a treatment case. Case-scoped assignments use a treatment case. These links are proposed; do not create a case solely to satisfy a form relationship.
+Resolve the agreements to assign and preserve their requirement, tenant, patient and selected plan version before sending the invitation. Create a `form_submission` only when the patient submits the form, preserving locale and exact content shown. Enrollment-scoped assignments use a pending `patient_program_enrollment` and do not require a treatment case. Case-scoped assignments use a treatment case. These links are proposed; do not create a case solely to satisfy a form relationship.
 
 Draft choices and a saved signature draft are not signed consent. On final submission, revalidate the assigned versions, individual choices, required items, signer and signature, then atomically record one signing event and one evidence row per accepted agreement. The patient must see which agreements the signature covers. A declined optional agreement is not accepted evidence; define how to record a decline and what happens when a required agreement is declined. Preserve the signed versions and evidence even if the form or rule later changes.
 
@@ -1014,9 +1014,11 @@ The prototype's 12-month duration is an example, not a universal expiry rule. De
 
 ### patient_form_invitation — proposed
 
-**Usage:** Stores an expiring, revocable invitation that lets a patient access intake, consent or agreement forms assigned through directly linked `form_submission` records.
+**Usage:** Stores an expiring, revocable invitation for a patient to access assigned intake, consent or agreement forms. A form submission is created only when the patient submits, not when the link is sent.
 
-**Rules:** This invitation covers its linked submissions, not general portal access. Verify the intended patient and center, apply the required identity checks, and do not treat possession of the invitation as consent or access to all records. Store only a high-entropy token's hash. Define a single-use token exchange for an expiring, revocable, patient- and invitation-scoped session or grant so the patient can save and resume without reusing a consumed token; recheck current invitation, patient, tenant and submission access on every request. Define grant expiry, verification, recovery, resume and revocation before implementation. A resend rotates the token and generation, invalidates old unconsumed links and stale queued messages, and preserves submissions and answers; decide whether existing grants are revoked. Email and WhatsApp use separate notifications, not duplicate assignments. Delivery is not form completion.
+**Rules:** This invitation covers only its assigned forms, not general portal access. Verify the intended patient and center, apply the required identity checks, and do not treat possession of the invitation as consent or access to all records. Store only a high-entropy token's hash. Define a single-use token exchange for an expiring, revocable, patient- and invitation-scoped session or grant so the patient can save and resume without reusing a consumed token; recheck current invitation, patient, tenant and form access on every request. Define grant expiry, verification, recovery, resume and revocation before implementation. A resend creates a new invitation and token, invalidates old unconsumed links and stale queued messages, and preserves prior invitations, submissions and answers. Decide whether existing grants are revoked and define how the new invitation securely accesses previously assigned forms, drafts and submissions without reparenting or duplication. Email and WhatsApp use separate notifications, not duplicate assignments. Delivery is not form completion.
+
+**Open structure decision:** Choose how to retain the exact assigned form versions and required/optional rules before any submission, such as a protected immutable invitation snapshot or another relationship. Define draft storage separately if save-and-resume is required. Until resolved, the invitation alone does not establish which forms are authorized or how progress is retained across resends.
 
 | Column                | Example value     |
 | --------------------- | ----------------- |
@@ -1027,11 +1029,10 @@ The prototype's 12-month duration is an example, not a universal expiry rule. De
 | center_uid            | C01               |
 | patient_uid           | P01               |
 | token_hash            | hash-example      |
-| token_generation      | 1                 |
 | expires_at            | 2026-12-12T18:00Z |
 | consumed_at?          | —                 |
 | revoked_at?           | —                 |
-| state                 | sent              |
+| status                | PENDING           |
 | created_by            | -                 |
 | created_by_user_type  | system            |
 | updated_by?           | —                 |
@@ -1040,7 +1041,7 @@ The prototype's 12-month duration is an example, not a universal expiry rule. De
 
 ### form_submission
 
-**Usage:** Records one assigned patient form, its exact version, progress and draft or submitted answers. An invitation may link multiple submissions directly; a separate request or invitation junction table is not required.
+**Usage:** Records a form and its answers when the patient submits it. An invitation may link multiple submitted forms. Sending an invitation must not create a submission.
 
 | Column                            | Example value     |
 | --------------------------------- | ----------------- |
@@ -1058,19 +1059,17 @@ The prototype's 12-month duration is an example, not a universal expiry rule. De
 | form_version_uid                  | FV01              |
 | locale                            | en                |
 | answers                           | {answers:[...]}   |
-| status                            | SENT              |
-| assigned_at?                      | —                 |
-| due_at?                           | —                 |
-| submitted_at?                     | —                 |
+| status                            | SUBMITTED         |
+| submitted_at                      | 2026-12-12T10:00Z |
 | created_by                        | -                 |
 | created_by_user_type              | system            |
 | updated_by?                       | —                 |
 | updated_by_user_type?             | —                 |
 | created_at                        | 2026-12-12T00:00Z |
 
-**Rules:** When present, `patient_form_invitation_uid` references `patient_form_invitation.uid` and must match the patient and tenant. One submission belongs to at most one invitation, while an invitation may contain multiple submissions. A submission without an invitation requires a separately authorized access workflow. `enrollment_uid` and `case_uid` reference their respective UIDs and must not both be set; enrollment onboarding requires the enrollment reference, while a clinical assignment uses the case reference. Both may be null for an authorized standalone assignment or existing records. Enforce the parent check and tenant/patient consistency with database constraints where possible and backend authorization. The assigned version must belong to `form_uid`; the optional `program_form_assignment_rule_uid` must match the exact version and applicable program, center, plan and patient scope. Preserve the resolved rule, required/optional meaning, form version and displayed content; define a snapshot or explicit links if multiple applicable rules resolve to one form before deduplicating. Record assignment and due time where needed. Prevent duplicate assignments for the same intended occurrence transactionally while permitting recurring forms and authorized amendments; define occurrence and revision rules before implementation.
+**Rules:** When present, `patient_form_invitation_uid` references `patient_form_invitation.uid` and must match the patient and tenant. One submission references at most one invitation, while an invitation may have multiple submissions. A submission without an invitation requires a separately authorized access workflow. `enrollment_uid` and `case_uid` reference their respective UIDs and must not both be set; enrollment onboarding requires the enrollment reference, while a clinical submission uses the case reference. Both may be null for an authorized standalone submission or existing records. Enforce the parent check and tenant/patient consistency with database constraints where possible and backend authorization. The submitted version must belong to `form_uid` and be authorized by the applicable assignment; the optional `program_form_assignment_rule_uid` must match the exact version and applicable program, center, plan and patient scope. Preserve the resolved rule, required/optional meaning, form version and displayed content; define a snapshot or explicit links if multiple applicable rules resolve to one form before deduplicating. Prevent duplicate final submissions for the same intended occurrence transactionally while permitting recurring forms and authorized amendments; define occurrence and revision rules before implementation.
 
-Store answers in `answers`, keyed by stable question keys from the referenced `form_version`. Record the language shown and validate answers, question visibility and required fields against that exact version. Preserve submitted answers and use an auditable amendment or new submission for corrections. A later case does not reparent or duplicate the enrollment submission; link applicable evidence explicitly. Current Prisma already has `form_submission` with `form_uid`, `form_version_uid`, `answers` and `status`; the invitation, enrollment, case, rule and assignment/due relationships above are proposed and require migration and reconciliation of existing submissions. Do not infer patient completion from `SENT` or invitation delivery.
+Store answers in `answers`, keyed by stable question keys from the referenced `form_version`. Record the language shown and validate answers, question visibility and required fields against that exact version. Preserve submitted answers and use an auditable amendment or new submission for corrections. A later case does not reparent or duplicate the enrollment submission; link applicable evidence explicitly. Current Prisma uses `form_submission` for both `SENT` assignments and answers; the desired submission-only lifecycle, new relationships and migration of existing records remain proposed. Define separate draft storage if needed. Do not infer patient completion from `SENT` or invitation delivery.
 
 ### agreement_signing_event — proposed
 
