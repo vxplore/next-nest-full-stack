@@ -110,18 +110,18 @@ export default function AddPatientModal({
       {
         page: 1,
         limit: 100,
-        tab: "ALL",
-        category: "all",
-        storefront: "all",
-        readiness: "all",
+        tab: "products",
+        category: "All",
+        storefront: "Any",
+        readiness: "Any",
         search: "",
       },
       controller.signal,
     )
       .then((res) => {
         const items = (res.data ?? []).map((item) => ({
-          uid: item.uid,
-          title: item.title,
+          uid: item.id,
+          title: item.name,
         }));
         setProgramOptions(items);
         if (items.length > 0 && !program) {
