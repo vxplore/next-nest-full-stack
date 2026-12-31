@@ -768,7 +768,35 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 
 **Rules:** `center_program_plan_uid` references `center_program_plan.uid`; its combination with `version_no` is unique. Charge amount is the patient-facing amount per charge, not pharmacy cost. Course duration and, for recurring billing, the charge interval must be positive. One-time billing has no recurring charge interval. Published terms are preserved; create a new version for changes and prevent overlapping published effective periods for the same plan. Retiring a plan must not alter existing patient terms.
 
-**Pending:** A patient enrollment or subscription must reference the accepted plan version, and its renewal, price-change notice and billing behavior need a separate design. A version table alone does not establish which terms a patient accepted.
+**Pending:** The proposed patient enrollment below records the accepted plan version. Renewal, price-change notice and billing behavior need a separate design. A version table alone does not establish which terms a patient accepted.
+
+### patient_program_enrollment — proposed
+
+**Usage:** Records a patient's enrollment in a center's program plan, including the accepted plan version and selected billing option. See [center program plans and billing](implementation_plan/center-program-plan.md) for the related proposed billing options and enrollment flow.
+
+| Column                          | Example value     |
+| ------------------------------- | ----------------- |
+| id                              | 1                 |
+| uid                             | ENRL0001          |
+| central_account_uid             | CA01              |
+| organization_uid                | ORG01             |
+| center_uid                      | C01               |
+| patient_uid                     | P01               |
+| center_program_plan_version_uid | CPPLANVER01       |
+| billing_option_uid              | OPT01             |
+| accepted_at                     | 2027-01-10T10:00Z |
+| starts_at                       | 2027-01-10T10:00Z |
+| status                          | ACTIVE            |
+| created_by                      | —                 |
+| created_by_user_type            | —                 |
+| updated_by?                     | —                 |
+| updated_by_user_type?           | —                 |
+| created_at                      | 2027-01-10T10:00Z |
+| updated_at                      | 2027-01-10T10:00Z |
+
+**Rules:** `uid` is unique and eight characters. Tenant UIDs must identify the same center and its parent organization and account. `patient_uid` references `patient.uid`, and `center_program_plan_version_uid` references `center_program_plan_version.uid`; the patient and plan version must belong to the same center scope. `billing_option_uid` references the proposed `center_program_plan_billing_option.uid` and must belong to the selected plan version and center. Enforce matching relationships with foreign keys and database constraints where possible, and validate authorization and tenant scope in the backend. Preserve the accepted plan version and billing option for history; later plan changes must not silently rewrite accepted terms. Record timestamps in UTC.
+
+**Pending:** Define permitted statuses and transitions, acceptance evidence and actor, enrollment start and completion, duplicate or overlapping enrollments, and the relationship to `treatment_case`. Determine whether drafts or clinic-initiated requests need a separate pre-acceptance state or record. Signing agreements, payment, clinical approval and activation may have different prerequisites; do not infer one from another. Reconcile the billing option design with the billing fields currently shown on `center_program_plan_version`, and define renewal, cancellation, pause and price-change rules. This table and the billing option are proposed, not implemented Prisma models or migrations.
 
 ### center_pricing_policy — proposed
 
