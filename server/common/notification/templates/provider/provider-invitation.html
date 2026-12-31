@@ -1,0 +1,189 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Provider Invitation</title>
+</head>
+<body style="margin:0;padding:0;background:#f6f8fa;font-family:Arial,Helvetica,sans-serif;color:#334155;">
+
+  <table width="100%" cellpadding="0" cellspacing="0"
+    style="background:#f6f8fa;padding:35px 15px;">
+    <tr>
+      <td align="center">
+
+        <table width="100%" cellpadding="0" cellspacing="0"
+          style="max-width:600px;background:#ffffff;border-radius:10px;overflow:hidden;">
+
+          <!-- Header -->
+          <tr>
+            <td align="center"
+              style="background:#1e2a3a;padding:30px 20px;">
+
+              <h1 style="color:#ffffff;font-size:22px;margin:0;">
+                LAB MANAGEMENT
+              </h1>
+
+              <p style="color:#cbd5e1;font-size:11px;
+                letter-spacing:2px;margin:8px 0 0;">
+                PROVIDER PORTAL
+              </p>
+            </td>
+          </tr>
+
+          <!-- Content -->
+          <tr>
+            <td style="padding:35px 30px;">
+
+              <p style="display:inline-block;background:#e8f5ee;
+                color:#16804a;padding:7px 12px;border-radius:20px;
+                font-size:12px;font-weight:bold;">
+                YOU'RE INVITED
+              </p>
+
+              <h2 style="color:#1e2a3a;font-size:25px;
+                margin:15px 0;">
+                You have been invited!
+              </h2>
+
+              <p style="font-size:15px;line-height:25px;">
+                Hello <strong>{{providerName}}</strong>,
+              </p>
+
+              <p style="font-size:15px;line-height:25px;color:#64748b;">
+                <strong>{{inviterName}}</strong> has invited you to join
+                <strong>{{organizationName}}</strong> on the Lab Management
+                platform as a provider.
+              </p>
+
+              <!-- Invitation Details -->
+              <table width="100%" cellpadding="0" cellspacing="0"
+                style="background:#f6f8fa;border-radius:8px;
+                margin:25px 0;padding:18px;">
+
+                <tr>
+                  <td colspan="2" style="padding-bottom:15px;">
+                    <strong style="font-size:12px;color:#64748b;
+                      letter-spacing:1px;">
+                      INVITATION DETAILS
+                    </strong>
+                  </td>
+                </tr>
+
+                <tr>
+                  <td style="padding:9px 0;color:#64748b;font-size:13px;">
+                    Organization
+                  </td>
+                  <td align="right"
+                    style="padding:9px 0;font-size:13px;
+                    font-weight:bold;color:#1e2a3a;">
+                    {{organizationName}}
+                  </td>
+                </tr>
+
+                <tr>
+                  <td style="padding:9px 0;color:#64748b;font-size:13px;">
+                    Role
+                  </td>
+                  <td align="right"
+                    style="padding:9px 0;font-size:13px;
+                    font-weight:bold;color:#1e2a3a;">
+                    {{roleName}}
+                  </td>
+                </tr>
+
+                <tr>
+                  <td style="padding:9px 0;color:#64748b;font-size:13px;">
+                    Invited by
+                  </td>
+                  <td align="right"
+                    style="padding:9px 0;font-size:13px;
+                    font-weight:bold;color:#1e2a3a;">
+                    {{inviterName}}
+                  </td>
+                </tr>
+
+                <tr>
+                  <td style="padding:9px 0;color:#64748b;font-size:13px;">
+                    Expires on
+                  </td>
+                  <td align="right"
+                    style="padding:9px 0;font-size:13px;
+                    font-weight:bold;color:#c52d3a;">
+                    {{expiryDate}}
+                  </td>
+                </tr>
+
+              </table>
+
+              <!-- CTA Button -->
+              <table width="100%" cellpadding="0" cellspacing="0">
+                <tr>
+                  <td align="center" style="padding:10px 0 20px;">
+                    <a href="{{invitationUrl}}"
+                      style="display:inline-block;
+                      background:#1e2a3a;
+                      color:#ffffff;
+                      text-decoration:none;
+                      padding:15px 35px;
+                      border-radius:6px;
+                      font-size:15px;
+                      font-weight:bold;">
+                      Accept Invitation
+                    </a>
+                  </td>
+                </tr>
+              </table>
+
+              <p style="font-size:12px;line-height:20px;color:#94a3b8;">
+                If the button doesn't work, copy and paste this URL
+                into your browser:
+              </p>
+
+              <p style="font-size:12px;line-height:20px;
+                word-break:break-all;">
+                <a href="{{invitationUrl}}"
+                  style="color:#17668a;">
+                  {{invitationUrl}}
+                </a>
+              </p>
+
+              <hr style="border:none;border-top:1px solid #e2e8f0;
+                margin:25px 0;">
+
+              <p style="font-size:12px;line-height:20px;color:#64748b;">
+                If you weren't expecting this invitation, you can
+                safely ignore this email. Please do not share your
+                invitation link with anyone else.
+              </p>
+
+            </td>
+          </tr>
+
+          <!-- Footer -->
+          <tr>
+            <td align="center"
+              style="background:#f8fafc;padding:22px 15px;
+              border-top:1px solid #e2e8f0;">
+
+              <p style="font-size:12px;color:#64748b;margin:0;">
+                © {{currentYear}} Lab Management.
+                All rights reserved.
+              </p>
+
+              <p style="font-size:11px;color:#94a3b8;margin:8px 0 0;">
+                Secure Healthcare Management Platform
+              </p>
+
+            </td>
+          </tr>
+
+        </table>
+
+      </td>
+    </tr>
+  </table>
+
+</body>
+</html>

@@ -1,4 +1,6 @@
+import BrandLogo from "@/components/brand-logo";
+
 
 export default function HomePage() {
-  return <p className="flex justify-center items-center h-full text-2xl">Inspire EMR</p>;
+  return <div className="m-2"><BrandLogo /></div>;
 }
