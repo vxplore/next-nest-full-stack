@@ -1,5 +1,6 @@
 "use client";
 
+import { Button, Group, Select, TextInput } from "@mantine/core";
 import { IconSearch } from "@tabler/icons-react";
 import type { PatientSortBy, PatientStatus } from "./types";
 
@@ -55,108 +56,90 @@ export default function PatientsToolbar({
         : { ascending: "Oldest first", descending: "Newest first" };
 
   return (
-    <div className="flex flex-col gap-3 lg:flex-row lg:flex-wrap lg:items-end lg:justify-between">
-      <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
-        <label className="relative w-full sm:w-65">
-          <span className="sr-only">
-            Search patients by name, contact details, or address
-          </span>
-          <IconSearch
-            className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted"
-            stroke={1.75}
-          />
-          <input
-            type="search"
-            value={search}
-            onChange={(event) => onSearchChange(event.target.value)}
-            placeholder="Name, phone, email, city or ZIP"
-            className="h-9 w-full rounded-md border border-border bg-surface pl-9 pr-3 text-xs text-ink placeholder:text-subtle focus:border-portal-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-link"
-          />
-        </label>
+    <Group justify="space-between" align="flex-end" wrap="wrap" gap="sm">
+      <Group gap="xs" wrap="wrap">
+        <TextInput
+          aria-label="Search patients by name, contact details, or address"
+          leftSection={<IconSearch size={15} stroke={1.75} />}
+          value={search}
+          onChange={(e) => onSearchChange(e.currentTarget.value)}
+          placeholder="Name, phone, email, city or ZIP"
+          w={{ base: "100%", sm: 260 }}
+          size="sm"
+        />
 
-        <select
+        <Select
           aria-label="Filter by patient status"
           value={status}
-          onChange={(event) =>
-            onStatusChange(event.target.value as PatientStatus | "")
-          }
-          className="h-9 flex-1 rounded-md border border-border bg-surface px-3 text-xs font-medium text-copy sm:flex-initial"
-        >
-          <option value="">Status: All</option>
-          {statuses.map((item) => (
-            <option key={item.value} value={item.value}>
-              Status: {item.label}
-            </option>
-          ))}
-        </select>
+          onChange={(val) => onStatusChange((val ?? "") as PatientStatus | "")}
+          data={[
+            { value: "", label: "Status: All" },
+            ...statuses.map((s) => ({
+              value: s.value,
+              label: `Status: ${s.label}`,
+            })),
+          ]}
+          size="sm"
+          w={150}
+        />
 
-        <select
+        <Select
           aria-label="Filter by gender"
           value={gender}
-          onChange={(event) => onGenderChange(event.target.value)}
-          className="h-9 flex-1 rounded-md border border-border bg-surface px-3 text-xs font-medium text-copy sm:flex-initial"
-        >
-          <option value="">Gender: Any</option>
-          {genders.map((item) => (
-            <option key={item} value={item}>
-              Gender: {item}
-            </option>
-          ))}
-        </select>
+          onChange={(val) => onGenderChange(val ?? "")}
+          data={[
+            { value: "", label: "Gender: Any" },
+            ...genders.map((g) => ({ value: g, label: `Gender: ${g}` })),
+          ]}
+          size="sm"
+          w={150}
+        />
 
-        <select
+        <Select
           aria-label="Filter by state"
           value={state}
-          onChange={(event) => onStateChange(event.target.value)}
-          className="h-9 flex-1 rounded-md border border-border bg-surface px-3 text-xs font-medium text-copy sm:flex-initial"
-        >
-          <option value="">State: Any</option>
-          {states.map((item) => (
-            <option key={item} value={item}>
-              State: {item}
-            </option>
-          ))}
-        </select>
+          onChange={(val) => onStateChange(val ?? "")}
+          data={[
+            { value: "", label: "State: Any" },
+            ...states.map((s) => ({ value: s, label: `State: ${s}` })),
+          ]}
+          size="sm"
+          w={140}
+        />
 
         {hasFilters && (
-          <button
-            type="button"
-            onClick={onClearFilters}
-            className="h-9 px-1 text-xs font-medium text-link hover:underline"
-          >
-            Clear filters
-          </button>
+          <Button variant="subtle" size="sm" onClick={onClearFilters}>
+            Clear
+          </Button>
         )}
-      </div>
+      </Group>
 
-      <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
-        <label className="inline-flex items-center gap-1.5">
-          <span>Sort by</span>
-          <select
-            aria-label="Sort patients by"
-            value={sortBy}
-            onChange={(event) =>
-              onSortByChange(event.target.value as PatientSortBy)
-            }
-            className="h-9 rounded-md border border-border bg-surface px-2.5 font-medium text-copy"
-          >
-            <option value="createdAt">Date added</option>
-            <option value="name">Name</option>
-            <option value="dob">Date of birth</option>
-          </select>
-        </label>
-        <select
-          aria-label="Sort direction"
+      <Group gap="xs">
+        <Select
+          aria-label="Sort by"
+          value={sortBy}
+          onChange={(val) => onSortByChange((val ?? "createdAt") as PatientSortBy)}
+          data={[
+            { value: "createdAt", label: "Sort: Date added" },
+            { value: "name", label: "Sort: Name" },
+            { value: "dob", label: "Sort: Date of birth" },
+          ]}
+          size="sm"
+          w={170}
+        />
+
+        <Select
+          aria-label="Sort order"
           value={sortOrder}
-          onChange={(event) =>
-            onSortOrderChange(event.target.value as "asc" | "desc")
-          }
-          className="h-9 rounded-md border border-border bg-surface px-2.5 font-medium text-copy"
-        >
-          <option value="desc">{sortDirectionLabels.descending}</option>
-          <option value="asc">{sortDirectionLabels.ascending}</option>
-        </select>
-      </div>
-    </div>
+          onChange={(val) => onSortOrderChange((val ?? "desc") as "asc" | "desc")}
+          data={[
+            { value: "desc", label: sortDirectionLabels.descending },
+            { value: "asc", label: sortDirectionLabels.ascending },
+          ]}
+          size="sm"
+          w={160}
+        />
+      </Group>
+    </Group>
   );
 }

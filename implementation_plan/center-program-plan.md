@@ -53,7 +53,11 @@ Defines the one-time charge or the subscription's initial charge. The actual cha
 | 1   | `enr00001` | `acc00001`          | `org00001`       | `ctr00001` | `pat00001`  | `cpv00001`                      | `opt00001`         | 2027-01-10T10:00:00Z | 2027-01-10T10:00:00Z | `ACTIVE` |
 | 2   | `enr00002` | `acc00001`          | `org00001`       | `ctr00001` | `pat00002`  | `cpv00001`                      | `opt00003`         | 2027-01-10T10:00:00Z | 2027-01-10T10:00:00Z | `ACTIVE` |
 
-Records the patient, accepted version, and selected option. The option must belong to the selected version and center.
+Records the patient, selected plan version, and, once chosen, the billing option. The option must belong to the selected version and center. The examples show accepted active enrollments; a proposed `PENDING` enrollment may instead have a null billing option, `accepted_at`, and `starts_at` while the patient completes onboarding. It is not proof of acceptance, payment or activation. See `patient_program_enrollment` in [the database schema plan](../DATABASE_SCHEMA_PLAN.md) for scope and pending decisions.
+
+For onboarding before a treatment case exists, create a `patient_form_invitation` for the pending enrollment, preserve its assigned published versions in `form_snapshot`, and deliver its link. Create an enrollment-scoped `form_submission` only when the patient submits a form; signed agreements create consent evidence. Drafts and resend access remain open design decisions. These links are proposed, not existing enrollment or invitation functionality. Resolve a valid clinic plan version first; a program name alone is not a plan selection. Do not create a treatment case solely to send forms.
+
+The proposed `treatment_case.enrollment_uid` links a later clinical request to the enrollment, with the same patient, center and underlying program version. One enrollment may have multiple cases; case review and enrollment/billing statuses remain independent. Standalone cases without enrollment are permitted only if the approved clinic workflow allows them. Define case creation and refill triggers before implementation.
 
 ## `enrollment_charge` — proposed
 
@@ -211,6 +215,6 @@ Illustrates a product activity view backed by the planned audit event, not neces
 - Validate `purpose_uid` against the record type and tenant scope selected by `purpose`; a polymorphic UID cannot use one ordinary foreign key for multiple target tables. Decide how to enforce referential integrity and allocate payments covering multiple charges before implementation.
 - Define recurring renewals, pause, cancellation, month-end dates, time zones, proration, taxes, discounts, and price-change notices before automation. Storefront visibility is separate from eligibility, enrollment, and payment.
 - Keep patient prices separate from pharmacy costs. Use fixed-precision amounts and currency; decide how patient-specific terms are recorded.
-- Define the proposed treatment-case and enrollment relationship and secure paperwork invitation flow separately. An invitation alone must not grant full patient-record access.
+- Define clinical case creation triggers and the secure paperwork invitation flow before implementation. An invitation alone must not grant full patient-record access.
 - The prototype's estimated pharmacy cost and margin are calculated views based on stated assumptions, not patient prices. Active-patient, sales, refill, and dose-step counts require defined query and status rules.
 - Define product approval evidence, availability and waitlist notification settings, content review, medication routing, lab rules, and reminders before implementation. Reuse shared pharmacy, form, lab, notification, and audit structures rather than duplicating them.
