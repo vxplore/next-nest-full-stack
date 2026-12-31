@@ -446,7 +446,7 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 
 **Rules:** The tenant UIDs identify the owning center and its parents. This is a center-specific clinical record, not the platform login account. The same person can have separate records at different centers; matching contact details alone never links or merges them.
 
-**Language:** `language` is the patient's preferred language for this center, stored as a language code. A missing value is unknown. The current patient creation API accepts `en` and `es` but does not yet persist the selection; this column is planned, not present in Prisma. A separate platform-wide portal language preference, if needed, requires its own design. Recording a preference does not by itself translate forms or send invitations.
+**Language:** `language` is the patient's preferred language for this center, stored as a language code. A missing value is unknown. The current patient creation service writes the selected `en` or `es` value to `patient.language`. A separate platform-wide portal language preference, if needed, requires its own design. Recording a preference does not by itself translate forms or send invitations.
 
 ### patient_address
 
@@ -772,7 +772,7 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 
 ### patient_program_enrollment — proposed
 
-**Usage:** Records a patient's enrollment in a center's program plan, including the accepted plan version and selected billing option. See [center program plans and billing](implementation_plan/center-program-plan.md) for the related proposed billing options and enrollment flow.
+**Usage:** Records a patient's program-plan enrollment and its commercial lifecycle, including the selected plan version, billing option and acceptance. See [center program plans and billing](implementation_plan/center-program-plan.md) for the related proposed billing options and enrollment flow.
 
 | Column                          | Example value     |
 | ------------------------------- | ----------------- |
@@ -783,10 +783,10 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | center_uid                      | C01               |
 | patient_uid                     | P01               |
 | center_program_plan_version_uid | CPPLANVER01       |
-| billing_option_uid              | OPT01             |
-| accepted_at                     | 2027-01-10T10:00Z |
-| starts_at                       | 2027-01-10T10:00Z |
-| status                          | ACTIVE            |
+| billing_option_uid?             | —                 |
+| accepted_at?                    | —                 |
+| starts_at?                      | —                 |
+| status                          | PENDING           |
 | created_by                      | —                 |
 | created_by_user_type            | —                 |
 | updated_by?                     | —                 |
@@ -794,9 +794,11 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 | created_at                      | 2027-01-10T10:00Z |
 | updated_at                      | 2027-01-10T10:00Z |
 
-**Rules:** `uid` is unique and eight characters. Tenant UIDs must identify the same center and its parent organization and account. `patient_uid` references `patient.uid`, and `center_program_plan_version_uid` references `center_program_plan_version.uid`; the patient and plan version must belong to the same center scope. `billing_option_uid` references the proposed `center_program_plan_billing_option.uid` and must belong to the selected plan version and center. Enforce matching relationships with foreign keys and database constraints where possible, and validate authorization and tenant scope in the backend. Preserve the accepted plan version and billing option for history; later plan changes must not silently rewrite accepted terms. Record timestamps in UTC.
+**Rules:** `uid` is unique and eight characters. Tenant UIDs must identify the same center and its parent organization and account. `patient_uid` references `patient.uid`, and `center_program_plan_version_uid` references `center_program_plan_version.uid`; the patient and plan version must belong to the same center scope. When selected, `billing_option_uid` references the proposed `center_program_plan_billing_option.uid` and must belong to the selected plan version and center. A `PENDING` record may exist before the patient selects a billing option or accepts terms; leave `accepted_at` and `starts_at` null until those events occur. It can anchor onboarding form requests but is not an active enrollment, accepted agreement, payment or clinical approval. Enforce matching relationships with foreign keys and database constraints where possible, and validate authorization and tenant scope in the backend. Preserve the accepted plan version and billing option for history; later plan changes must not silently rewrite accepted terms. Record timestamps in UTC.
 
-**Pending:** Define permitted statuses and transitions, acceptance evidence and actor, enrollment start and completion, duplicate or overlapping enrollments, and the relationship to `treatment_case`. Determine whether drafts or clinic-initiated requests need a separate pre-acceptance state or record. Signing agreements, payment, clinical approval and activation may have different prerequisites; do not infer one from another. Reconcile the billing option design with the billing fields currently shown on `center_program_plan_version`, and define renewal, cancellation, pause and price-change rules. This table and the billing option are proposed, not implemented Prisma models or migrations.
+**Clinical relationship:** An enrollment can exist before clinical review and can be associated with multiple clinical cases over time. `treatment_case.enrollment_uid` links each related case to the enrollment; it is not necessary to create a case to enroll or send onboarding paperwork. Enrollment status is separate from the case's clinical status and decisions. Preserve the relationship and accepted terms even when a case is closed or declined. The circumstances requiring a new case, including refill workflows, remain to be decided.
+
+**Pending:** Define permitted statuses and transitions beyond the proposed `PENDING`, acceptance evidence and actor, enrollment start and completion, duplicate or overlapping enrollments, and the clinical case creation triggers. Signing agreements, payment, clinical approval and activation may have different prerequisites; do not infer one from another. Reconcile the billing option design with the billing fields currently shown on `center_program_plan_version`, and define renewal, cancellation, pause and price-change rules. This table and the billing option are proposed, not implemented Prisma models or migrations.
 
 ### center_pricing_policy — proposed
 
@@ -898,7 +900,7 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 
 **Conditions and safety:** Validate stable keys, input types, option values, layout, supported JSON schema version, operators, dependency references and cycles before publishing. Support conditions based on answers and approved patient facts such as age or gender, with explicit behavior for missing or declined values. Do not infer clinical facts from gender. Evaluate visibility and required rules on both the client and server, and define what happens to answers when questions become hidden. Clinical screening is separate from visibility logic and requires approved rules and review; avoid executable code in JSON.
 
-**Current implementation gap:** Prisma uses `form_version.schema_snapshot` and JSON `form_submission.answers`; the planned `schema_json` and `answers_json` names are not the current Prisma field names. Prisma also directly links a form version to an optional program version, while the proposed `program_form_assignment_rule` provides connections at three levels. Reconcile and migrate the direct link before making `program_form_assignment_rule` authoritative; do not maintain competing sources of truth. Center ownership and authorization for form versions require further implementation review.
+**Current implementation gap:** Prisma uses `form_version.schema_snapshot` rather than the planned `schema_json`; `form_submission.answers` remains the planned answer field. Prisma also directly links a form version to an optional program version, while `program_form_assignment_rule` provides connections at three levels. Reconcile the direct link and rule behavior before declaring one authoritative; do not maintain competing sources of truth. Center ownership and authorization for form versions require further implementation review.
 
 ### form_translation
 
@@ -971,21 +973,21 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 
 **Form ownership:** `form.owner_type` is `PLATFORM`, `ORGANIZATION` or `CENTER`. A platform form has no tenant UIDs; an organization form requires its account and organization UIDs and has no center UID; a center form requires all three matching tenant UIDs. A requirement may use only a published form version eligible for its scope. A shared program cannot require a center-private form; a center cannot use another center's or organization's private form. A null tenant UID never grants access. Confirm how shared versions are published and made available through `center_form_version`.
 
-**Resolution and history:** Program, center product and selected plan version requirements are additive by default; a lower level must not silently remove a required program form. Define explicit approval and replacement rules before allowing overrides. Record the applicable requirement and exact form version on `case_form_request`; an invitation or requirement is not consent evidence. Preserve historical assignments and submissions. For a configuration change, close the prior effective period and create a new requirement row; do not rewrite history. `effective_to`, when present, must follow `effective_from`. Prevent overlapping duplicate requirements for the same parent, form version, purpose and trigger, including concurrent writes; allow non-overlapping historical periods. Define how to deduplicate consent across levels without relying on form name.
+**Resolution and history:** Program, center product and selected plan version requirements are additive by default; a lower level must not silently remove a required program form. Define explicit approval and replacement rules before allowing overrides. Record the applicable requirement and exact form version on `form_submission`; an invitation or requirement is not consent evidence. Preserve historical assignments and submissions. For a configuration change, close the prior effective period and create a new requirement row; do not rewrite history. `effective_to`, when present, must follow `effective_from`. Prevent overlapping duplicate requirements for the same parent, form version, purpose and trigger, including concurrent writes; allow non-overlapping historical periods. Define how to deduplicate consent across levels without relying on form name.
 
-**Pending:** Define valid purposes and triggers, recurring check-in and consent-expiry rules, and whether an existing patient's future check-ins use the enrollment-time requirement or a later approved version. `program_form_assignment_rule` is a proposal; it is not yet in Prisma. Reconcile the old planned `program_form_requirement` and current `form_version.program_version_uid` with this model during implementation.
+**Pending:** Define valid purposes and triggers, recurring check-in and consent-expiry rules, and whether an existing patient's future check-ins use the enrollment-time requirement or a later approved version. `program_form_assignment_rule` exists in Prisma; reconcile its fields and behavior with this plan, the old planned `program_form_requirement`, and `form_version.program_version_uid` during implementation.
 
 **Enrollment agreements — proposed:** The forms system manages the full agreement text and its published versions. At enrollment, resolve applicable program, center product and selected plan version rules for intake and agreements, including each rule's required or optional status. Show each agreement separately with its full text and individual choice; a single signature may cover the explicitly accepted versions. Privacy notices, authorizations, treatment consents and membership agreements can have different meanings and policies even when represented as forms. `CONSENT` is an existing form category; decide whether other agreement categories are needed instead of assuming every agreement is clinical consent.
 
-Create an assignment for each resolved agreement version and preserve its requirement, tenant, patient, selected plan version, locale and exact content shown. The current planned `case_form_request` requires a case. If agreements must be completed before a case exists, design an enrollment-scoped request or change the request model to support an enrollment or case with explicit parent and tenant constraints; do not invent a case solely to satisfy the relationship. `patient_program_enrollment` is proposed in `implementation_plan/center-program-plan.md`, not an implemented enrollment model.
+Create a `form_submission` assignment for each resolved agreement version and preserve its requirement, tenant, patient, selected plan version, locale and exact content shown. Enrollment-scoped assignments use a pending `patient_program_enrollment` and do not require a treatment case. Case-scoped assignments use a treatment case. These links are proposed; do not create a case solely to satisfy a form relationship.
 
 Draft choices and a saved signature draft are not signed consent. On final submission, revalidate the assigned versions, individual choices, required items, signer and signature, then atomically record one signing event and one evidence row per accepted agreement. The patient must see which agreements the signature covers. A declined optional agreement is not accepted evidence; define how to record a decline and what happens when a required agreement is declined. Preserve the signed versions and evidence even if the form or rule later changes.
 
 The prototype's 12-month duration is an example, not a universal expiry rule. Decide validity, renewal, reuse, withdrawal, re-consent, signer identity and guardian authority separately for each agreement and applicable context. Enrollment activation, payment and clinical work may have different prerequisites; define those transitions rather than assuming signing alone activates an enrollment. Legal and clinical owners should approve the content and signing policy.
 
-### treatment_case
+### treatment_case — proposed
 
-**Usage:** Tracks one patient treatment request at a center for a program version; forms, screening, provider review, charges and orders link to the case.
+**Usage:** Tracks one patient clinical treatment request at a center. Screening, provider review, clinical decisions, prescriptions, labs and applicable charges and orders link to this case. This is separate from the patient's program enrollment and its payment or subscription lifecycle.
 
 | Column                | Example value     |
 | --------------------- | ----------------- |
@@ -995,6 +997,7 @@ The prototype's 12-month duration is an example, not a universal expiry rule. De
 | organization_uid      | ORG01             |
 | center_uid            | C01               |
 | patient_uid           | P01               |
+| enrollment_uid?       | ENRL0001          |
 | program_version_uid   | PRV01             |
 | source                | clinic            |
 | status                | intake_pending    |
@@ -1005,38 +1008,15 @@ The prototype's 12-month duration is an example, not a universal expiry rule. De
 | updated_by_user_type? | —                 |
 | created_at            | 2026-12-12T00:00Z |
 
-### case_form_request
+**Rules:** `enrollment_uid`, when present, references `patient_program_enrollment.uid`; the case and enrollment must identify the same patient, center, organization and account. The case's `program_version_uid` must match the underlying program version of the enrollment's selected center plan version. Enforce these relationships in the database where possible and validate them in the backend. Multiple cases may reference one enrollment, with their own clinical statuses and history; no assumption is made that every refill creates a new case. A null enrollment allows a standalone clinic case only where the approved workflow permits it. Confirm which workflows require enrollment before imposing a non-null constraint. A case status or provider decision must not automatically change enrollment, billing or payment status.
 
-**Usage:** Tracks one form version requested for a patient's treatment case and whether that form has been completed.
-
-| Column                            | Example value     |
-| --------------------------------- | ----------------- |
-| id                                | 1                 |
-| uid                               | FR01              |
-| central_account_uid               | CA01              |
-| organization_uid                  | ORG01             |
-| center_uid                        | C01               |
-| case_uid                          | CASE01            |
-| patient_uid                       | P01               |
-| program_form_assignment_rule_uid? | FREQ0001          |
-| center_form_version_uid           | FM01              |
-| form_version_uid                  | FV01              |
-| due_at?                           | —                 |
-| assigned_at                       | —                 |
-| state                             | submitted         |
-| created_by                        | -                 |
-| created_by_user_type              | system            |
-| updated_by?                       | —                 |
-| updated_by_user_type?             | —                 |
-| created_at                        | 2026-12-12T00:00Z |
-
-**Rules:** When present, `program_form_assignment_rule_uid` references `program_form_assignment_rule.uid` and must match the selected form version and applicable program, center, plan and patient scope at assignment. Preserve the resolved form version and rule for history. A request without a rule may be created only through an authorized ad hoc workflow.
+**Why separate:** Combining the records would conflate an ongoing enrollment with potentially repeated clinical requests, and the current plan already attaches clinical decisions, provider assignments, labs, prescriptions, orders and case-specific charges to `case_uid`. The shared patient and tenant fields enforce scope and are not copied commercial or clinical status. Do not copy accepted plan, billing option or payment details into each case; resolve those through the linked enrollment, preserving the version used for each event where required. Both tables and their linkage remain planned, not implemented Prisma models or migrations.
 
 ### patient_form_invitation — proposed
 
-**Usage:** Stores an expiring, revocable invitation that lets a patient access assigned intake, consent or agreement forms; linked form requests identify the forms.
+**Usage:** Stores an expiring, revocable invitation that lets a patient access intake, consent or agreement forms assigned through directly linked `form_submission` records.
 
-**Rules:** This invitation is for assigned form requests, not a general patient portal account link. Verify its intended patient and center scope, apply the required identity checks, and do not treat possession of the invitation as consent or as access to all patient records.
+**Rules:** This invitation covers its linked submissions, not general portal access. Verify the intended patient and center, apply the required identity checks, and do not treat possession of the invitation as consent or access to all records. Store only a high-entropy token's hash. Define a single-use token exchange for an expiring, revocable, patient- and invitation-scoped session or grant so the patient can save and resume without reusing a consumed token; recheck current invitation, patient, tenant and submission access on every request. Define grant expiry, verification, recovery, resume and revocation before implementation. A resend rotates the token and generation, invalidates old unconsumed links and stale queued messages, and preserves submissions and answers; decide whether existing grants are revoked. Email and WhatsApp use separate notifications, not duplicate assignments. Delivery is not form completion.
 
 | Column                | Example value     |
 | --------------------- | ----------------- |
@@ -1047,7 +1027,9 @@ The prototype's 12-month duration is an example, not a universal expiry rule. De
 | center_uid            | C01               |
 | patient_uid           | P01               |
 | token_hash            | hash-example      |
+| token_generation      | 1                 |
 | expires_at            | 2026-12-12T18:00Z |
+| consumed_at?          | —                 |
 | revoked_at?           | —                 |
 | state                 | sent              |
 | created_by            | -                 |
@@ -1056,53 +1038,39 @@ The prototype's 12-month duration is an example, not a universal expiry rule. De
 | updated_by_user_type? | —                 |
 | created_at            | 2026-12-12T00:00Z |
 
-### patient_form_invitation_request — proposed
-
-**Usage:** Links one invitation to one requested form; multiple rows let an invitation cover several forms.
-
-| Column                | Example value     |
-| --------------------- | ----------------- |
-| id                    | 1                 |
-| uid                   | J000000025        |
-| central_account_uid   | CA01              |
-| organization_uid      | ORG01             |
-| center_uid            | C01               |
-| invitation_uid        | INV01             |
-| form_request_uid      | FR01              |
-| created_by            | -                 |
-| created_by_user_type  | system            |
-| updated_by?           | —                 |
-| updated_by_user_type? | —                 |
-| created_at            | 2026-12-12T00:00Z |
-
-**Rules:** `invitation_uid` references `patient_form_invitation.uid`; `form_request_uid` references the assigned request. The invitation and request must match the patient and tenant scope. Prevent duplicate links. Enrollment-scoped requests require the separate design described above.
-
 ### form_submission
 
-**Usage:** Stores a patient’s draft or submitted answers.
+**Usage:** Records one assigned patient form, its exact version, progress and draft or submitted answers. An invitation may link multiple submissions directly; a separate request or invitation junction table is not required.
 
-| Column                | Example value     |
-| --------------------- | ----------------- |
-| id                    | 1                 |
-| uid                   | SUB01             |
-| central_account_uid   | CA01              |
-| organization_uid      | ORG01             |
-| center_uid            | C01               |
-| form_request_uid      | FR01              |
-| patient_uid           | P01               |
-| form_version_uid      | FV01              |
-| locale                | en                |
-| answers_json          | {answers:[...]}   |
-| state                 | submitted         |
-| started_at            | —                 |
-| submitted_at?         | —                 |
-| created_by            | -                 |
-| created_by_user_type  | system            |
-| updated_by?           | —                 |
-| updated_by_user_type? | —                 |
-| created_at            | 2026-12-12T00:00Z |
+| Column                            | Example value     |
+| --------------------------------- | ----------------- |
+| id                                | 1                 |
+| uid                               | SUB01             |
+| central_account_uid               | CA01              |
+| organization_uid                  | ORG01             |
+| center_uid                        | C01               |
+| patient_uid                       | P01               |
+| patient_form_invitation_uid?      | INV01             |
+| enrollment_uid?                   | ENRL0001          |
+| case_uid?                         | —                 |
+| program_form_assignment_rule_uid? | FREQ0001          |
+| form_uid                          | F01               |
+| form_version_uid                  | FV01              |
+| locale                            | en                |
+| answers                           | {answers:[...]}   |
+| status                            | SENT              |
+| assigned_at?                      | —                 |
+| due_at?                           | —                 |
+| submitted_at?                     | —                 |
+| created_by                        | -                 |
+| created_by_user_type              | system            |
+| updated_by?                       | —                 |
+| updated_by_user_type?             | —                 |
+| created_at                        | 2026-12-12T00:00Z |
 
-**Rules:** Store answers in `answers_json`, keyed by stable question keys from the referenced `form_version`. Record the language shown and validate answers, question visibility and required fields against that exact version. Preserve submitted answers and use an auditable amendment or new submission for corrections. Current Prisma uses `form_submission.answers` JSON rather than the planned `answers_json` name; reconcile the names and submission workflow before implementation.
+**Rules:** When present, `patient_form_invitation_uid` references `patient_form_invitation.uid` and must match the patient and tenant. One submission belongs to at most one invitation, while an invitation may contain multiple submissions. A submission without an invitation requires a separately authorized access workflow. `enrollment_uid` and `case_uid` reference their respective UIDs and must not both be set; enrollment onboarding requires the enrollment reference, while a clinical assignment uses the case reference. Both may be null for an authorized standalone assignment or existing records. Enforce the parent check and tenant/patient consistency with database constraints where possible and backend authorization. The assigned version must belong to `form_uid`; the optional `program_form_assignment_rule_uid` must match the exact version and applicable program, center, plan and patient scope. Preserve the resolved rule, required/optional meaning, form version and displayed content; define a snapshot or explicit links if multiple applicable rules resolve to one form before deduplicating. Record assignment and due time where needed. Prevent duplicate assignments for the same intended occurrence transactionally while permitting recurring forms and authorized amendments; define occurrence and revision rules before implementation.
+
+Store answers in `answers`, keyed by stable question keys from the referenced `form_version`. Record the language shown and validate answers, question visibility and required fields against that exact version. Preserve submitted answers and use an auditable amendment or new submission for corrections. A later case does not reparent or duplicate the enrollment submission; link applicable evidence explicitly. Current Prisma already has `form_submission` with `form_uid`, `form_version_uid`, `answers` and `status`; the invitation, enrollment, case, rule and assignment/due relationships above are proposed and require migration and reconciliation of existing submissions. Do not infer patient completion from `SENT` or invitation delivery.
 
 ### agreement_signing_event — proposed
 
@@ -1152,7 +1120,27 @@ The prototype's 12-month duration is an example, not a universal expiry rule. De
 
 **Rules:** Each row represents one accepted agreement version and references its `form_submission`, its exact `form_version` through `consent_version_uid`, and the shared `agreement_signing_event`. The submission's patient, version and tenant scope must match the evidence and signing event; enforce matching relationships in the database where possible and validate them in the backend. The signer and signed time come from the signing event. Prevent duplicate evidence for the same submission and signing event, and preserve the displayed language and exact versioned content. Signature or agreement artifacts must be accessible only to authorized users.
 
-For example, three separately accepted agreements produce three submissions and three evidence rows pointing to one signing event. An unchecked, declined or draft agreement produces no accepted evidence. Link each evidence row to the relevant enrollment or case through an explicit scoped relationship; `case_consent_link` covers cases, while enrollment linkage and reuse across cases require a separate design. `effective_from`, `effective_to` and withdrawal behavior are agreement-specific policies; record changes without rewriting the original acceptance. The evidence record, signing event and enrollment linkage are proposals, not existing Prisma functionality.
+For example, three separately accepted agreements produce three submissions and three evidence rows pointing to one signing event. An unchecked, declined or draft agreement produces no accepted evidence. The submission identifies the originating enrollment or case; use `enrollment_consent_link` or `case_consent_link` for explicit reuse or applicability. `effective_from`, `effective_to` and withdrawal behavior are agreement-specific policies; record changes without rewriting the original acceptance. The evidence record, signing event and enrollment linkage are proposals, not existing Prisma functionality.
+
+### enrollment_consent_link — proposed
+
+**Usage:** Connects accepted consent evidence to a patient's program enrollment without requiring a treatment case.
+
+| Column               | Example value     |
+| -------------------- | ----------------- |
+| id                   | 1                 |
+| uid                  | ECL00001          |
+| central_account_uid  | CA01              |
+| organization_uid     | ORG01             |
+| center_uid           | C01               |
+| enrollment_uid       | ENRL0001          |
+| consent_evidence_uid | CON01             |
+| purpose              | treatment         |
+| created_by           | —                 |
+| created_by_user_type | —                 |
+| created_at           | 2026-12-12T00:00Z |
+
+**Rules:** The enrollment and evidence reference their respective UID columns and must match the patient and tenant. Prevent duplicate links for the same enrollment, evidence and purpose. Create a link only for accepted evidence; an invitation, draft or declined agreement does not qualify. Validate applicability, expiry, withdrawal and reuse policy before linking evidence to another enrollment or case. A later case can reference applicable evidence through `case_consent_link` without changing the original request or submission.
 
 ### case_consent_link
 
@@ -1173,6 +1161,8 @@ For example, three separately accepted agreements produce three submissions and 
 | updated_by?           | —                 |
 | updated_by_user_type? | —                 |
 | created_at            | 2026-12-12T00:00Z |
+
+**Rules:** The case and consent evidence must identify the same patient and tenant. Validate purpose, authorization, applicability, expiry, withdrawal and reuse before linking; prevent duplicate links for the same case, evidence and purpose. Enrollment-origin evidence may be linked to a related case without moving its original submission. A link does not create or modify consent evidence.
 
 ### screening_rule_version
 

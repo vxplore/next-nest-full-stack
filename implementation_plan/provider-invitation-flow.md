@@ -4,13 +4,13 @@
 - Provider invitation and notification creation code exists; the complete acceptance and delivery workflow below remains a proposed design.
 - The invitation is platform-scoped. Tenant UIDs and `engagement_uid` are `NULL`.
 - Use numeric `id` primary keys and unique eight-character UIDs for relationships.
-- The provider network is the overall network; each provider group is a separate `provider_group` entity within it. The group tables and invitation group reference remain proposed.
+- The provider network is the overall network; each provider group is a separate `provider_group` entity within it. Prisma includes an invitation group reference, but group membership remains proposed. The current invitation form submission is commented out, and the invitation API does not yet accept the group selection.
 
 ## Flow and schema coverage
 
 1. The super admin sends a platform invitation, optionally selecting a provider group.
 2. The provider opens the link, chooses to accept, and completes the required recipient verification. Successful acceptance consumes the invitation and links or creates the provider account.
-3. The provider authenticates and starts a provider session, then completes account setup: profile, state licenses, qualifications, specialties, and supporting documents as required.
+3. The provider authenticates and starts a provider session, then completes account setup: profile, state licenses, qualifications, specialties, and supporting documents as required. If the acceptance verification satisfies the approved authentication policy, the same verification may establish the session immediately after acceptance.
 4. An authorized admin reviews the submitted credentials. Clinic connection and permission to work on cases are separate later steps.
 
 The [database schema plan](../DATABASE_SCHEMA_PLAN.md) contains `provider_invitation`, `provider`, `provider_auth_identity`, `provider_otp_challenge`, `provider_session`, `provider_license`, `document`, `provider_document`, `provider_credential_verification`, `provider_qualification`, `provider_specialty`, and their related master tables. It also describes optional group membership and clinic engagement. Several of these tables or fields are proposed, and their presence in the plan does not establish that the onboarding workflow is implemented.
@@ -63,7 +63,7 @@ The plan does not yet define a complete pre-account verification challenge: `pro
 
 ## 2. Accept invitation
 
-The provider opens the link and chooses **Accept invitation**. This begins acceptance; the invitation becomes `ACCEPTED` only after the required recipient verification and identity matching succeed. Authentication for the onboarding session follows successful acceptance.
+The provider opens the link and chooses **Accept invitation**. This begins acceptance; the invitation becomes `ACCEPTED` only after the required recipient verification and identity matching succeed. Acceptance and authentication are separate outcomes, although a verification that satisfies the approved authentication policy can also authenticate the provider and establish an onboarding session immediately after acceptance.
 
 | Table                       | Example after acceptance                                    | Action                                                   |
 | --------------------------- | ----------------------------------------------------------- | -------------------------------------------------------- |
@@ -75,6 +75,7 @@ The provider opens the link and chooses **Accept invitation**. This begins accep
 
 - Validate recipient identity, invitation scope, status, token and expiry before acceptance. Choose and specify a pre-account verification mechanism; the existing planned OTP challenge requires an auth identity.
 - Create or link the provider and permitted login identity under the approved matching policy. Do not silently merge conflicting accounts or use an unverified destination as a verified login.
+- Atomically consume the pending invitation, link its `provider_uid`, and create or link the provider and verified identity as appropriate. Handle concurrent acceptance so the invitation is consumed only once.
 - If `provider_group_uid` is `NULL`, do not create a membership or modify a group.
 - For a selected group, recheck its active status and atomically consume the invitation and create or reuse membership.
 - Prevent duplicate memberships and concurrent acceptance; preserve membership history.
@@ -100,7 +101,7 @@ The provider opens the link and chooses **Accept invitation**. This begins accep
 | `provider_session`       | `pses0001` | provider `prov0001`; onboarding session; no clinic selection  |
 | `provider`               | `prov0001` | profile for Alicia Moreno; status `PENDING_VERIFICATION`      |
 
-- Authenticate with the approved login method after acceptance. An OTP is optional until the authentication policy is decided; never store raw codes or session tokens.
+- Authenticate with the approved login method. If acceptance verification meets that policy, it may be reused to create a session immediately; otherwise, require a separate login. Future visits require authentication under the normal login policy. An OTP is optional until the authentication policy is decided; never store raw codes or session tokens.
 - The provider session supports onboarding before clinic connection. Limit access to the provider's own onboarding data and require appropriate authorization for every request.
 - Prefill permitted invitation details after the required checks; the provider can correct them and submit validated profile information. Keep the inviter's original snapshot unchanged.
 - Define required profile fields, contact verification, authentication methods, session expiry, recovery, and onboarding progress and completion before implementation.
@@ -141,6 +142,7 @@ The provider opens the link and chooses **Accept invitation**. This begins accep
 
 - Resend rotates the token and generation; old links fail and stale queued sends are cancelled where possible.
 - Revoked, expired or already consumed invitations cannot be accepted.
+- If provider rejection is supported, propose a `REJECTED` status and `rejected_at` on `provider_invitation`; define verification and concurrency rules for rejection. The shared `InvitationStatus` enum also applies to organization invitations and must be reviewed before changing it. A separate event table is optional if a full invitation action history is required.
 - Decide identity matching, recovery, invitation timing, expiry, rate limits, retries and audit retention.
 - Confirm supported delivery providers, channel consent, templates and credential-review requirements.
 - Confirm pre-account verification, onboarding progress storage, required profile fields and document types, review outcomes, and account setup completion criteria.
