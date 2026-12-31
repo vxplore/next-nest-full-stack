@@ -420,6 +420,16 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 
 **Pending:** Agree on identity-proofing evidence, consent or other applicable authorization, manual review and recovery policies, link revocation and correction, shared or reassigned numbers, and legal guardian/dependent access. Secure delivery of invitations and OTPs is also required. The prototypes illustrate SMS invitations and email or SMS verification; they do not establish these linking decisions.
 
+### Form invitation authentication — proposed
+
+1. An authorized clinic creates a `patient_form_invitation` for its patient and sends a link. The link starts the workflow but does not authenticate the patient or grant access to patient data.
+2. Validate the token, status and expiry without exposing patient information. Retain the invitation context securely during sign-in. Authenticate an existing `patient_account`, or verify the contact and create an account and `patient_auth_identity` under the approved signup policy. A form-invitation OTP uses `patient_otp_challenge.patient_form_invitation_uid`; an existing logged-in account may use its existing authentication method, with any required step-up verification.
+3. Verify that the account is entitled to the invitation's center-specific `patient` record. Reuse a valid `patient_account_link`, create one only after the approved checks, or create a `patient_link_request` for clinic review. If checks fail, the records conflict, or review is pending, do not expose forms, answers or other patient information; offer an authorized recovery or review process. Do not automatically merge accounts or link records because a contact value matches.
+4. After authentication and authorization, exchange the valid invitation token atomically for an expiring, revocable, invitation-scoped access grant or session. It must bind the authenticated account, patient, center and invitation, and authorize only the forms in that invitation's `form_snapshot`. A normal `patient_session` authenticates the account; the active account link and scoped grant are separate authorization checks. Define grant persistence, expiry and revocation before implementation.
+5. Recheck account, session, link, patient, tenant, invitation, grant and form authorization on every request. Patient submission records are created only after a form is submitted. A resend creates a new invitation; define how a reauthenticated patient resumes earlier drafts or completed forms without duplicating or transferring access.
+
+Authentication, channel verification and authorization are separate. In particular, controlling an email address or phone number alone does not establish ownership of a clinic record. Decide approved proofing and recovery requirements with the business and security owners. SMS has risks such as number reassignment and SIM swaps; manually entered codes are not phishing-resistant. Evaluate stronger authentication and accessible alternatives against the system's risk and applicable assurance requirements. See [NIST SP 800-63B](https://pages.nist.gov/800-63-4/sp800-63b.html) and [NIST SP 800-63A](https://pages.nist.gov/800-63-4/sp800-63a.html); this design is not a claim of NIST compliance.
+
 ### patient
 
 **Usage:** Stores a patient's demographic and contact record within a clinic center; it does not itself grant portal access.
@@ -542,29 +552,30 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 
 **Usage:** Tracks a request to link an account to an existing center patient record when additional verification or staff review is needed.
 
-| Column                  | Example value     |
-| ----------------------- | ----------------- |
-| id                      | 1                 |
-| uid                     | PLR01             |
-| patient_account_uid     | PA01              |
-| central_account_uid     | CA01              |
-| organization_uid        | ORG01             |
-| center_uid              | C01               |
-| patient_uid             | P01               |
-| patient_invitation_uid? | PINV01            |
-| status                  | PENDING           |
-| verification_method?    | —                 |
-| review_notes?           | —                 |
-| reviewed_by?            | —                 |
-| reviewed_by_user_type?  | —                 |
-| reviewed_at?            | —                 |
-| created_by              | —                 |
-| created_by_user_type    | SYSTEM            |
-| updated_by?             | —                 |
-| updated_by_user_type?   | —                 |
-| created_at              | 2026-12-12T10:00Z |
+| Column                       | Example value     |
+| ---------------------------- | ----------------- |
+| id                           | 1                 |
+| uid                          | PLR01             |
+| patient_account_uid          | PA01              |
+| central_account_uid          | CA01              |
+| organization_uid             | ORG01             |
+| center_uid                   | C01               |
+| patient_uid                  | P01               |
+| patient_invitation_uid?      | PINV01            |
+| patient_form_invitation_uid? | INV01             |
+| status                       | PENDING           |
+| verification_method?         | —                 |
+| review_notes?                | —                 |
+| reviewed_by?                 | —                 |
+| reviewed_by_user_type?       | —                 |
+| reviewed_at?                 | —                 |
+| created_by                   | —                 |
+| created_by_user_type         | SYSTEM            |
+| updated_by?                  | —                 |
+| updated_by_user_type?        | —                 |
+| created_at                   | 2026-12-12T10:00Z |
 
-**Rules:** The account, patient and optional invitation reference their UID columns; the patient and invitation must match the same tenant and each other. Staff review is restricted to authorized users of that center. A request is not an access grant: create an active link only after the required checks succeed. Log decisions without exposing candidate center names or health data to an unverified requester. Define review evidence, expiration, duplicate-request handling and correction/appeal procedures before implementation.
+**Rules:** The account, patient and optional invitation reference their UID columns; at most one of `patient_invitation_uid` and `patient_form_invitation_uid` may be present. The patient and invitation must match the same tenant and each other. A form invitation can start a link review but does not itself grant portal access. Staff review is restricted to authorized users of that center. A request is not an access grant: create an active link only after the required checks succeed. Log decisions without exposing candidate center names or health data to an unverified requester. Define review evidence, expiration, duplicate-request handling and correction/appeal procedures before implementation.
 
 ### patient_invitation — proposed
 
@@ -973,7 +984,7 @@ Onboarding-specific data is limited by the current Prisma schema: center address
 
 **Form ownership:** `form.owner_type` is `PLATFORM`, `ORGANIZATION` or `CENTER`. A platform form has no tenant UIDs; an organization form requires its account and organization UIDs and has no center UID; a center form requires all three matching tenant UIDs. A requirement may use only a published form version eligible for its scope. A shared program cannot require a center-private form; a center cannot use another center's or organization's private form. A null tenant UID never grants access. Confirm how shared versions are published and made available through `center_form_version`.
 
-**Resolution and history:** Program, center product and selected plan version requirements are additive by default; a lower level must not silently remove a required program form. Define explicit approval and replacement rules before allowing overrides. Preserve the assigned requirement and exact form version at invitation time, and record them on `form_submission` when the patient submits; an invitation or requirement is not consent evidence. The mechanism for retaining assigned forms before submission is undecided. Preserve historical assignments and submissions. For a configuration change, close the prior effective period and create a new requirement row; do not rewrite history. `effective_to`, when present, must follow `effective_from`. Prevent overlapping duplicate requirements for the same parent, form version, purpose and trigger, including concurrent writes; allow non-overlapping historical periods. Define how to deduplicate consent across levels without relying on form name.
+**Resolution and history:** Program, center product and selected plan version requirements are additive by default; a lower level must not silently remove a required program form. Define explicit approval and replacement rules before allowing overrides. Preserve the assigned requirements and exact form versions in `patient_form_invitation.form_snapshot` at invitation time, and record applicable requirements on `form_submission` when the patient submits; an invitation or requirement is not consent evidence. Preserve historical assignments and submissions. For a configuration change, close the prior effective period and create a new requirement row; do not rewrite history. `effective_to`, when present, must follow `effective_from`. Prevent overlapping duplicate requirements for the same parent, form version, purpose and trigger, including concurrent writes; allow non-overlapping historical periods. Define how to deduplicate consent across levels without relying on form name.
 
 **Pending:** Define valid purposes and triggers, recurring check-in and consent-expiry rules, and whether an existing patient's future check-ins use the enrollment-time requirement or a later approved version. `program_form_assignment_rule` exists in Prisma; reconcile its fields and behavior with this plan, the old planned `program_form_requirement`, and `form_version.program_version_uid` during implementation.
 
@@ -1016,28 +1027,53 @@ The prototype's 12-month duration is an example, not a universal expiry rule. De
 
 **Usage:** Stores an expiring, revocable invitation for a patient to access assigned intake, consent or agreement forms. A form submission is created only when the patient submits, not when the link is sent.
 
-**Rules:** This invitation covers only its assigned forms, not general portal access. Verify the intended patient and center, apply the required identity checks, and do not treat possession of the invitation as consent or access to all records. Store only a high-entropy token's hash. Define a single-use token exchange for an expiring, revocable, patient- and invitation-scoped session or grant so the patient can save and resume without reusing a consumed token; recheck current invitation, patient, tenant and form access on every request. Define grant expiry, verification, recovery, resume and revocation before implementation. A resend creates a new invitation and token, invalidates old unconsumed links and stale queued messages, and preserves prior invitations, submissions and answers. Decide whether existing grants are revoked and define how the new invitation securely accesses previously assigned forms, drafts and submissions without reparenting or duplication. Email and WhatsApp use separate notifications, not duplicate assignments. Delivery is not form completion.
+**Rules:** This invitation covers only its assigned forms, not general portal access. Require patient-account authentication, an authorized link to the intended center patient record, and a scoped grant as described in the form invitation authentication flow. Store only a high-entropy token's hash; possession alone is not consent or record access. A resend creates a new invitation and token, invalidates old unconsumed links and stale queued messages, and preserves prior invitations, submissions and answers. Invalidate outstanding OTP challenges bound to the replaced invitation. Decide whether existing grants are revoked and define how the new invitation securely accesses previously assigned forms, drafts and submissions without reparenting or duplication. Email and WhatsApp use separate notifications, not duplicate assignments. Delivery is not form completion.
 
-**Open structure decision:** Choose how to retain the exact assigned form versions and required/optional rules before any submission, such as a protected immutable invitation snapshot or another relationship. Define draft storage separately if save-and-resume is required. Until resolved, the invitation alone does not establish which forms are authorized or how progress is retained across resends.
+**Open decisions:** Define draft storage if save-and-resume is required, how a replacement invitation securely accesses existing drafts and submissions, and whether existing grants are revoked on resend. The snapshot identifies assigned versions but does not itself grant access or record consent.
 
-| Column                | Example value     |
-| --------------------- | ----------------- |
-| id                    | 1                 |
-| uid                   | INV01             |
-| central_account_uid   | CA01              |
-| organization_uid      | ORG01             |
-| center_uid            | C01               |
-| patient_uid           | P01               |
-| token_hash            | hash-example      |
-| expires_at            | 2026-12-12T18:00Z |
-| consumed_at?          | —                 |
-| revoked_at?           | —                 |
-| status                | PENDING           |
-| created_by            | -                 |
-| created_by_user_type  | system            |
-| updated_by?           | —                 |
-| updated_by_user_type? | —                 |
-| created_at            | 2026-12-12T00:00Z |
+| Column                | Example value       |
+| --------------------- | ------------------- |
+| id                    | 1                   |
+| uid                   | INV01               |
+| central_account_uid   | CA01                |
+| organization_uid      | ORG01               |
+| center_uid            | C01                 |
+| patient_uid           | P01                 |
+| form_snapshot         | JSONB example below |
+| token_hash            | hash-example        |
+| expires_at            | 2026-12-12T18:00Z   |
+| consumed_at?          | —                   |
+| revoked_at?           | —                   |
+| status                | PENDING             |
+| created_by            | -                   |
+| created_by_user_type  | system              |
+| updated_by?           | —                   |
+| updated_by_user_type? | —                   |
+| created_at            | 2026-12-12T00:00Z   |
+
+**Form snapshot — proposed:** `form_snapshot` is a required JSONB snapshot of the exact forms assigned at issuance. Example values are fictional:
+
+```json
+{
+  "schema_version": 1,
+  "forms": [
+    {
+      "form_version_uid": "intk0001",
+      "required": true
+    },
+    {
+      "form_version_uid": "cons0001",
+      "required": true
+    },
+    {
+      "form_version_uid": "agrm0001",
+      "required": false
+    }
+  ]
+}
+```
+
+The server resolves and validates every published version against the patient, clinic, applicable enrollment or case, form ownership and assignment rules before saving. Validate the JSON schema, permitted fields, duplicate versions and required flags. JSON references do not enforce foreign keys: validate existence, scope and authorization in the backend and define concurrency, deletion and retention rules so historical versions remain available. Preserve the snapshot after issuance; later changes to a program or form must not alter what was sent. A resend creates a new invitation with the same assigned snapshot for the same intended workflow; changing the assigned forms requires a separately authorized action and must not silently rewrite history. Do not place patient answers, OTPs or tokens in the snapshot. If multiple assignment rules resolve to one form, preserve their provenance and define how conflicting required flags are handled before deduplication. An invitation does not record patient acceptance or submission.
 
 ### form_submission
 
@@ -3866,28 +3902,31 @@ For example, one invitation may produce an email notification and a WhatsApp not
 
 **Usage:** Tracks a time-limited patient verification challenge without storing its raw code.
 
-| Column                     | Example value     |
-| -------------------------- | ----------------- |
-| id                         | 1                 |
-| uid                        | POTP01            |
-| patient_auth_identity_uid? | AUTH01            |
-| patient_invitation_uid?    | PINV01            |
-| channel                    | SMS               |
-| destination_snapshot       | +15550000000      |
-| purpose                    | SIGNUP            |
-| challenge_hash             | keyed-hash        |
-| expires_at                 | 2026-12-12T18:05Z |
-| attempts                   | 0                 |
-| max_attempts               | 5                 |
-| consumed_at?               | —                 |
-| revoked_at?                | —                 |
-| created_by                 | -                 |
-| created_by_user_type       | system            |
-| updated_by?                | —                 |
-| updated_by_user_type?      | —                 |
-| created_at                 | 2026-12-12T00:00Z |
+| Column                       | Example value     |
+| ---------------------------- | ----------------- |
+| id                           | 1                 |
+| uid                          | POTP01            |
+| patient_auth_identity_uid?   | AUTH01            |
+| patient_invitation_uid?      | PINV01            |
+| patient_form_invitation_uid? | —                 |
+| channel                      | SMS               |
+| destination_snapshot         | +15550000000      |
+| purpose                      | SIGNUP            |
+| challenge_hash               | keyed-hash        |
+| expires_at                   | 2026-12-12T18:05Z |
+| attempts                     | 0                 |
+| max_attempts                 | 5                 |
+| consumed_at?                 | —                 |
+| revoked_at?                  | —                 |
+| created_by                   | -                 |
+| created_by_user_type         | system            |
+| updated_by?                  | —                 |
+| updated_by_user_type?        | —                 |
+| created_at                   | 2026-12-12T00:00Z |
 
-**Rules:** A signup challenge can exist before an account or identity; do not create a verified identity or link until verification succeeds. If an identity or invitation is present, validate that the channel and destination match its intended purpose and context. Protect the destination and store only a server-keyed verifier for the low-entropy code; never store or log the raw code. Expire challenges, limit attempts and resends, invalidate prior challenges when appropriate, and consume each successful challenge atomically once. Use generic public responses to avoid account or clinic enumeration. Phone verification proves control of a channel at that time, not ownership of a clinical record. Set expiry, limits, delivery and recovery policies before implementation.
+**Rules:** `patient_form_invitation_uid`, when present, references `patient_form_invitation.uid`; `patient_invitation_uid`, when present, references `patient_invitation.uid`. At most one invitation reference may be present; enforce that with a database check. A form-invitation challenge requires its form-invitation UID and a purpose explicitly allowed for that workflow. Other login or signup challenges may have neither invitation; an existing identity UID may coexist with one valid invitation. Validate the invitation's current status and expiry, intended patient and tenant, and any existing identity, channel and destination under the approved policy both when issuing and when consuming the challenge. Bind the challenge to the initiating transaction and invitation, and prevent verification of one invitation from authorizing another. Do not rely on the notification delivery destination as a verified login identifier.
+
+A signup challenge can exist before an account or identity; do not create a verified identity or link until verification succeeds. Protect the destination and store only a server-keyed verifier for the low-entropy code; never store or log the raw code. Expire challenges, limit attempts and resends, invalidate prior challenges when appropriate, and consume each successful challenge atomically once. Invalidate challenges for expired, revoked or replaced invitations. Use generic public responses to avoid account or clinic enumeration. Contact verification proves control of a channel at that time, not ownership of a clinical record, and does not itself authorize form access. Set expiry, limits, delivery and recovery policies before implementation.
 
 ### organization_user_otp_challenge
 
