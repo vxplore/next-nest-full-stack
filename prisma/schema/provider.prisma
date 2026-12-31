@@ -261,8 +261,8 @@ model provider_invitation {
   token_hash       String           @unique
   token_generation Int              @default(1)
   status           InvitationStatus @default(PENDING)
-  expires_at       DateTime
-  accepted_at      DateTime?
+  expires_at       DateTime?
+  consumed_at      DateTime?
   revoked_at       DateTime?
 
   created_by           String?

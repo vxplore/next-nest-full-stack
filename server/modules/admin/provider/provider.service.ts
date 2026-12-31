@@ -14,6 +14,7 @@ import {
   NotificationSourceType,
   NotificationStatus,
   Prisma,
+  Status,
 } from "../../../../prisma/generated/prisma/client";
 import {
   buildPaginationMeta,
@@ -48,12 +49,20 @@ const invitationSelect = {
   center_uid: true,
   provider_uid: true,
   engagement_uid: true,
+  provider_group_uid: true,
+  provider_group: {
+    select: {
+      uid: true,
+      name: true,
+      status: true,
+    },
+  },
   intended_npi: true,
   data: true,
   token_generation: true,
   status: true,
   expires_at: true,
-  accepted_at: true,
+  consumed_at: true,
   revoked_at: true,
   created_by: true,
   created_by_user_type: true,
@@ -79,9 +88,51 @@ export class ProviderService {
     private readonly emailService: EmailService,
   ) {}
 
-  private generateTokenHash(): string {
-    const rawToken = randomBytes(32).toString("hex");
+  private hashToken(rawToken: string): string {
     return createHash("sha256").update(rawToken).digest("hex");
+  }
+
+  private generateTokenPair(): { rawToken: string; tokenHash: string } {
+    const rawToken = randomBytes(32).toString("hex");
+    return {
+      rawToken,
+      tokenHash: this.hashToken(rawToken),
+    };
+  }
+
+  private buildRespondUrls(rawToken: string): {
+    acceptUrl: string;
+    rejectUrl: string;
+  } {
+    const baseUrl = (
+      process.env.APP_URL ||
+      process.env.NEXT_PUBLIC_APP_URL ||
+      "http://localhost:3000"
+    ).replace(/\/+$/, "");
+    const encodedToken = encodeURIComponent(rawToken);
+    return {
+      acceptUrl: `${baseUrl}/provider-invitations/respond?token=${encodedToken}&accept=true`,
+      rejectUrl: `${baseUrl}/provider-invitations/respond?token=${encodedToken}&accept=false`,
+    };
+  }
+
+  private async sendInvitationEmailIfPresent(params: {
+    email?: string;
+    name: string;
+    rawToken: string;
+    expiresAt: Date;
+    groupName?: string | null;
+  }) {
+    if (!params.email) return;
+    const { acceptUrl, rejectUrl } = this.buildRespondUrls(params.rawToken);
+    await this.emailService.sendProviderInvitationEmail({
+      to: params.email,
+      name: params.name,
+      acceptUrl,
+      rejectUrl,
+      expiresAt: params.expiresAt,
+      groupName: params.groupName,
+    });
   }
 
   private getCreatedByUserType(actor: AdminActor): CreatedByUserType {
@@ -254,11 +305,26 @@ export class ProviderService {
 
   async createInvitation(dto: CreateProviderInvitationDto, actor: AdminActor) {
     const invitationData = this.buildInvitationData(dto);
-    const tokenHash = this.generateTokenHash();
+    const { rawToken, tokenHash } = this.generateTokenPair();
     const expiryDays = dto.expires_in_days ?? DEFAULT_INVITATION_EXPIRY_DAYS;
     const expiresAt = new Date(Date.now() + expiryDays * 24 * 60 * 60 * 1000);
     const createdByUserType = this.getCreatedByUserType(actor);
+    const providerGroupUid = dto.providerGroupUid?.trim() || null;
+
     const result = await this.prisma.$transaction(async (tx) => {
+      if (providerGroupUid) {
+        const providerGroup = await tx.provider_group.findUnique({
+          where: { uid: providerGroupUid },
+          select: { uid: true, status: true },
+        });
+        if (!providerGroup) {
+          throw new NotFoundException("Provider group not found");
+        }
+        if (providerGroup.status !== Status.ACTIVE) {
+          throw new BadRequestException("Provider group is not active");
+        }
+      }
+
       if (invitationData.email) {
         const existingPendingInvitation =
           await tx.provider_invitation.findFirst({
@@ -283,6 +349,7 @@ export class ProviderService {
         tx.provider_invitation.create({
           data: {
             uid: createUid(),
+            provider_group_uid: providerGroupUid,
             intended_npi: dto.intended_npi?.trim() || null,
             data: invitationData as unknown as Prisma.InputJsonValue,
             token_hash: tokenHash,
@@ -309,12 +376,13 @@ export class ProviderService {
       };
     });
 
-    if (invitationData.email) {
-      await this.emailService.sendWelcomeEmail(
-        invitationData.email,
-        invitationData.name,
-      );
-    }
+    await this.sendInvitationEmailIfPresent({
+      email: invitationData.email,
+      name: invitationData.name,
+      rawToken,
+      expiresAt,
+      groupName: result.provider_group?.name ?? null,
+    });
 
     return result;
   }
@@ -442,13 +510,13 @@ export class ProviderService {
           : undefined,
     });
 
-    const newTokenHash = this.generateTokenHash();
+    const { rawToken, tokenHash: newTokenHash } = this.generateTokenPair();
     const newExpiresAt = new Date(
       Date.now() + DEFAULT_INVITATION_EXPIRY_DAYS * 24 * 60 * 60 * 1000,
     );
     const updatedByUserType = this.getCreatedByUserType(actor);
 
-    return this.prisma.$transaction(async (tx) => {
+    const result = await this.prisma.$transaction(async (tx) => {
       const previousNotifications = await tx.notification.findMany({
         where: {
           source_type: NotificationSourceType.PROVIDER_INVITATION,
@@ -492,6 +560,16 @@ export class ProviderService {
         notifications,
       };
     });
+
+    await this.sendInvitationEmailIfPresent({
+      email: invitationData.email,
+      name: invitationData.name,
+      rawToken,
+      expiresAt: newExpiresAt,
+      groupName: result.provider_group?.name ?? null,
+    });
+
+    return result;
   }
 
   async revokeInvitation(uid: string, actor: AdminActor) {
@@ -567,6 +645,56 @@ export class ProviderService {
         ...revoked,
         notifications: updatedNotifications,
       };
+    });
+  }
+
+  async respondToInvitation(token: string, accept: boolean) {
+    const trimmedToken = token?.trim();
+    if (!trimmedToken) {
+      throw new BadRequestException("Invitation token is required");
+    }
+
+    const tokenHash = this.hashToken(trimmedToken);
+    const existing = await this.prisma.provider_invitation.findUnique({
+      where: { token_hash: tokenHash },
+      select: invitationSelect,
+    });
+
+    if (!existing) {
+      throw new NotFoundException("Invalid or unknown invitation link");
+    }
+
+    if (existing.status !== InvitationStatus.PENDING) {
+      throw new BadRequestException(
+        `Invitation has already been ${existing.status.toLowerCase()}`,
+      );
+    }
+
+    if (existing.consumed_at) {
+      throw new BadRequestException("Invitation link has already been used");
+    }
+
+    const now = new Date();
+    if (existing.expires_at && existing.expires_at <= now) {
+      await this.prisma.provider_invitation.update({
+        where: { uid: existing.uid },
+        data: {
+          status: InvitationStatus.EXPIRED,
+          updated_by_user_type: CreatedByUserType.SYSTEM,
+        },
+      });
+      throw new BadRequestException("Invitation link has expired");
+    }
+
+    return this.prisma.provider_invitation.update({
+      where: { uid: existing.uid },
+      data: {
+        status: accept ? InvitationStatus.ACCEPTED : InvitationStatus.REVOKED,
+        consumed_at: now,
+        revoked_at: accept ? null : now,
+        updated_by_user_type: CreatedByUserType.SYSTEM,
+      },
+      select: invitationSelect,
     });
   }
 }

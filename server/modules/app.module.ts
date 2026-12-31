@@ -16,6 +16,7 @@ import { ProviderModule } from "./admin/provider/provider.module";
 import { ProviderGroupsModule } from "./admin/provider-groups/provider-groups.module";
 import { ClinicAuthModule } from "./clinic/auth/clinic-auth.module";
 import { CountryDetailsModule } from "./public/countryDetails/countryDetails.module";
+import { PublicProviderInvitationModule } from "./public/provider-invitation/provider-invitation.module";
 import { StorageModule } from "./storage/storage.module";
 import { FileUploadModule } from "./file-upload/file-upload.module";
 import { MasterDataModule } from "./admin/master/master.clinic.module";
@@ -46,6 +47,7 @@ import { PatientModule } from "./patient/patient.module";
     MasterDataModule,
     CountryDetailsModule,
     PatientModule,
+    PublicProviderInvitationModule,
     NextModule,
     EmailModule,
     WhatsappModule,

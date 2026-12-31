@@ -13,21 +13,29 @@ const {
 
 const actor = { uid: "admn0001", type: "SUPER_ADMIN" };
 
-function createMockEmailService(onWelcomeEmail = () => {}) {
+function createMockEmailService(onInvitationEmail = () => {}) {
   return {
-    async sendWelcomeEmail(to, name) {
-      onWelcomeEmail(to, name);
+    async sendWelcomeEmail() {},
+    async sendProviderInvitationEmail(params) {
+      onInvitationEmail(params);
     },
   };
 }
 
-function createMockPrisma() {
+function createMockPrisma(
+  groups = [{ uid: "pgrp0001", name: "Primary Group", status: "ACTIVE" }],
+) {
   const invitations = [];
   const notifications = [];
   const jobs = [];
   const attempts = [];
 
   const tx = {
+    provider_group: {
+      async findUnique(args) {
+        return groups.find((g) => g.uid === args.where.uid) ?? null;
+      },
+    },
     provider_invitation: {
       async findFirst(args) {
         const existing = invitations.find(
@@ -47,7 +55,7 @@ function createMockPrisma() {
           center_uid: null,
           provider_uid: null,
           engagement_uid: null,
-          accepted_at: null,
+          consumed_at: null,
           revoked_at: null,
           updated_by: null,
           updated_by_user_type: null,
@@ -70,7 +78,12 @@ function createMockPrisma() {
         }
         if (args.data.expires_at) existing.expires_at = args.data.expires_at;
         if (args.data.status) existing.status = args.data.status;
-        if (args.data.revoked_at) existing.revoked_at = args.data.revoked_at;
+        if ("consumed_at" in args.data) {
+          existing.consumed_at = args.data.consumed_at;
+        }
+        if ("revoked_at" in args.data) {
+          existing.revoked_at = args.data.revoked_at;
+        }
         existing.updated_by = args.data.updated_by ?? existing.updated_by;
         existing.updated_by_user_type =
           args.data.updated_by_user_type ?? existing.updated_by_user_type;
@@ -169,13 +182,20 @@ function createMockPrisma() {
     $transaction: async (fn) => fn(tx),
     provider_invitation: {
       async findUnique(args) {
-        const found = invitations.find((i) => i.uid === args.where.uid);
+        const found = invitations.find((i) =>
+          args.where.uid
+            ? i.uid === args.where.uid
+            : i.token_hash === args.where.token_hash,
+        );
         if (!found) return null;
         const result = { ...found };
         if (args.select && !args.select.token_hash) {
           delete result.token_hash;
         }
         return result;
+      },
+      async update(args) {
+        return tx.provider_invitation.update(args);
       },
     },
     _store: { invitations, notifications, jobs, attempts },
@@ -189,7 +209,9 @@ test("ProviderService.createInvitation stores JSON data, crypto token_hash, and 
   const sentEmails = [];
   const service = new ProviderService(
     prisma,
-    createMockEmailService((to, name) => sentEmails.push({ to, name })),
+    createMockEmailService((params) =>
+      sentEmails.push({ to: params.to, name: params.name }),
+    ),
   );
 
   const result = await service.createInvitation(
@@ -237,7 +259,9 @@ test("ProviderService.createInvitation works with only name and whatsapp_number"
   const sentEmails = [];
   const service = new ProviderService(
     prisma,
-    createMockEmailService((to, name) => sentEmails.push({ to, name })),
+    createMockEmailService((params) =>
+      sentEmails.push({ to: params.to, name: params.name }),
+    ),
   );
 
   const result = await service.createInvitation(
@@ -335,6 +359,84 @@ test("ProviderService.getInvitation throws NotFoundException for unknown UID", a
 
   await assert.rejects(
     () => service.getInvitation("missing1"),
+    NotFoundException,
+  );
+});
+
+test("ProviderService.createInvitation links valid active providerGroupUid and rejects unknown group", async () => {
+  const prisma = createMockPrisma();
+  const service = new ProviderService(prisma, createMockEmailService());
+
+  const created = await service.createInvitation(
+    {
+      name: "Dr. Group",
+      email: "group@example.com",
+      providerGroupUid: "pgrp0001",
+    },
+    actor,
+  );
+  assert.equal(created.provider_group_uid, "pgrp0001");
+
+  await assert.rejects(
+    () =>
+      service.createInvitation(
+        {
+          name: "Dr. Missing Group",
+          email: "missinggroup@example.com",
+          providerGroupUid: "unknown1",
+        },
+        actor,
+      ),
+    NotFoundException,
+  );
+});
+
+test("ProviderService.createInvitation sends email with accept/reject URLs and respondToInvitation updates status", async () => {
+  const prisma = createMockPrisma();
+  const sent = [];
+  const service = new ProviderService(
+    prisma,
+    createMockEmailService((params) => sent.push(params)),
+  );
+
+  const createdAccept = await service.createInvitation(
+    { name: "Dr. Accept", email: "accept@example.com" },
+    actor,
+  );
+  assert.equal(createdAccept.consumed_at, null);
+  assert.equal(sent.length, 1);
+
+  const acceptUrl = new URL(sent[0].acceptUrl);
+  const rejectUrl = new URL(sent[0].rejectUrl);
+  assert.equal(acceptUrl.searchParams.get("accept"), "true");
+  assert.equal(rejectUrl.searchParams.get("accept"), "false");
+
+  const token = acceptUrl.searchParams.get("token");
+  assert.ok(token);
+
+  const accepted = await service.respondToInvitation(token, true);
+  assert.equal(accepted.status, "ACCEPTED");
+  assert.ok(accepted.consumed_at);
+
+  await assert.rejects(
+    () => service.respondToInvitation(token, false),
+    BadRequestException,
+  );
+
+  // Also test reject flow on a fresh invitation
+  const createdReject = await service.createInvitation(
+    { name: "Dr. Reject", email: "reject@example.com" },
+    actor,
+  );
+  assert.equal(createdReject.consumed_at, null);
+  const rejectToken = new URL(sent[1].rejectUrl).searchParams.get("token");
+  const rejected = await service.respondToInvitation(rejectToken, false);
+  assert.equal(rejected.status, "REVOKED");
+  assert.ok(rejected.consumed_at);
+  assert.ok(rejected.revoked_at);
+
+  await assert.rejects(
+    () => service.respondToInvitation("invalid-token", true),
     NotFoundException,
   );
 });

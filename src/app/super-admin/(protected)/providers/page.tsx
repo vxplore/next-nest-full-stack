@@ -15,13 +15,7 @@ import {
   Tooltip,
 } from "@mantine/core";
 import { useDebouncedValue } from "@mantine/hooks";
-import {
-  IconBan,
-  IconEye,
-  IconPlus,
-  IconRefresh,
-  IconSearch,
-} from "@tabler/icons-react";
+import { IconBan, IconEye, IconRefresh, IconSearch } from "@tabler/icons-react";
 import { useEffect, useState } from "react";
 import { toast } from "@/components/commons/toast-message";
 import ProviderInvitationFormModal from "@/components/super-admin/providers/ProviderInvitationFormModal";
@@ -213,8 +207,10 @@ export default function ProvidersPanel() {
                 <Table.Tr className="text-sm!">
                   <Table.Th>Name</Table.Th>
                   <Table.Th>Email</Table.Th>
+                  <Table.Th>Provider Group</Table.Th>
                   <Table.Th>Status</Table.Th>
                   <Table.Th>Expires At</Table.Th>
+                  <Table.Th>Consumed At</Table.Th>
                   <Table.Th>Updated By User Type</Table.Th>
                   <Table.Th ta="right">Actions</Table.Th>
                 </Table.Tr>
@@ -222,7 +218,7 @@ export default function ProvidersPanel() {
               <Table.Tbody>
                 {loading ? (
                   <Table.Tr>
-                    <Table.Td colSpan={7}>
+                    <Table.Td colSpan={8}>
                       <Group justify="center" py="xl" gap="xs">
                         <Loader size="sm" />
                         <Text size="sm" c="dimmed">
@@ -233,7 +229,7 @@ export default function ProvidersPanel() {
                   </Table.Tr>
                 ) : invitations.length === 0 ? (
                   <Table.Tr>
-                    <Table.Td colSpan={7}>
+                    <Table.Td colSpan={8}>
                       <Stack align="center" py="xl" gap="xs">
                         <Text size="sm" fw={500}>
                           No provider invitations found
@@ -268,7 +264,6 @@ export default function ProvidersPanel() {
                               <Text size="sm" fw={600}>
                                 {providerName}
                               </Text>
-
                             </div>
                           </Group>
                         </Table.Td>
@@ -283,6 +278,21 @@ export default function ProvidersPanel() {
                           </div>
                         </Table.Td>
                         <Table.Td>
+                          <Text
+                            size="sm"
+                            c={
+                              item.provider_group?.name ||
+                              item.provider_group_uid
+                                ? undefined
+                                : "dimmed"
+                            }
+                          >
+                            {item.provider_group?.name ||
+                              item.provider_group_uid ||
+                              "—"}
+                          </Text>
+                        </Table.Td>
+                        <Table.Td>
                           <Badge
                             color={STATUS_BADGE_COLORS[item.status]}
                             variant="light"
@@ -294,6 +304,14 @@ export default function ProvidersPanel() {
                         <Table.Td>
                           <Text size="sm">
                             {formatDateTime(item.expires_at)}
+                          </Text>
+                        </Table.Td>
+                        <Table.Td>
+                          <Text
+                            size="sm"
+                            c={item.consumed_at ? undefined : "dimmed"}
+                          >
+                            {formatDateTime(item.consumed_at)}
                           </Text>
                         </Table.Td>
                         <Table.Td>

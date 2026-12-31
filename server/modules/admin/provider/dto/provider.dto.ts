@@ -35,6 +35,18 @@ const normalizePhone = ({ value }: { value: unknown }) =>
   typeof value === "string" ? value.replace(/[\s()-]/g, "").trim() : value;
 
 export class CreateProviderInvitationDto {
+  @ApiPropertyOptional({
+    example: "pgrp0001",
+    maxLength: 32,
+    nullable: true,
+    description: "Optional provider group UID",
+  })
+  @Transform(trimString)
+  @IsOptional()
+  @IsString()
+  @MaxLength(32)
+  providerGroupUid?: string | null;
+
   @ApiProperty({
     example: "Dr. Alicia Moreno",
     maxLength: 120,
@@ -240,11 +252,11 @@ export class ProviderInvitationRecordDto {
   @ApiProperty({ enum: InvitationStatus })
   status!: InvitationStatus;
 
-  @ApiProperty({ type: String, format: "date-time" })
-  expires_at!: Date;
+  @ApiProperty({ type: String, format: "date-time", nullable: true })
+  expires_at!: Date | null;
 
   @ApiProperty({ type: String, format: "date-time", nullable: true })
-  accepted_at!: Date | null;
+  consumed_at!: Date | null;
 
   @ApiProperty({ type: String, format: "date-time", nullable: true })
   revoked_at!: Date | null;
