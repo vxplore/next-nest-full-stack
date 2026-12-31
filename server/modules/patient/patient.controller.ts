@@ -29,6 +29,10 @@ import { PatientExceptionFilter } from "./filters/patient-exception.filter";
 import { SendPatientOtpDto } from "./dtos/req/send-otp.dto";
 import { VerifyPatientOtpDto } from "./dtos/req/verify-otp.dto";
 import { UpdatePatientDetailsDto } from "./dtos/req/update-patient-details.dto";
+import {
+  SaveHealthFormDraftDto,
+  SubmitHealthFormDto,
+} from "./dtos/req/health-form.dto";
 import { SendOtpResponseDto } from "./dtos/res/otp-response.dto";
 import { PatientDetailsResponseDto } from "./dtos/res/patient-details-response.dto";
 
@@ -108,5 +112,60 @@ export class PatientController {
       dto,
     );
     return apiSuccess(updated, "Patient details saved");
+  }
+
+  @Get("health-form")
+  @UseGuards(PatientAuthGuard)
+  @ApiCookieAuth(PATIENT_COOKIE_NAME)
+  @ApiOperation({
+    summary: "Fetch assigned health form and any saved draft answers",
+  })
+  async getHealthForm(@Req() req: PatientRequest) {
+    if (!req.patient) {
+      throw new UnauthorizedException("Patient authentication required");
+    }
+    const form = await this.patientService.getHealthForm(
+      req.patient.patientUid,
+      req.patient.centerUid,
+    );
+    return apiSuccess(form, "Health form retrieved");
+  }
+
+  @Patch("health-form/draft")
+  @UseGuards(PatientAuthGuard)
+  @ApiCookieAuth(PATIENT_COOKIE_NAME)
+  @ApiOperation({ summary: "Save health form answers as draft" })
+  async saveHealthFormDraft(
+    @Req() req: PatientRequest,
+    @Body() dto: SaveHealthFormDraftDto,
+  ) {
+    if (!req.patient) {
+      throw new UnauthorizedException("Patient authentication required");
+    }
+    const saved = await this.patientService.saveHealthFormDraft(
+      req.patient.patientUid,
+      req.patient.centerUid,
+      dto,
+    );
+    return apiSuccess(saved, "Draft saved");
+  }
+
+  @Post("health-form/submit")
+  @UseGuards(PatientAuthGuard)
+  @ApiCookieAuth(PATIENT_COOKIE_NAME)
+  @ApiOperation({ summary: "Submit completed health form for provider review" })
+  async submitHealthForm(
+    @Req() req: PatientRequest,
+    @Body() dto: SubmitHealthFormDto,
+  ) {
+    if (!req.patient) {
+      throw new UnauthorizedException("Patient authentication required");
+    }
+    const submitted = await this.patientService.submitHealthForm(
+      req.patient.patientUid,
+      req.patient.centerUid,
+      dto,
+    );
+    return apiSuccess(submitted, "Health form submitted");
   }
 }

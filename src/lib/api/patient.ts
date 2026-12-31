@@ -130,3 +130,69 @@ export async function updatePatientDetails(
   }
   return res.data;
 }
+
+export type PatientHealthFormResponse = {
+  submissionUid: string;
+  formUid: string;
+  formVersionUid: string;
+  title: string;
+  estimatedMinutes: number;
+  status: string;
+  completionPercent: number;
+  items: unknown[];
+  answers: Record<string, string | string[]>;
+  hasDraft: boolean;
+  submittedAt: string | null;
+};
+
+export async function fetchPatientHealthForm(): Promise<PatientHealthFormResponse | null> {
+  const res = await api.get<PatientHealthFormResponse | null>(
+    "/patient/health-form",
+  );
+  if (!res.success) {
+    throw new Error(res.message || "Failed to load health questions.");
+  }
+  return res.data ?? null;
+}
+
+export async function savePatientHealthFormDraft(payload: {
+  submissionUid: string;
+  answers: Record<string, string | string[]>;
+  completionPercent?: number;
+}): Promise<{
+  submissionUid: string;
+  status: string;
+  completionPercent: number;
+  savedAt: string;
+}> {
+  const res = await api.patch<{
+    submissionUid: string;
+    status: string;
+    completionPercent: number;
+    savedAt: string;
+  }>("/patient/health-form/draft", payload);
+  if (!res.success || !res.data) {
+    throw new Error(res.message || "Failed to save draft.");
+  }
+  return res.data;
+}
+
+export async function submitPatientHealthForm(payload: {
+  submissionUid: string;
+  answers: Record<string, string | string[]>;
+  completionPercent?: number;
+}): Promise<{
+  submissionUid: string;
+  status: string;
+  submittedAt: string;
+}> {
+  const res = await api.post<{
+    submissionUid: string;
+    status: string;
+    submittedAt: string;
+  }>("/patient/health-form/submit", payload);
+  if (!res.success || !res.data) {
+    throw new Error(res.message || "Failed to submit health questions.");
+  }
+  return res.data;
+}

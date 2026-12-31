@@ -36,8 +36,9 @@ import {
   type PatientDetails,
   type PatientRepresentative,
 } from "@/lib/api/patient";
+import HealthFormStep from "./health-form-step";
 
-type StepView = "identifier" | "otp" | "details";
+type StepView = "identifier" | "otp" | "details" | "questions" | "review";
 
 const CONTACT_METHOD_OPTIONS = [
   "SMS",
@@ -412,12 +413,21 @@ export default function ConfirmDetailsFlow({
         </Container>
       </Paper>
 
-      {step === "details" && (
+      {(step === "details" || step === "questions" || step === "review") && (
         <Box bg="white" py={8} style={{ borderBottom: "1px solid #e2e8f0" }}>
           <Container size={1040}>
-            <Progress value={25} color="#0f172a" size={4} mb={6} />
+            <Progress
+              value={step === "details" ? 25 : step === "questions" ? 75 : 100}
+              color="#0f172a"
+              size={4}
+              mb={6}
+            />
             <Text fz={12} c="#64748b">
-              Step 1 of 4 · Confirm details
+              {step === "details"
+                ? "Step 1 of 4 · Confirm details"
+                : step === "questions"
+                  ? "Step 3 of 4 · Health questions"
+                  : "Step 4 of 4 · Review"}
             </Text>
           </Container>
         </Box>
@@ -844,6 +854,16 @@ export default function ConfirmDetailsFlow({
                 )}
               </Stack>
             )}
+
+            {(step === "questions" || step === "review") && details && (
+              <HealthFormStep
+                mode={step === "questions" ? "questions" : "review"}
+                patientDetails={details}
+                onModeChange={(next) => setStep(next)}
+                onBackToDetails={() => setStep("details")}
+                onSavedChange={(saved) => setSavedIndicator(saved)}
+              />
+            )}
           </Box>
 
           {/* Right Sidebar */}
@@ -888,6 +908,7 @@ export default function ConfirmDetailsFlow({
       </Container>
 
       {/* Sticky Footer */}
+      {step !== "questions" && step !== "review" && (
       <Paper
         withBorder={false}
         radius={0}
@@ -948,7 +969,10 @@ export default function ConfirmDetailsFlow({
                 <Button
                   color="#c8102e"
                   loading={loading}
-                  onClick={() => handleSaveChanges(false)}
+                  onClick={async () => {
+                    await handleSaveChanges(false);
+                    setStep("questions");
+                  }}
                   h={44}
                   miw={200}
                   radius={6}
@@ -989,6 +1013,7 @@ export default function ConfirmDetailsFlow({
           </Group>
         </Container>
       </Paper>
+      )}
     </Box>
   );
 }
