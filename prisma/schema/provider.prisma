@@ -253,6 +253,9 @@ model provider_invitation {
   engagement_uid String?
   engagement     provider_engagement? @relation(fields: [engagement_uid], references: [uid], onDelete: SetNull)
 
+  provider_group_uid String?
+  provider_group     provider_group? @relation(fields: [provider_group_uid], references: [uid], onDelete: SetNull)
+
   intended_npi     String?
   data             Json
   token_hash       String           @unique
@@ -274,6 +277,7 @@ model provider_invitation {
   @@index([center_uid, organization_uid, central_account_uid])
   @@index([provider_uid])
   @@index([engagement_uid])
+  @@index([provider_group_uid])
   @@index([intended_npi])
   @@index([status, expires_at])
 }
@@ -290,6 +294,8 @@ model provider_group {
   updated_by_user_type CreatedByUserType?
   created_at           DateTime           @default(now())
   updated_at           DateTime           @updatedAt
+
+  invitations provider_invitation[]
 
   @@index([status])
 }
