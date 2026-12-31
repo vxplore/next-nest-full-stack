@@ -9,6 +9,12 @@ const {
 } = require("../server/modules/patient/guards/patient-auth.guard.ts");
 
 function createMockPrisma() {
+  const sampleCenter = {
+    uid: "CTR01",
+    name: "Hurst Clinic",
+    address: "123 Main St, Hurst, TX",
+    phone: "+91 9662371363",
+  };
   const samplePatient = {
     id: 1,
     uid: "P1234567",
@@ -21,12 +27,7 @@ function createMockPrisma() {
     dob: new Date("1986-03-09T00:00:00.000Z"),
     gender: "Female",
     status: "ACTIVE",
-    center: {
-      uid: "CTR01",
-      name: "Wellness Spot",
-      address: "Weight Loss Clinic · Hurst, TX",
-      phone: "(555) 640-2210",
-    },
+    center: sampleCenter,
     addresses: [
       {
         id: 10,
@@ -42,6 +43,10 @@ function createMockPrisma() {
   };
 
   return {
+    center: {
+      findUnique: async ({ where }) =>
+        where.uid === "CTR01" ? sampleCenter : null,
+    },
     patient: {
       findFirst: async () => samplePatient,
       findMany: async () => [samplePatient],
@@ -53,11 +58,26 @@ function createMockPrisma() {
   };
 }
 
-test("PatientService.sendOtp sends SMS OTP via OtpDeliveryService", async () => {
+test("PatientService.getContext returns center info and patient first name", async () => {
+  const service = new PatientService(createMockPrisma(), {
+    sendSmsOtpFake: async () => {},
+    sendEmailOtpFake: async () => {},
+  });
+
+  const ctx = await service.getContext("CTR01", "P1234567");
+  assert.equal(ctx.clinicName, "Hurst Clinic");
+  assert.equal(ctx.clinicSubtitle, "123 Main St, Hurst, TX");
+  assert.equal(ctx.clinicPhone, "+91 9662371363");
+  assert.equal(ctx.patientFirstName, "Maria");
+});
+
+test("PatientService.sendOtp generates random 5-digit OTP and sends via OtpDeliveryService", async () => {
   const sent = [];
   const otpDelivery = {
-    sendSmsOtpFake: async (phone, otp) => sent.push({ channel: "sms", phone, otp }),
-    sendEmailOtpFake: async (email, otp) => sent.push({ channel: "email", email, otp }),
+    sendSmsOtpFake: async (phone, otp) =>
+      sent.push({ channel: "sms", phone, otp }),
+    sendEmailOtpFake: async (email, otp) =>
+      sent.push({ channel: "email", email, otp }),
   };
 
   const service = new PatientService(createMockPrisma(), otpDelivery);
@@ -66,36 +86,55 @@ test("PatientService.sendOtp sends SMS OTP via OtpDeliveryService", async () => 
   assert.equal(res.channel, "sms");
   assert.equal(res.maskedDestination, "(555) ***-4427");
   assert.equal(sent.length, 1);
-  assert.equal(sent[0].otp, "24816");
+  assert.match(sent[0].otp, /^\d{5}$/);
 });
 
-test("PatientService.verifyOtp returns JWT token and patient details", async () => {
+test("PatientService.verifyOtp rejects wrong OTP and accepts the delivered OTP", async () => {
+  let deliveredOtp = "";
   const otpDelivery = {
-    sendSmsOtpFake: async () => {},
-    sendEmailOtpFake: async () => {},
+    sendSmsOtpFake: async (_phone, otp) => {
+      deliveredOtp = otp;
+    },
+    sendEmailOtpFake: async (_email, otp) => {
+      deliveredOtp = otp;
+    },
   };
   const service = new PatientService(createMockPrisma(), otpDelivery);
 
+  await service.sendOtp({ identifier: "(555) 318-4427" });
+
+  const wrongOtp = deliveredOtp === "00000" ? "11111" : "00000";
+  await assert.rejects(
+    () => service.verifyOtp({ identifier: "(555) 318-4427", otp: wrongOtp }),
+    /Invalid or expired verification code/,
+  );
+
   const result = await service.verifyOtp({
     identifier: "(555) 318-4427",
-    otp: "24816",
+    otp: deliveredOtp,
   });
 
   assert.ok(result.token);
   assert.equal(result.patient.uid, "P1234567");
   assert.equal(result.patient.legalName, "Maria Lopez");
-  assert.equal(result.patient.clinicName, "Wellness Spot");
+  assert.equal(result.patient.clinicName, "Hurst Clinic");
 });
 
 test("PatientAuthGuard rejects missing cookie and accepts valid patient JWT", async () => {
+  let deliveredOtp = "";
   const otpDelivery = {
-    sendSmsOtpFake: async () => {},
-    sendEmailOtpFake: async () => {},
+    sendSmsOtpFake: async (_phone, otp) => {
+      deliveredOtp = otp;
+    },
+    sendEmailOtpFake: async (_email, otp) => {
+      deliveredOtp = otp;
+    },
   };
   const service = new PatientService(createMockPrisma(), otpDelivery);
+  await service.sendOtp({ identifier: "(555) 318-4427" });
   const { token } = await service.verifyOtp({
     identifier: "(555) 318-4427",
-    otp: "24816",
+    otp: deliveredOtp,
   });
 
   const guard = new PatientAuthGuard();

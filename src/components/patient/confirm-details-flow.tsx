@@ -27,10 +27,12 @@ import {
   IconPhone,
 } from "@tabler/icons-react";
 import {
+  fetchPatientContext,
   fetchPatientDetails,
   sendPatientOtp,
   updatePatientDetails,
   verifyPatientOtp,
+  type PatientContextResponse,
   type PatientDetails,
   type PatientRepresentative,
 } from "@/lib/api/patient";
@@ -136,6 +138,25 @@ export default function ConfirmDetailsFlow({
   const [showRepresentative, setShowRepresentative] = useState(false);
 
   const [details, setDetails] = useState<PatientDetails | null>(null);
+  const [clinicContext, setClinicContext] =
+    useState<PatientContextResponse | null>(null);
+  const [resolvedCenterUid, setResolvedCenterUid] = useState<
+    string | undefined
+  >(centerUid);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const urlCenterUid = centerUid || params.get("centerUid") || undefined;
+    const urlPatientUid = params.get("patientUid") || undefined;
+    setResolvedCenterUid(urlCenterUid);
+
+    if (urlCenterUid) {
+      fetchPatientContext(urlCenterUid, urlPatientUid)
+        .then((ctx) => setClinicContext(ctx))
+        .catch(() => {});
+    }
+  }, [centerUid]);
 
   // Editable fields
   const [firstName, setFirstName] = useState("");
@@ -215,7 +236,7 @@ export default function ConfirmDetailsFlow({
     try {
       const res = await sendPatientOtp({
         identifier: identifier.trim(),
-        centerUid,
+        centerUid: resolvedCenterUid,
       });
       setMaskedDestination(res.maskedDestination);
       setChannel(res.channel);
@@ -244,7 +265,7 @@ export default function ConfirmDetailsFlow({
       const data = await verifyPatientOtp({
         identifier: identifier.trim(),
         otp,
-        centerUid,
+        centerUid: resolvedCenterUid,
       });
       hydrateDetails(data);
       setSavedIndicator(true);
@@ -324,11 +345,15 @@ export default function ConfirmDetailsFlow({
     }
   }
 
-  const clinicName = details?.clinicName || "Wellness Spot";
+  const clinicName = details?.clinicName || clinicContext?.clinicName || "";
   const clinicSubtitle =
-    details?.clinicSubtitle || "Weight Loss Clinic · Hurst, TX";
-  const clinicPhone = details?.clinicPhone || "(555) 640-2210";
-  const greetingName = details?.firstName ? ` ${details.firstName}` : "";
+    details?.clinicSubtitle || clinicContext?.clinicSubtitle || "";
+  const clinicPhone = details?.clinicPhone || clinicContext?.clinicPhone || "";
+  const greetingName = details?.firstName
+    ? ` ${details.firstName}`
+    : clinicContext?.patientFirstName
+      ? ` ${clinicContext.patientFirstName}`
+      : "";
 
   return (
     <Box bg="#f5f6f8" mih="100vh" pb={104}>
@@ -571,18 +596,6 @@ export default function ConfirmDetailsFlow({
                     Resend code
                   </Anchor>
                 )}
-
-                <Paper
-                  p={10}
-                  radius={6}
-                  bg="#f8fafc"
-                  style={{ border: "1px solid #e2e8f0", maxWidth: 380 }}
-                >
-                  <Text fz={12} c="#64748b">
-                    Demo: <Text span fw={600}>24816</Text> works. Anything else
-                    shows the error.
-                  </Text>
-                </Paper>
               </Stack>
             )}
 

@@ -65,11 +65,33 @@ export type UpdatePatientDetailsPayload = {
   representative?: PatientRepresentative | null;
 };
 
+export type PatientContextResponse = {
+  clinicName: string;
+  clinicSubtitle: string | null;
+  clinicPhone: string | null;
+  patientFirstName?: string;
+};
+
+export async function fetchPatientContext(
+  centerUid: string,
+  patientUid?: string,
+): Promise<PatientContextResponse> {
+  const qs = new URLSearchParams({ centerUid });
+  if (patientUid) qs.set("patientUid", patientUid);
+  const res = await api.get<PatientContextResponse>(
+    `/patient/context?${qs.toString()}`,
+  );
+  if (!res.success || !res.data) {
+    throw new Error(res.message || "Failed to load clinic information.");
+  }
+  return res.data;
+}
+
 export async function sendPatientOtp(
   payload: SendOtpPayload,
 ): Promise<SendOtpResponse> {
   const res = await api.post<SendOtpResponse>(
-    "/api/patient/auth/send-otp",
+    "/patient/auth/send-otp",
     payload,
   );
   if (!res.success || !res.data) {
@@ -82,7 +104,7 @@ export async function verifyPatientOtp(
   payload: VerifyOtpPayload,
 ): Promise<PatientDetails> {
   const res = await api.post<PatientDetails>(
-    "/api/patient/auth/verify-otp",
+    "/patient/auth/verify-otp",
     payload,
   );
   if (!res.success || !res.data) {
@@ -92,7 +114,7 @@ export async function verifyPatientOtp(
 }
 
 export async function fetchPatientDetails(): Promise<PatientDetails> {
-  const res = await api.get<PatientDetails>("/api/patient/details");
+  const res = await api.get<PatientDetails>("/patient/details");
   if (!res.success || !res.data) {
     throw new Error(res.message || "Failed to load patient details.");
   }
@@ -102,7 +124,7 @@ export async function fetchPatientDetails(): Promise<PatientDetails> {
 export async function updatePatientDetails(
   payload: UpdatePatientDetailsPayload,
 ): Promise<PatientDetails> {
-  const res = await api.patch<PatientDetails>("/api/patient/details", payload);
+  const res = await api.patch<PatientDetails>("/patient/details", payload);
   if (!res.success || !res.data) {
     throw new Error(res.message || "Failed to save patient details.");
   }

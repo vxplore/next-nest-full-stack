@@ -4,6 +4,7 @@ import {
   Get,
   Patch,
   Post,
+  Query,
   Req,
   Res,
   UnauthorizedException,
@@ -36,6 +37,16 @@ import { PatientDetailsResponseDto } from "./dtos/res/patient-details-response.d
 @UseFilters(PatientExceptionFilter)
 export class PatientController {
   constructor(private readonly patientService: PatientService) {}
+
+  @Get("context")
+  @ApiOperation({ summary: "Get public clinic context before patient login" })
+  async getContext(
+    @Query("centerUid") centerUid: string,
+    @Query("patientUid") patientUid?: string,
+  ) {
+    const context = await this.patientService.getContext(centerUid, patientUid);
+    return apiSuccess(context, "Clinic context retrieved");
+  }
 
   @Post("auth/send-otp")
   @ApiOperation({ summary: "Send 5-digit OTP to patient email or mobile phone" })

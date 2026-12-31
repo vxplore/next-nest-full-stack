@@ -1,3 +1,4 @@
+import { randomInt } from "node:crypto";
 import {
   BadRequestException,
   Injectable,
@@ -33,6 +34,34 @@ export class PatientService {
     private readonly otpDeliveryService: OtpDeliveryService,
   ) {}
 
+  async getContext(centerUid: string, patientUid?: string) {
+    const center = await this.prisma.center.findUnique({
+      where: { uid: centerUid },
+    });
+
+    if (!center) {
+      throw new NotFoundException("Clinic not found.");
+    }
+
+    let patientFirstName: string | undefined;
+    if (patientUid) {
+      const patient = await this.prisma.patient.findFirst({
+        where: { uid: patientUid, center_uid: centerUid, status: "ACTIVE" },
+        select: { name: true },
+      });
+      if (patient?.name) {
+        patientFirstName = patient.name.trim().split(/\s+/)[0];
+      }
+    }
+
+    return {
+      clinicName: center.name,
+      clinicSubtitle: center.address ?? null,
+      clinicPhone: center.phone ?? null,
+      patientFirstName,
+    };
+  }
+
   async sendOtp(dto: SendPatientOtpDto): Promise<SendOtpResponseDto> {
     const raw = dto.identifier.trim();
     const isEmail = raw.includes("@");
@@ -44,10 +73,7 @@ export class PatientService {
       );
     }
 
-    const otp =
-      process.env.NODE_ENV === "production"
-        ? String(Math.floor(10000 + Math.random() * 90000))
-        : "24816";
+    const otp = String(randomInt(10000, 100000));
 
     const key = this.otpKey(raw, patient.center_uid);
     this.otpStore.set(key, {
@@ -92,13 +118,9 @@ export class PatientService {
 
     const key = this.otpKey(raw, patient.center_uid);
     const entry = this.otpStore.get(key);
-    const isDevDemoCode =
-      process.env.NODE_ENV !== "production" && dto.otp === "24816";
 
-    if (!isDevDemoCode) {
-      if (!entry || entry.expiresAt < Date.now() || entry.otp !== dto.otp) {
-        throw new UnauthorizedException("Invalid or expired verification code.");
-      }
+    if (!entry || entry.expiresAt < Date.now() || entry.otp !== dto.otp) {
+      throw new UnauthorizedException("Invalid or expired verification code.");
     }
 
     this.otpStore.delete(key);

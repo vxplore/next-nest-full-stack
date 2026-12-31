@@ -32,13 +32,13 @@ type SendMagicLinkModalProps = {
 
 const DESTINATION_OPTIONS: { value: MagicLinkDestination; label: string }[] = [
   { value: "refill_check_in", label: "Refill check-in" },
-  { value: "intake_form", label: "Intake form" },
-  { value: "patient_portal", label: "Patient portal" },
+  { value: "intake_forms", label: "Intake form" },
+  { value: "portal_home", label: "Portal home" },
 ];
 
 const EXPIRY_OPTIONS: { value: MagicLinkExpiry; label: string }[] = [
   { value: "24h", label: "After 24 hours" },
-  { value: "48h", label: "After 48 hours" },
+  { value: "72h", label: "After 72 hours" },
   { value: "7d", label: "After 7 days" },
 ];
 

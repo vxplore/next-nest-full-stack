@@ -121,8 +121,6 @@ export default function ClinicPatientsPage() {
           </button>
           <button
             type="button"
-            disabled
-            title="Magic-link delivery is not available yet"
             className="inline-flex h-9 items-center gap-1.5 rounded-md border border-border bg-surface px-3 text-xs font-semibold text-copy hover:bg-panel"
             onClick={() => setMagicLinkOpen(true)}
           >

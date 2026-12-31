@@ -41,28 +41,33 @@ export async function fetchPatientOptions(
   search = "",
   signal?: AbortSignal,
 ): Promise<PatientOption[]> {
-  // todo: Implement GET /clinic/patients/options with tenant-scoped results.
-  const qs = new URLSearchParams({ limit: "50" });
-  if (search.trim()) qs.set("search", search.trim());
-
-  const res = await api.get<{ data: PatientOption[] }>(
-    `/clinic/patients/options?${qs.toString()}`,
-    { signal },
+  const res = await fetchPatients(
+    {
+      page: 1,
+      limit: 50,
+      search,
+      status: "",
+      gender: "",
+      state: "",
+      sortBy: "name",
+      sortOrder: "asc",
+    },
+    signal,
   );
 
-  if (!res.success || !res.data) {
-    throw new Error(res.message || "Failed to load patients.");
-  }
-
-  return res.data.data;
+  return res.data.map((p) => ({
+    id: p.id,
+    name: p.name,
+    phone: p.phone,
+    email: p.email,
+  }));
 }
 
 export async function sendPatientMagicLink(
   payload: SendMagicLinkPayload,
 ): Promise<SendMagicLinkResponse> {
-  // todo: Implement an authorized, expiring, one-time magic-link endpoint.
   const res = await api.post<SendMagicLinkResponse>(
-    `/clinic/patients/${encodeURIComponent(payload.patientId)}/magic-link`,
+    "/clinic/patients/magic-link",
     payload,
   );
 
