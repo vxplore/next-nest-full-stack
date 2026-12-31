@@ -61,8 +61,8 @@ export type ProviderInvitation = {
   data: ProviderInvitationData;
   token_generation: number;
   status: InvitationStatus;
-  expires_at: string;
-  accepted_at: string | null;
+  expires_at: string | null;
+  consumed_at: string | null;
   revoked_at: string | null;
   created_by: string | null;
   created_by_user_type: string | null;

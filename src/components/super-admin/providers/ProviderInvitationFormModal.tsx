@@ -54,9 +54,7 @@ export default function ProviderInvitationFormModal({
       controller.signal,
     )
       .then((res) =>
-        setGroupOptions(
-          res.data.map((g) => ({ value: g.uid, label: g.name })),
-        ),
+        setGroupOptions(res.data.map((g) => ({ value: g.uid, label: g.name }))),
       )
       .catch(() => undefined);
     return () => controller.abort();
@@ -85,7 +83,7 @@ export default function ProviderInvitationFormModal({
     const trimmedName = name.trim();
     const trimmedEmail = email.trim();
     const trimmedWhatsapp = whatsappNumber.replace(/[\s()-]/g, "").trim();
-  
+
     if (!trimmedName) {
       setError("Provider name is required.");
       return;

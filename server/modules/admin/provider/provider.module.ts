@@ -9,5 +9,6 @@ import { ProviderService } from "./provider.service";
   imports: [AuthModule, PrismaModule, EmailModule],
   controllers: [ProviderController],
   providers: [ProviderService],
+  exports: [ProviderService],
 })
 export class ProviderModule {}

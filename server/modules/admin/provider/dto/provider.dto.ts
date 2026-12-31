@@ -252,11 +252,11 @@ export class ProviderInvitationRecordDto {
   @ApiProperty({ enum: InvitationStatus })
   status!: InvitationStatus;
 
-  @ApiProperty({ type: String, format: "date-time" })
-  expires_at!: Date;
+  @ApiProperty({ type: String, format: "date-time", nullable: true })
+  expires_at!: Date | null;
 
   @ApiProperty({ type: String, format: "date-time", nullable: true })
-  accepted_at!: Date | null;
+  consumed_at!: Date | null;
 
   @ApiProperty({ type: String, format: "date-time", nullable: true })
   revoked_at!: Date | null;

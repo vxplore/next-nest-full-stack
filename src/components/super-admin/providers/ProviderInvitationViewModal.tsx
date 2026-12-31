@@ -96,6 +96,12 @@ export default function ProviderInvitationViewModal({
             </Group>
             <Group justify="space-between">
               <Text size="xs" c="dimmed">
+                Consumed At
+              </Text>
+              <Text size="sm">{formatDateTime(invitation.consumed_at)}</Text>
+            </Group>
+            <Group justify="space-between">
+              <Text size="xs" c="dimmed">
                 Created By
               </Text>
               <Text size="sm">
