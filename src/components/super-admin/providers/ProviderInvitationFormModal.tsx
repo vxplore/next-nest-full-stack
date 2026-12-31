@@ -42,7 +42,7 @@ export default function ProviderInvitationFormModal({
   const [channel, setChannel] = useState<ContactChannel>("EMAIL");
   const [email, setEmail] = useState("");
   const [whatsappNumber, setWhatsappNumber] = useState("");
-  const [expiresInDays, setExpiresInDays] = useState<number>(7);
+  const [expiresInDays, setExpiresInDays] = useState<number>(1);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 

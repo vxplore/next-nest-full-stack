@@ -331,7 +331,6 @@ export default function OrganizationPage() {
             <Table.Thead>
               <Table.Tr>
                 <Table.Th>Organization</Table.Th>
-                <Table.Th>Central account UID</Table.Th>
                 <Table.Th>Status</Table.Th>
                 <Table.Th>Created by</Table.Th>
                 <Table.Th>Created</Table.Th>
@@ -377,11 +376,6 @@ export default function OrganizationPage() {
                       <Text c="dimmed" size="xs">
                         ID: {organization.id}
                       </Text> */}
-                    </Table.Td>
-                    <Table.Td>
-                      <Text size="sm" className="break-all">
-                        {organization.central_account_uid}
-                      </Text>
                     </Table.Td>
                     <Table.Td>
                       <Badge
