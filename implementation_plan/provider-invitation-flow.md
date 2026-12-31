@@ -4,7 +4,7 @@
 - Provider invitation and notification creation code exists; the complete acceptance and delivery workflow below remains a proposed design.
 - The invitation is platform-scoped. Tenant UIDs and `engagement_uid` are `NULL`.
 - Use numeric `id` primary keys and unique eight-character UIDs for relationships.
-- The provider network is the overall network; each provider group is a separate `provider_group` entity within it. The group table exists, but membership and the invitation group reference remain proposed. The current invitation form's group selection is not submitted.
+- The provider network is the overall network; each provider group is a separate `provider_group` entity within it. Prisma includes an invitation group reference, but group membership remains proposed. The current invitation form submission is commented out, and the invitation API does not yet accept the group selection.
 
 ## Flow and schema coverage
 
