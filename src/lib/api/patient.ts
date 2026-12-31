@@ -69,7 +69,7 @@ export async function sendPatientOtp(
   payload: SendOtpPayload,
 ): Promise<SendOtpResponse> {
   const res = await api.post<SendOtpResponse>(
-    "/patient/auth/send-otp",
+    "/api/patient/auth/send-otp",
     payload,
   );
   if (!res.success || !res.data) {
@@ -82,7 +82,7 @@ export async function verifyPatientOtp(
   payload: VerifyOtpPayload,
 ): Promise<PatientDetails> {
   const res = await api.post<PatientDetails>(
-    "/patient/auth/verify-otp",
+    "/api/patient/auth/verify-otp",
     payload,
   );
   if (!res.success || !res.data) {
@@ -92,7 +92,7 @@ export async function verifyPatientOtp(
 }
 
 export async function fetchPatientDetails(): Promise<PatientDetails> {
-  const res = await api.get<PatientDetails>("/patient/details");
+  const res = await api.get<PatientDetails>("/api/patient/details");
   if (!res.success || !res.data) {
     throw new Error(res.message || "Failed to load patient details.");
   }
@@ -102,7 +102,7 @@ export async function fetchPatientDetails(): Promise<PatientDetails> {
 export async function updatePatientDetails(
   payload: UpdatePatientDetailsPayload,
 ): Promise<PatientDetails> {
-  const res = await api.patch<PatientDetails>("/patient/details", payload);
+  const res = await api.patch<PatientDetails>("/api/patient/details", payload);
   if (!res.success || !res.data) {
     throw new Error(res.message || "Failed to save patient details.");
   }

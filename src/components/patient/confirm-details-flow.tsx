@@ -328,12 +328,20 @@ export default function ConfirmDetailsFlow({
   const clinicSubtitle =
     details?.clinicSubtitle || "Weight Loss Clinic · Hurst, TX";
   const clinicPhone = details?.clinicPhone || "(555) 640-2210";
+  const greetingName = details?.firstName ? ` ${details.firstName}` : "";
 
   return (
-    <Box bg="#f8fafc" mih="100vh" pb={96}>
+    <Box bg="#f5f6f8" mih="100vh" pb={104}>
       {/* Top Header */}
-      <Paper withBorder={false} radius={0} bg="white" py="sm" px="md" style={{ borderBottom: "1px solid #e2e8f0" }}>
-        <Container size="lg">
+      <Paper
+        withBorder={false}
+        radius={0}
+        bg="white"
+        py="sm"
+        px="md"
+        style={{ borderBottom: "1px solid #e2e8f0" }}
+      >
+        <Container size={1040}>
           <Group justify="space-between" align="center">
             <Group gap="sm">
               <Box
@@ -358,10 +366,10 @@ export default function ConfirmDetailsFlow({
                   .toUpperCase()}
               </Box>
               <Stack gap={0}>
-                <Text fw={600} size="sm" c="dark">
+                <Text fw={600} size="sm" c="#0f172a">
                   {clinicName}
                 </Text>
-                <Text size="xs" c="dimmed">
+                <Text size="xs" c="#64748b">
                   {clinicSubtitle}
                 </Text>
               </Stack>
@@ -369,7 +377,7 @@ export default function ConfirmDetailsFlow({
 
             {savedIndicator && (
               <Group gap={4} c="teal.7">
-                <IconCheck size={14} />
+                <IconCheck size={14} stroke={2} />
                 <Text size="xs" fw={500}>
                   Saved
                 </Text>
@@ -380,10 +388,10 @@ export default function ConfirmDetailsFlow({
       </Paper>
 
       {step === "details" && (
-        <Box bg="white" py={6} style={{ borderBottom: "1px solid #e2e8f0" }}>
-          <Container size="md">
-            <Progress value={25} color="dark" size="xs" mb={4} />
-            <Text size="xs" c="dimmed">
+        <Box bg="white" py={8} style={{ borderBottom: "1px solid #e2e8f0" }}>
+          <Container size={1040}>
+            <Progress value={25} color="#0f172a" size={4} mb={6} />
+            <Text fz={12} c="#64748b">
               Step 1 of 4 · Confirm details
             </Text>
           </Container>
@@ -391,22 +399,41 @@ export default function ConfirmDetailsFlow({
       )}
 
       {/* Main Content */}
-      <Container size="md" pt="xl">
-        <Group align="flex-start" gap="xl" wrap="wrap">
-          <Box style={{ flex: 1, minWidth: 320 }}>
+      <Container size={1040} pt={44}>
+        <Box
+          style={{
+            display: "grid",
+            gridTemplateColumns: "minmax(0, 1fr) 264px",
+            gap: 44,
+            alignItems: "start",
+          }}
+          className="max-md:!grid-cols-1 max-md:!gap-6"
+        >
+          <Box miw={0}>
             {step === "identifier" && (
-              <Stack gap="lg">
-                <Stack gap={6}>
-                  <Title order={2}>
-                    Hi there, {clinicName} needs a few details before your
-                    provider review
+              <Stack gap={24}>
+                <Stack gap={10}>
+                  <Title
+                    order={1}
+                    fz={38}
+                    fw={600}
+                    lh={1.15}
+                    c="#111827"
+                    style={{ letterSpacing: "-0.025em" }}
+                  >
+                    Hi{greetingName}, {clinicName} needs a few details before
+                    your provider review
                   </Title>
-                  <Text size="sm" c="dimmed">
+                  <Text fz={14} c="#64748b" lh={1.45}>
                     About 6 minutes · 4 short steps · saves automatically
                   </Text>
                 </Stack>
 
-                <Paper withBorder radius="md" bg="white">
+                <Paper
+                  radius={8}
+                  bg="white"
+                  style={{ border: "1px solid #e2e8f0", overflow: "hidden" }}
+                >
                   {[
                     { num: 1, title: "Confirm details", meta: "30 sec" },
                     { num: 2, title: "Agreements", meta: "1 signature" },
@@ -414,22 +441,26 @@ export default function ConfirmDetailsFlow({
                     { num: 4, title: "Review", meta: "1 min" },
                   ].map((item, idx) => (
                     <Box key={item.num}>
-                      {idx > 0 && <Divider />}
-                      <Group justify="space-between" px="md" py="sm">
-                        <Group gap="sm">
+                      {idx > 0 && <Divider color="#eef2f6" />}
+                      <Group justify="space-between" px={18} py={14}>
+                        <Group gap={12}>
                           <Badge
                             circle
-                            size="sm"
-                            variant="light"
-                            color="gray"
+                            size="md"
+                            variant="filled"
+                            color="#eef2f6"
+                            c="#334155"
+                            styles={{
+                              root: { fontWeight: 600, fontSize: 12 },
+                            }}
                           >
                             {item.num}
                           </Badge>
-                          <Text size="sm" fw={500}>
+                          <Text fz={14} fw={500} c="#111827">
                             {item.title}
                           </Text>
                         </Group>
-                        <Text size="xs" c="dimmed">
+                        <Text fz={12} c="#64748b">
                           {item.meta}
                         </Text>
                       </Group>
@@ -443,17 +474,38 @@ export default function ConfirmDetailsFlow({
                     placeholder="(555) 318-4427"
                     value={identifier}
                     onChange={(e) => setIdentifier(e.currentTarget.value)}
-                    size="md"
+                    styles={{
+                      label: {
+                        fontSize: 13,
+                        fontWeight: 600,
+                        color: "#111827",
+                        marginBottom: 8,
+                      },
+                      input: {
+                        height: 44,
+                        maxWidth: 380,
+                        fontSize: 14,
+                        color: "#111827",
+                        backgroundColor: "#ffffff",
+                        borderColor: "#cbd5e1",
+                        borderRadius: 6,
+                      },
+                    }}
                   />
-                  <Text size="xs" c="dimmed">
+                  <Text fz={12} c="#64748b">
                     Use the one {clinicName} has on file. We&apos;ll send a
                     5-digit code.
                   </Text>
                 </Stack>
 
-                <Group gap="xs" c="dimmed">
-                  <IconLock size={14} />
-                  <Text size="xs">
+                <Group gap={8} align="flex-start" wrap="nowrap">
+                  <IconLock
+                    size={15}
+                    stroke={1.75}
+                    color="#475569"
+                    style={{ flexShrink: 0, marginTop: 2 }}
+                  />
+                  <Text fz={12} c="#475569" lh={1.5}>
                     Private and secure. Only your care team sees your answers.
                     There&apos;s nothing to pay — your clinic covers this.
                   </Text>
@@ -462,27 +514,31 @@ export default function ConfirmDetailsFlow({
             )}
 
             {step === "otp" && (
-              <Stack gap="lg">
+              <Stack gap={20}>
                 <Anchor
                   component="button"
                   type="button"
-                  size="sm"
-                  c="dark"
+                  fz={13}
+                  c="#111827"
                   onClick={() => setStep("identifier")}
-                  style={{ display: "inline-flex", alignItems: "center", gap: 4 }}
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 4,
+                  }}
                 >
-                  <IconArrowLeft size={14} /> Back
+                  <IconArrowLeft size={14} stroke={1.75} /> Back
                 </Anchor>
 
                 <Stack gap={4}>
-                  <Title order={2}>
+                  <Title order={2} fz={28} fw={600} c="#111827">
                     {channel === "email"
                       ? "Check your email"
                       : "Check your texts"}
                   </Title>
-                  <Text size="sm" c="dimmed">
+                  <Text fz={14} c="#64748b">
                     We sent a 5-digit code to{" "}
-                    <Text span fw={600} c="dark">
+                    <Text span fw={600} c="#111827">
                       {maskedDestination}
                     </Text>
                     .
@@ -499,9 +555,9 @@ export default function ConfirmDetailsFlow({
                 />
 
                 {resendTimer > 0 ? (
-                  <Text size="xs" c="dimmed">
+                  <Text fz={12} c="#64748b">
                     Didn&apos;t get it? Resend in{" "}
-                    <Text span fw={600} c="dark">
+                    <Text span fw={600} c="#111827">
                       0:{String(resendTimer).padStart(2, "0")}
                     </Text>
                   </Text>
@@ -509,15 +565,20 @@ export default function ConfirmDetailsFlow({
                   <Anchor
                     component="button"
                     type="button"
-                    size="xs"
+                    fz={12}
                     onClick={handleSendOtp}
                   >
                     Resend code
                   </Anchor>
                 )}
 
-                <Paper withBorder p="xs" radius="md" bg="gray.0">
-                  <Text size="xs" c="dimmed">
+                <Paper
+                  p={10}
+                  radius={6}
+                  bg="#f8fafc"
+                  style={{ border: "1px solid #e2e8f0", maxWidth: 380 }}
+                >
+                  <Text fz={12} c="#64748b">
                     Demo: <Text span fw={600}>24816</Text> works. Anything else
                     shows the error.
                   </Text>
@@ -526,17 +587,23 @@ export default function ConfirmDetailsFlow({
             )}
 
             {step === "details" && details && (
-              <Stack gap="lg">
+              <Stack gap={20}>
                 <Stack gap={4}>
-                  <Title order={2}>Is this still right?</Title>
-                  <Text size="sm" c="dimmed">
+                  <Title order={2} fz={28} fw={600} c="#111827">
+                    Is this still right?
+                  </Title>
+                  <Text fz={14} c="#64748b">
                     From {clinicName}&apos;s records. Confirm it, or tap Edit to
                     change anything.
                   </Text>
                 </Stack>
 
                 {!isEditing ? (
-                  <Paper withBorder radius="md" bg="white">
+                  <Paper
+                    radius={8}
+                    bg="white"
+                    style={{ border: "1px solid #e2e8f0", overflow: "hidden" }}
+                  >
                     {[
                       { label: "Legal name", value: details.legalName },
                       { label: "Date of birth", value: details.dob || "—" },
@@ -560,12 +627,12 @@ export default function ConfirmDetailsFlow({
                       },
                     ].map((row, idx) => (
                       <Box key={row.label}>
-                        {idx > 0 && <Divider />}
-                        <Group px="md" py="sm" wrap="nowrap">
-                          <Text size="xs" c="dimmed" w={140}>
+                        {idx > 0 && <Divider color="#eef2f6" />}
+                        <Group px={18} py={12} wrap="nowrap">
+                          <Text fz={12} c="#64748b" w={140}>
                             {row.label}
                           </Text>
-                          <Text size="sm" fw={500}>
+                          <Text fz={13} fw={500} c="#111827">
                             {row.value}
                           </Text>
                         </Group>
@@ -573,8 +640,13 @@ export default function ConfirmDetailsFlow({
                     ))}
                   </Paper>
                 ) : (
-                  <Paper withBorder radius="md" p="md" bg="white">
-                    <Stack gap="sm">
+                  <Paper
+                    radius={8}
+                    p={16}
+                    bg="white"
+                    style={{ border: "1px solid #e2e8f0" }}
+                  >
+                    <Stack gap={12}>
                       <Group grow>
                         <TextInput
                           label="Legal first name"
@@ -627,16 +699,16 @@ export default function ConfirmDetailsFlow({
                       onChange={(val) => setCurrentState(val || "Texas")}
                       searchable
                     />
-                    <Text size="xs" c="dimmed">
+                    <Text fz={12} c="#64748b">
                       Your provider must be licensed where you are today.
                     </Text>
                   </Stack>
 
                   <Stack gap={6}>
-                    <Text size="sm" fw={500}>
+                    <Text fz={13} fw={500} c="#111827">
                       How can we contact you?
                     </Text>
-                    <Group gap="xs">
+                    <Group gap={6}>
                       {CONTACT_METHOD_OPTIONS.map((method) => {
                         const active = contactMethods.includes(method);
                         return (
@@ -647,7 +719,9 @@ export default function ConfirmDetailsFlow({
                             variant={active ? "light" : "default"}
                             color={active ? "indigo" : "gray"}
                             leftSection={
-                              active ? <IconCheck size={12} /> : undefined
+                              active ? (
+                                <IconCheck size={12} stroke={2} />
+                              ) : undefined
                             }
                             onClick={() => toggleContactMethod(method)}
                           >
@@ -663,23 +737,28 @@ export default function ConfirmDetailsFlow({
                   <Anchor
                     component="button"
                     type="button"
-                    size="sm"
+                    fz={13}
                     onClick={() => setShowRepresentative(true)}
                   >
                     + Add someone who can speak for you
                   </Anchor>
                 ) : (
-                  <Paper withBorder radius="md" p="md" bg="white">
-                    <Stack gap="sm">
+                  <Paper
+                    radius={8}
+                    p={16}
+                    bg="white"
+                    style={{ border: "1px solid #e2e8f0" }}
+                  >
+                    <Stack gap={12}>
                       <Group justify="space-between">
-                        <Text fw={600} size="sm">
+                        <Text fw={600} fz={13} c="#111827">
                           Someone who can speak for you
                         </Text>
                         <Anchor
                           component="button"
                           type="button"
-                          size="xs"
-                          c="dimmed"
+                          fz={12}
+                          c="#64748b"
                           onClick={() => setShowRepresentative(false)}
                         >
                           Remove
@@ -720,10 +799,10 @@ export default function ConfirmDetailsFlow({
                         />
                       </Group>
                       <Stack gap={6}>
-                        <Text size="xs" fw={500}>
+                        <Text fz={12} fw={500} c="#111827">
                           What can they discuss?
                         </Text>
-                        <Group gap="xs">
+                        <Group gap={6}>
                           {DISCUSSION_PERMISSION_OPTIONS.map((perm) => {
                             const active =
                               representative.permissions.includes(perm);
@@ -735,7 +814,9 @@ export default function ConfirmDetailsFlow({
                                 variant={active ? "light" : "default"}
                                 color={active ? "indigo" : "gray"}
                                 leftSection={
-                                  active ? <IconCheck size={12} /> : undefined
+                                  active ? (
+                                    <IconCheck size={12} stroke={2} />
+                                  ) : undefined
                                 }
                                 onClick={() => togglePermission(perm)}
                               >
@@ -754,26 +835,35 @@ export default function ConfirmDetailsFlow({
 
           {/* Right Sidebar */}
           <Paper
-            withBorder
-            radius="md"
-            p="md"
+            radius={8}
+            p={16}
             bg="white"
-            w={240}
             visibleFrom="md"
+            style={{ border: "1px solid #e2e8f0" }}
           >
-            <Stack gap="sm">
-              <Group align="flex-start" gap="xs" wrap="nowrap">
-                <IconDeviceFloppy size={16} style={{ marginTop: 2 }} />
-                <Text size="xs" c="dimmed">
+            <Stack gap={14}>
+              <Group align="flex-start" gap={10} wrap="nowrap">
+                <IconDeviceFloppy
+                  size={16}
+                  stroke={1.75}
+                  color="#475569"
+                  style={{ flexShrink: 0, marginTop: 2 }}
+                />
+                <Text fz={12} c="#475569" lh={1.45}>
                   Every answer saves as you go. You can leave and come back to
                   the same link.
                 </Text>
               </Group>
-              <Group align="flex-start" gap="xs" wrap="nowrap">
-                <IconPhone size={16} style={{ marginTop: 2 }} />
-                <Text size="xs" c="dimmed">
+              <Group align="flex-start" gap={10} wrap="nowrap">
+                <IconPhone
+                  size={15}
+                  stroke={1.75}
+                  color="#475569"
+                  style={{ flexShrink: 0, marginTop: 2 }}
+                />
+                <Text fz={12} c="#475569" lh={1.45}>
                   Questions? Call {clinicName} at{" "}
-                  <Anchor href={`tel:${clinicPhone}`} size="xs">
+                  <Anchor href={`tel:${clinicPhone}`} fz={12} c="#1d4ed8">
                     {clinicPhone}
                   </Anchor>
                   .
@@ -781,7 +871,7 @@ export default function ConfirmDetailsFlow({
               </Group>
             </Stack>
           </Paper>
-        </Group>
+        </Box>
       </Container>
 
       {/* Sticky Footer */}
@@ -789,7 +879,7 @@ export default function ConfirmDetailsFlow({
         withBorder={false}
         radius={0}
         bg="white"
-        py="sm"
+        py={14}
         px="md"
         style={{
           position: "fixed",
@@ -800,14 +890,17 @@ export default function ConfirmDetailsFlow({
           zIndex: 40,
         }}
       >
-        <Container size="md">
+        <Container size={1040}>
           <Group justify="flex-end" gap="sm">
             {step === "identifier" && (
               <Button
-                color="red.8"
+                color="#c8102e"
                 loading={loading}
                 onClick={handleSendOtp}
-                miw={180}
+                h={44}
+                miw={240}
+                radius={6}
+                styles={{ label: { fontSize: 14, fontWeight: 600 } }}
               >
                 Send my code
               </Button>
@@ -815,11 +908,14 @@ export default function ConfirmDetailsFlow({
 
             {step === "otp" && (
               <Button
-                color="red.8"
+                color="#c8102e"
                 loading={loading}
                 disabled={otp.length !== 5}
                 onClick={handleVerifyOtp}
-                miw={180}
+                h={44}
+                miw={220}
+                radius={6}
+                styles={{ label: { fontSize: 14, fontWeight: 600 } }}
               >
                 Verify
               </Button>
@@ -830,15 +926,20 @@ export default function ConfirmDetailsFlow({
                 <Button
                   variant="default"
                   onClick={() => setIsEditing(true)}
+                  h={44}
                   miw={140}
+                  radius={6}
                 >
                   Edit
                 </Button>
                 <Button
-                  color="red.8"
+                  color="#c8102e"
                   loading={loading}
                   onClick={() => handleSaveChanges(false)}
-                  miw={180}
+                  h={44}
+                  miw={200}
+                  radius={6}
+                  styles={{ label: { fontSize: 14, fontWeight: 600 } }}
                 >
                   Looks right
                 </Button>
@@ -853,15 +954,20 @@ export default function ConfirmDetailsFlow({
                     if (details) hydrateDetails(details);
                     setIsEditing(false);
                   }}
+                  h={44}
                   miw={140}
+                  radius={6}
                 >
                   Cancel
                 </Button>
                 <Button
-                  color="red.8"
+                  color="#c8102e"
                   loading={loading}
                   onClick={() => handleSaveChanges(true)}
-                  miw={180}
+                  h={44}
+                  miw={200}
+                  radius={6}
+                  styles={{ label: { fontSize: 14, fontWeight: 600 } }}
                 >
                   Save changes
                 </Button>

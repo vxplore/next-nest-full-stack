@@ -15,12 +15,13 @@ const prisma_module_1 = require("../../prisma/prisma.module");
 const auth_module_1 = require("../../admin/auth/auth.module");
 const onboarding_rate_limit_guard_1 = require("./guards/onboarding-rate-limit.guard");
 const otp_delivery_service_1 = require("../../../common/services/otp-delivery.service");
+const file_upload_module_1 = require("../../file-upload/file-upload.module");
 let OnboardingModule = class OnboardingModule {
 };
 exports.OnboardingModule = OnboardingModule;
 exports.OnboardingModule = OnboardingModule = __decorate([
     (0, common_1.Module)({
-        imports: [prisma_module_1.PrismaModule, auth_module_1.AuthModule],
+        imports: [prisma_module_1.PrismaModule, auth_module_1.AuthModule, file_upload_module_1.FileUploadModule],
         controllers: [onboarding_approval_controller_1.OnboardingApprovalController, onboarding_controller_1.ClinicOnboardingController],
         providers: [onboarding_service_1.OnboardingService, onboarding_rate_limit_guard_1.OnboardingRateLimitGuard, otp_delivery_service_1.OtpDeliveryService],
         exports: [onboarding_service_1.OnboardingService],

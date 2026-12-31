@@ -77,6 +77,13 @@ export class CreateCenterDto {
   @MaxLength(254)
   email!: string;
 
+  @ApiPropertyOptional({ maxLength: 32 })
+  @Transform(trimString)
+  @IsOptional()
+  @IsString()
+  @MaxLength(32)
+  countryUid?: string;
+
   @ApiPropertyOptional({ maxLength: 40 })
   @Transform(({ value }) =>
     typeof value === "string" ? value.trim() || undefined : value,

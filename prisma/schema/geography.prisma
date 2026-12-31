@@ -13,6 +13,7 @@ model country {
   updated_at    DateTime @updatedAt
 
   states    state[]
+  centers   center[]
   locations pharmacy_location[]
   timezones country_timezone[]
 

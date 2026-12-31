@@ -24,59 +24,6 @@ type AddPatientModalProps = {
   onCreated?: (message: string) => void;
 };
 
-const US_STATES = [
-  "AL",
-  "AK",
-  "AZ",
-  "AR",
-  "CA",
-  "CO",
-  "CT",
-  "DE",
-  "FL",
-  "GA",
-  "HI",
-  "ID",
-  "IL",
-  "IN",
-  "IA",
-  "KS",
-  "KY",
-  "LA",
-  "ME",
-  "MD",
-  "MA",
-  "MI",
-  "MN",
-  "MS",
-  "MO",
-  "MT",
-  "NE",
-  "NV",
-  "NH",
-  "NJ",
-  "NM",
-  "NY",
-  "NC",
-  "ND",
-  "OH",
-  "OK",
-  "OR",
-  "PA",
-  "RI",
-  "SC",
-  "SD",
-  "TN",
-  "TX",
-  "UT",
-  "VT",
-  "VA",
-  "WA",
-  "WV",
-  "WI",
-  "WY",
-];
-
 const GENDER_OPTIONS = [
   { value: "", label: "Prefer not to say" },
   { value: "Female", label: "Female" },
@@ -202,6 +149,12 @@ export default function AddPatientModal({
     }
   }
 
+  const selectedCountry = countries.find((c) => c.iso2 === countryCode);
+  const stateOptions = (selectedCountry?.states ?? []).map((s) => ({
+    value: s.code,
+    label: `${s.name} (${s.code})`,
+  }));
+
   const countryOptions =
     countries.length === 0
       ? [{ value: "US", label: "United States (US)" }]
@@ -250,21 +203,28 @@ export default function AddPatientModal({
               onChange={(e) => setDob(e.currentTarget.value)}
             />
             <Select
-              label="State"
-              required
-              data={US_STATES}
-              value={state}
-              onChange={(val) => setState(val || "TX")}
-              searchable
+              label="Gender"
+              data={GENDER_OPTIONS}
+              value={gender}
+              onChange={(val) => setGender(val || "")}
             />
           </Group>
 
-          <Select
-            label="Gender"
-            data={GENDER_OPTIONS}
-            value={gender}
-            onChange={(val) => setGender(val || "")}
-          />
+          <Group grow>
+            <TextInput
+              label="Phone"
+              type="tel"
+              placeholder="(555) 000-0000"
+              value={phone}
+              onChange={(e) => setPhone(e.currentTarget.value)}
+            />
+            <TextInput
+              label="Email"
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.currentTarget.value)}
+            />
+          </Group>
 
           <TextInput
             label="Street address"
@@ -288,21 +248,15 @@ export default function AddPatientModal({
             />
           </Group>
 
-          <Group grow>
-            <TextInput
-              label="Phone"
-              type="tel"
-              placeholder="(555) 000-0000"
-              value={phone}
-              onChange={(e) => setPhone(e.currentTarget.value)}
-            />
-            <TextInput
-              label="Email"
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.currentTarget.value)}
-            />
-          </Group>
+          <Select
+            label="State"
+            required
+            data={stateOptions}
+            value={state}
+            onChange={(val) => setState(val || "")}
+            searchable
+            nothingFoundMessage="No states available"
+          />
 
           <Select
             label="Country"

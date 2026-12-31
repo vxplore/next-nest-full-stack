@@ -11,4 +11,14 @@ export class OtpDeliveryService {
   async sendSmsOtpFake(phone: string, otp: string): Promise<void> {
     this.logger.log(`Development SMS OTP for ${phone}: ${otp}`);
   }
+
+  async sendInvitationLinkFake(
+    channel: "sms" | "email",
+    destination: string,
+    link: string,
+  ): Promise<void> {
+    this.logger.log(
+      `Development ${channel.toUpperCase()} invitation link for ${destination}: ${link}`,
+    );
+  }
 }

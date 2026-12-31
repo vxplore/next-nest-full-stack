@@ -13,10 +13,10 @@ let OtpDeliveryService = OtpDeliveryService_1 = class OtpDeliveryService {
     constructor() {
         this.logger = new common_1.Logger(OtpDeliveryService_1.name);
     }
-    async sendEmailOtp(email, otp) {
+    async sendEmailOtpFake(email, otp) {
         this.logger.log(`Development email OTP for ${email}: ${otp}`);
     }
-    async sendSmsOtp(phone, otp) {
+    async sendSmsOtpFake(phone, otp) {
         this.logger.log(`Development SMS OTP for ${phone}: ${otp}`);
     }
 };

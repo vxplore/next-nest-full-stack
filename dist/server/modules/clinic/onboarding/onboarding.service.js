@@ -20,11 +20,15 @@ const prisma_service_1 = require("../../prisma/prisma.service");
 const uid_1 = require("../../../common/uid");
 const api_response_1 = require("../../../common/helper/api-response");
 const otp_delivery_service_1 = require("../../../common/services/otp-delivery.service");
+const file_upload_service_1 = require("../../file-upload/file-upload.service");
+const file_outbox_service_1 = require("../../file-upload/file-outbox.service");
 const OTP_TTL_MS = 5 * 60 * 1000;
 let OnboardingService = class OnboardingService {
-    constructor(prisma, otpDeliveryService) {
+    constructor(prisma, otpDeliveryService, fileUploadService, fileOutboxService) {
         this.prisma = prisma;
         this.otpDeliveryService = otpDeliveryService;
+        this.fileUploadService = fileUploadService;
+        this.fileOutboxService = fileOutboxService;
         // todo: Replace process-local OTP and verification maps with shared expiring
         // storage and implement real production email/mobile delivery.
         this.pendingOtps = new Map();
@@ -56,8 +60,8 @@ let OnboardingService = class OnboardingService {
         const emailOtp = (0, crypto_1.randomInt)(100000, 1000000).toString();
         const phoneOtp = (0, crypto_1.randomInt)(100000, 1000000).toString();
         await Promise.all([
-            this.otpDeliveryService.sendEmailOtp(normalizedEmail, emailOtp),
-            this.otpDeliveryService.sendSmsOtp(normalizedPhone, phoneOtp),
+            this.otpDeliveryService.sendEmailOtpFake(normalizedEmail, emailOtp),
+            this.otpDeliveryService.sendSmsOtpFake(normalizedPhone, phoneOtp),
         ]);
         this.pendingOtps.set(this.otpKey(normalizedEmail, normalizedPhone), {
             emailOtp,
@@ -219,17 +223,6 @@ let OnboardingService = class OnboardingService {
                 },
                 select: { uid: true },
             });
-            await transaction.organization_user_organization_access.create({
-                data: {
-                    uid: (0, uid_1.createUid)(),
-                    user_uid: owner.uid,
-                    organization_uid: organization.uid,
-                    central_account_uid: centralAccount.uid,
-                    role: "ORG_ADMIN",
-                    status: "PENDING",
-                    created_by_user_type: "SYSTEM",
-                },
-            });
             await transaction.organization_user_access.create({
                 data: {
                     uid: (0, uid_1.createUid)(),
@@ -272,6 +265,16 @@ let OnboardingService = class OnboardingService {
                     created_by_user_type: "SYSTEM",
                 },
             });
+            if (dto.documentUploadUids?.length) {
+                await this.fileUploadService.attachToOnboarding(transaction, {
+                    fileUploadUids: dto.documentUploadUids,
+                    applicationUid: application.uid,
+                    actor: {
+                        actorType: "CUSTOMER",
+                        ownershipToken: dto.uploadOwnershipToken,
+                    },
+                });
+            }
             return (0, api_response_1.apiSuccess)({
                 uid: application.uid,
                 status: "PENDING",
@@ -282,17 +285,19 @@ let OnboardingService = class OnboardingService {
             }, "Onboarding submitted and pending review.");
         }));
         this.verifiedOtpTokens.delete(dto.verificationToken);
+        if (dto.documentUploadUids?.length) {
+            await this.fileOutboxService.processPendingJobs().catch(() => undefined);
+        }
         return result;
     }
     async approveOnboarding(centralAccountUid, adminUid) {
-        return (0, uid_1.withUidRetry)(() => this.prisma.$transaction(async (transaction) => {
+        const result = await (0, uid_1.withUidRetry)(() => this.prisma.$transaction(async (transaction) => {
             const account = await transaction.central_account.findUnique({
                 where: { uid: centralAccountUid },
                 include: {
                     organizations: { include: { centers: true } },
                     users: {
                         include: {
-                            organization_accesses: true,
                             center_accesses: true,
                         },
                     },
@@ -310,8 +315,6 @@ let OnboardingService = class OnboardingService {
                     organization.centers.some((center) => center.status !== "PENDING")) ||
                 account.users.length === 0 ||
                 account.users.some((user) => user.status !== "PENDING" ||
-                    user.organization_accesses.length === 0 ||
-                    user.organization_accesses.some((access) => access.status !== "PENDING") ||
                     user.center_accesses.length === 0 ||
                     user.center_accesses.some((access) => access.status !== "PENDING")) ||
                 account.provisioning_attempts.length === 0 ||
@@ -342,10 +345,6 @@ let OnboardingService = class OnboardingService {
                 where: { central_account_uid: account.uid, status: "PENDING" },
                 data: { status: "ACTIVE" },
             });
-            await transaction.organization_user_organization_access.updateMany({
-                where: { central_account_uid: account.uid, status: "PENDING" },
-                data: { status: "ACTIVE", valid_from: now },
-            });
             await transaction.organization_user_access.updateMany({
                 where: { central_account_uid: account.uid, status: "PENDING" },
                 data: { status: "ACTIVE", valid_from: now },
@@ -372,6 +371,12 @@ let OnboardingService = class OnboardingService {
                         created_by_user_type: "PLATFORM_ADMIN",
                     },
                 });
+                if (attempt.organization_uid) {
+                    await this.fileUploadService.transferOnboardingFilesToOrganization(transaction, {
+                        applicationUid: attempt.onboarding_application_uid,
+                        organizationUid: attempt.organization_uid,
+                    });
+                }
             }
             return (0, api_response_1.apiSuccess)({
                 centralAccountUid: account.uid,
@@ -380,11 +385,15 @@ let OnboardingService = class OnboardingService {
                 status: "ACTIVE",
             }, "Clinic onboarding approved.");
         }));
+        await this.fileOutboxService.processPendingJobs().catch(() => undefined);
+        return result;
     }
 };
 exports.OnboardingService = OnboardingService;
 exports.OnboardingService = OnboardingService = __decorate([
     (0, common_1.Injectable)(),
     __metadata("design:paramtypes", [prisma_service_1.PrismaService,
-        otp_delivery_service_1.OtpDeliveryService])
+        otp_delivery_service_1.OtpDeliveryService,
+        file_upload_service_1.FileUploadService,
+        file_outbox_service_1.FileOutboxService])
 ], OnboardingService);
