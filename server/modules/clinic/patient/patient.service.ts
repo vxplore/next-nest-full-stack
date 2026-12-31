@@ -1,9 +1,15 @@
-import { BadRequestException, Injectable } from "@nestjs/common";
+import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
 import { PrismaService } from "../../prisma/prisma.service";
+import { OtpDeliveryService } from "../../../common/services/otp-delivery.service";
 import { CreatePatientDto } from "./dtos/req/create-patient.dto";
 import type { ClinicRequest } from "../auth/clinic-access.guard";
 import {
   CreatedByUserType,
+  NotificationChannel,
+  NotificationDeliveryAttemptStatus,
+  NotificationJobStatus,
+  NotificationSourceType,
+  NotificationStatus,
   Status,
 } from "../../../../prisma/generated/prisma/enums";
 import type { Prisma } from "../../../../prisma/generated/prisma/client";
@@ -11,7 +17,10 @@ import type { ListPatientsQueryDto } from "./dtos/req/list-patients-query.dto";
 
 @Injectable()
 export class ClinicPatientService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly otpDeliveryService: OtpDeliveryService,
+  ) {}
 
   async createPatient(
     createPatientDto: CreatePatientDto,
@@ -226,6 +235,134 @@ export class ClinicPatientService {
         genders: genders.flatMap((patient) => patient.gender ?? []),
         states: addresses.flatMap((address) => address.state ?? []),
       },
+    };
+  }
+
+  async sendMagicLink(
+    body: {
+      patientId: string;
+      channel: "sms" | "email";
+      destination: string;
+      expiresIn: string;
+      sentTo?: string;
+    },
+    clinicUser: NonNullable<ClinicRequest["clinicUser"]>,
+  ) {
+    const patient = await this.prisma.patient.findFirst({
+      where: {
+        uid: body.patientId,
+        center_uid: clinicUser.centerUid,
+        organization_uid: clinicUser.organizationUid,
+        central_account_uid: clinicUser.centralAccountUid,
+      },
+    });
+
+    if (!patient) {
+      throw new NotFoundException("Patient not found in this clinic.");
+    }
+
+    const destinationSnapshot =
+      body.sentTo?.trim() ||
+      (body.channel === "email" ? patient.email : patient.phone) ||
+      "";
+
+    if (!destinationSnapshot) {
+      throw new BadRequestException(
+        body.channel === "email"
+          ? "Patient does not have an email address on file."
+          : "Patient does not have a phone number on file.",
+      );
+    }
+
+    const baseUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
+    const params = new URLSearchParams({
+      centerUid: clinicUser.centerUid,
+      patientUid: patient.uid,
+      destination: body.destination,
+      expiresIn: body.expiresIn,
+    });
+    const link = `${baseUrl}/patient/login?${params.toString()}`;
+
+    const expiryMs =
+      body.expiresIn === "7d"
+        ? 7 * 24 * 60 * 60 * 1000
+        : body.expiresIn === "72h"
+          ? 72 * 60 * 60 * 1000
+          : 24 * 60 * 60 * 1000;
+    const now = new Date();
+    const expiresAt = new Date(now.getTime() + expiryMs).toISOString();
+
+    const channelEnum =
+      body.channel === "email"
+        ? NotificationChannel.EMAIL
+        : NotificationChannel.SMS;
+
+    const notif = await this.prisma.$transaction(async (tx) => {
+      const createdNotification = await tx.notification.create({
+        data: {
+          central_account_uid: clinicUser.centralAccountUid,
+          organization_uid: clinicUser.organizationUid,
+          center_uid: clinicUser.centerUid,
+          source_type: NotificationSourceType.INTAKE_INVITATION,
+          source_uid: patient.uid,
+          type: "PATIENT_MAGIC_LINK",
+          channel: channelEnum,
+          destination_snapshot: destinationSnapshot,
+          message_content: {
+            link,
+            destination: body.destination,
+            expiresIn: body.expiresIn,
+            expiresAt,
+            patientName: patient.name,
+          },
+          status: NotificationStatus.DELIVERED,
+          created_by: clinicUser.uid,
+          created_by_user_type: CreatedByUserType.ORGANIZATION_USER,
+        },
+      });
+
+      await tx.notification_jobs.create({
+        data: {
+          central_account_uid: clinicUser.centralAccountUid,
+          organization_uid: clinicUser.organizationUid,
+          center_uid: clinicUser.centerUid,
+          notification_uid: createdNotification.uid,
+          status: NotificationJobStatus.COMPLETED,
+          attempts: 1,
+          completed_at: now,
+        },
+      });
+
+      await tx.notification_delivery_attempt.create({
+        data: {
+          central_account_uid: clinicUser.centralAccountUid,
+          organization_uid: clinicUser.organizationUid,
+          center_uid: clinicUser.centerUid,
+          notification_uid: createdNotification.uid,
+          attempt_no: 1,
+          provider: "FAKE_CONSOLE",
+          status: NotificationDeliveryAttemptStatus.DELIVERED,
+          provider_response: { mode: "fake", channel: body.channel },
+          attempted_at: now,
+          created_by: clinicUser.uid,
+          created_by_user_type: CreatedByUserType.ORGANIZATION_USER,
+        },
+      });
+
+      return createdNotification;
+    });
+
+    await this.otpDeliveryService.sendInvitationLinkFake(
+      body.channel,
+      destinationSnapshot,
+      link,
+    );
+
+    return {
+      id: notif.uid,
+      sentTo: destinationSnapshot,
+      expiresAt,
+      link,
     };
   }
 }

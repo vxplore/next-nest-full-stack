@@ -18,7 +18,6 @@ import {
 } from "@nestjs/swagger";
 import { ApiExceptionFilter } from "../../../common/api-exception.filter";
 import { apiSuccess } from "../../../common/helper/api-response";
-import { OtpDeliveryService } from "../../../common/services/otp-delivery.service";
 import type { ClinicRequest } from "../auth/clinic-access.guard";
 import { ClinicPatientService } from "./patient.service";
 import { CreatePatientDto } from "./dtos/req/create-patient.dto";
@@ -29,10 +28,7 @@ import { ListPatientsQueryDto } from "./dtos/req/list-patients-query.dto";
 @Controller("api/clinic/patients")
 @UseFilters(ApiExceptionFilter)
 export class ClinicPatientController {
-  constructor(
-    private readonly clinicPatientService: ClinicPatientService,
-    private readonly otpDeliveryService: OtpDeliveryService,
-  ) {}
+  constructor(private readonly clinicPatientService: ClinicPatientService) {}
 
   @Post()
   @ApiOperation({ summary: "Create a patient and address in the clinic" })
@@ -100,22 +96,11 @@ export class ClinicPatientController {
       throw new UnauthorizedException("Authentication required");
     }
 
-    const baseUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
-    const params = new URLSearchParams({
-      centerUid: request.clinicUser.centerUid,
-      patientUid: body.patientId,
-      destination: body.destination,
-      expiresIn: body.expiresIn,
-    });
-    const link = `${baseUrl}/patient/login?${params.toString()}`;
-    const target = body.sentTo || body.patientId;
-
-    await this.otpDeliveryService.sendInvitationLinkFake(
-      body.channel,
-      target,
-      link,
+    const result = await this.clinicPatientService.sendMagicLink(
+      body,
+      request.clinicUser,
     );
 
-    return apiSuccess({ sentTo: target, link }, "Invitation link sent");
+    return apiSuccess(result, "Invitation link sent");
   }
 }
