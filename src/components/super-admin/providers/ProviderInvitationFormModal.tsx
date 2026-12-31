@@ -85,7 +85,7 @@ export default function ProviderInvitationFormModal({
     const trimmedName = name.trim();
     const trimmedEmail = email.trim();
     const trimmedWhatsapp = whatsappNumber.replace(/[\s()-]/g, "").trim();
-
+  
     if (!trimmedName) {
       setError("Provider name is required.");
       return;
@@ -105,30 +105,30 @@ export default function ProviderInvitationFormModal({
     }
 
     setSubmitting(true);
-    try {
-      const created = await createProviderInvitation({
-        name: trimmedName,
-        ...(channel === "EMAIL"
-          ? { email: trimmedEmail }
-          : { whatsapp_number: trimmedWhatsapp }),
-        expires_in_days: expiresInDays,
-      });
-      toast.success("Provider invitation created successfully");
-      onCreated(created);
-      resetForm();
-      onClose();
-    } catch (err) {
-      const message =
-        err instanceof ApiError
-          ? err.message
-          : err instanceof Error
-            ? err.message
-            : "Failed to create provider invitation";
-      setError(message);
-      toast.error(message);
-    } finally {
-      setSubmitting(false);
-    }
+    // try {
+    //   const created = await createProviderInvitation({
+    //     name: trimmedName,
+    //     ...(channel === "EMAIL"
+    //       ? { email: trimmedEmail }
+    //       : { whatsapp_number: trimmedWhatsapp }),
+    //     expires_in_days: expiresInDays,
+    //   });
+    //   toast.success("Provider invitation created successfully");
+    //   onCreated(created);
+    //   resetForm();
+    //   onClose();
+    // } catch (err) {
+    //   const message =
+    //     err instanceof ApiError
+    //       ? err.message
+    //       : err instanceof Error
+    //         ? err.message
+    //         : "Failed to create provider invitation";
+    //   setError(message);
+    //   toast.error(message);
+    // } finally {
+    //   setSubmitting(false);
+    // }
   }
 
   return (
